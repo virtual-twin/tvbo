@@ -8,12 +8,13 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.analysis.connectivity_dynamics import lag_profile
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis, DataRef
+from tvbo.run.analysis.connectivity_dynamics import lag_profile
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources import dataref
 
 from .test_analysis_command import _explorations
-from .test_analysis_sweeps import _gathered, _read
+from .test_analysis_sweeps import _read, gathered_cells
 from .test_curated_statistics import _seed
 
 pytestmark = pytest.mark.backend_core
@@ -78,8 +79,8 @@ def _fcd_of_cells() -> Analysis:
 
 def _profiles(root):
     """``LagProfile`` mapped over the cells of the FCD sweep, run under *root* after the sweep."""
-    analysis_io.run_analysis(_fcd_windows(**AXES), root)
-    analysis_io.run_analysis(
+    run_analysis(_fcd_windows(**AXES), root)
+    run_analysis(
         Analysis(
             name="profiles",
             iri="tvbo:functions/LagProfile",
@@ -103,14 +104,14 @@ def _at(root, analysis, output, cell):
 
 def test_an_fcd_matrix_reads_a_stored_series_at_the_declared_precision(tmp_path, series):
     """A labelled series read from a container is handed to the JAX function as an array, and the analysis declaring float64 computes in it, whatever precision JAX runs at in the process."""
-    fcd = _read(analysis_io.run_analysis(_fcd_windows(), tmp_path))["observation__fcd_windows"]
+    fcd = _read(run_analysis(_fcd_windows(), tmp_path))["observation__fcd_windows"]
     assert fcd.dtype == np.float64
     np.testing.assert_allclose(fcd.values, _reference(series, 20, 5, 0), rtol=0, atol=1e-12)
 
 
 def test_a_cell_of_the_fcd_sweep_reads_back_its_own_matrix_and_a_read_across_the_cells_is_refused(tmp_path, series):
     """The cells hold different numbers of windows, padded with NaN to the longest, and the sweep records each cell's: a reference to one cell reads back that cell's matrix, a last window NaN of its own kept, and a read across the cells, which would reach the padding, is refused, naming the axis."""
-    analysis_io.run_analysis(_fcd_windows(**AXES), tmp_path)
+    run_analysis(_fcd_windows(**AXES), tmp_path)
     trailing_nan = False
     for cell in CELLS:
         expected = _reference(series, *cell)
@@ -144,7 +145,7 @@ def test_an_equation_mapped_over_the_cells_of_the_profiles_reads_each_at_its_own
         apply_on_dimension=list(AXES),
         arguments={"n": {"used": {"analysis": "profiles", "output": "n"}}},
     )
-    out = _read(analysis_io.run_analysis(counts, tmp_path))["observation__counts"]
+    out = _read(run_analysis(counts, tmp_path))["observation__counts"]
     for cell in CELLS:
         expected = lag_profile(_reference(series, *cell), max_lag=2)["n"].values.mean()
         assert float(out.sel(dict(zip(AXES, cell, strict=True)))) == pytest.approx(expected, rel=1e-15)
@@ -152,11 +153,11 @@ def test_an_equation_mapped_over_the_cells_of_the_profiles_reads_each_at_its_own
 
 def test_a_sweep_mapped_over_the_cells_of_the_fcd_sweep_records_the_extent_of_each_of_their_cells(tmp_path, series):
     """A sweep of FCDs over their window and skipped samples, mapped over the cells of the FCD sweep over `step`, holds a matrix of its own extent at every combination of the three, and records each: a reference to one reads back its own matrix, and the sweep fanned over its skipped samples, each part still sweeping its window, gathers into the container of the whole sweep."""
-    analysis_io.run_analysis(_fcd_windows(step=AXES["step"]), tmp_path)
-    whole = analysis_io.run_analysis(_fcd_of_cells(), tmp_path)
+    run_analysis(_fcd_windows(step=AXES["step"]), tmp_path)
+    whole = run_analysis(_fcd_of_cells(), tmp_path)
     for window, skip_t, step in itertools.product(*NESTED.values(), AXES["step"]):
         expected = _reference(_reference(series, 20, step, 0), window, 2, skip_t)
         cell = {"window": window, "skip_t": skip_t, "step": step}
         got = dataref.resolve_dataref(DataRef(analysis="fcd_of_cells", output="fcd_of_cells", sel=cell), results_root=tmp_path)
         np.testing.assert_allclose(got.values, expected, rtol=0, atol=1e-12)
-    xr.testing.assert_identical(_read(_gathered(tmp_path, _fcd_of_cells, ["skip_t"], NESTED)), _read(whole))
+    xr.testing.assert_identical(_read(gathered_cells(tmp_path, _fcd_of_cells, ["skip_t"], NESTED)), _read(whole))

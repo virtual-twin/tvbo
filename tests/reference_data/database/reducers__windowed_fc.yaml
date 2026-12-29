@@ -9,7 +9,8 @@ description: 'Windowed Pearson-correlation functional connectivity as a mean-cen
   `x`; tvbo lowers them per backend via the sympy printers and emits the reducer into
   the generated experiment (no backend ships a reducer). Sequential reassignment encodes
   the data flow, a later RHS seeing the value assigned to a state var above it, so
-  no `new_*` temporaries are needed. See tvbo/codegen/reducers.py (the general resolver).'
+  no `new_*` temporaries are needed. See tvbo/generate/printing/reducers.py (the general
+  resolver).'
 replaces:
 - tvboptim.observations.observation.compute_fc
 - tvbo:functions/FCMatrix

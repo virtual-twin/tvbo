@@ -11,8 +11,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pytest  # noqa: E402
 from matplotlib.ticker import ScalarFormatter  # noqa: E402
 
-import tvbo.datamodel.pydantic as P  # noqa: E402
-from tvbo.adapters import bsplot  # noqa: E402
+import tvbo.specify.datamodel.pydantic as P  # noqa: E402
+from tvbo.report.figures.script import render_code  # noqa: E402
 
 STANDARD = {"option": "numbers", "fontsize": 16}
 UPPER_RIGHT = {"option": "numbers", "fontsize": 16, "x_shift": 0.98, "y_shift": -0.02, "ha": "right", "va": "top"}
@@ -32,7 +32,7 @@ def panel_number():
         },
     )
     helpers: dict = {}
-    exec(compile(bsplot.render_code(figure, ".", "out.png"), "<figure>", "exec"), helpers)
+    exec(compile(render_code(figure, ".", "out.png"), "<figure>", "exec"), helpers)
     return helpers["_panel_number"]
 
 

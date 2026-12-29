@@ -20,7 +20,7 @@ Code(filename="yaml/diffusion_2d.yaml", language="yaml")
 #| output: asis
 from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/diffusion_2d.yaml")
-Markdown(exp.generate_report())
+Markdown(exp.report())
 ```
 
 ## Generated Julia Code
@@ -28,7 +28,7 @@ Markdown(exp.generate_report())
 ```{python}
 from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/diffusion_2d.yaml")
-Code(exp.render_code("networkdynamics"), language='julia')
+Code(exp.render("networkdynamics"), language='julia')
 ```
 
 ## Run & Plot

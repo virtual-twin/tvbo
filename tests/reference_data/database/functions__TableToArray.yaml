@@ -18,4 +18,4 @@ arguments:
     description: The column the array holds.
 callable:
   name: table_to_array
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics.reductions

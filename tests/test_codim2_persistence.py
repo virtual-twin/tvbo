@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.adapters.base import ContinuationAdapter
-from tvbo.analysis.bifurcation import BifurcationResult
-from tvbo.data.types import ExperimentResult
+from tvbo.generate.backends.continuation import ContinuationAdapter
+from tvbo.run.results.continuation import BifurcationResult
+from tvbo.run.results.experiment import ExperimentResult
 
 xr = pytest.importorskip("xarray")
 
@@ -40,7 +40,7 @@ def _fold_curve(name, w):
         specialpoint=["cusp", "", ""],
         sp_param=[0.3322, np.nan, np.nan],
     )
-    return BifurcationResult(branch=branch, ICS="I_o", _fp2_name="w", name=name)
+    return BifurcationResult(branch=branch, ICS="I_o", second="w", name=name)
 
 
 def _saved(tmp_path, continuation):

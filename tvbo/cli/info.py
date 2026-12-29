@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import typer
 
-from . import _common
+from tvbo.cli import _common
 
 
 def info(
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name."),
+    spec: _common.SpecArg,
     json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
 ) -> None:
     """Print a one-screen summary of a SPEC (kind, name, key parameters) without running it."""

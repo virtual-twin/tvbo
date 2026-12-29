@@ -164,13 +164,13 @@ for source, target, data in network.graph.edges(data=True):
 
 ## Export to PyRates YAML
 
-The streamlined API exports directly via `SimulationExperiment.to_yaml(format="pyrates")`:
+The streamlined API exports directly via `SimulationExperiment.render("pyrates-yaml")`:
 
 ```{python}
 # Provide minimal integration settings required by the schema
 exp.integration.duration = 200.0
 exp.integration.step_size = 0.01
-yaml_content = exp.to_yaml(format="pyrates")
+yaml_content = exp.render("pyrates-yaml")
 
 print("=== Generated PyRates YAML ===")
 print(yaml_content)
@@ -584,7 +584,7 @@ from pyrates import clear
 import numpy as np
 
 # Export using streamlined API
-yaml_plasticity = exp_plasticity.to_yaml(format="pyrates")
+yaml_plasticity = exp_plasticity.render("pyrates-yaml")
 
 # Write to temporary package
 os.makedirs("_plasticity", exist_ok=True)

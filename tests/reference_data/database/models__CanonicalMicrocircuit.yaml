@@ -145,7 +145,6 @@ coupling_inputs:
       A1*Sigm(x3) of the afferent sources in SPM (sp -> ss, default strength 200 s^-1
       = 0.2 per_ms, halved for reciprocal pairs); pair it with a coupling function
       that applies Sigm to the presynaptic superficial pyramidal voltage x3.
-    dimension: 1
     local: false
 state_variables:
   x1:

@@ -10,7 +10,7 @@ format:
 jupyter: python3
 ---
 
-[openMINDS](https://openminds.docs.om-i.org/) is the metadata framework of the EBRAINS research infrastructure: schemas for datasets, models, software and computations, and libraries of controlled terms such as techniques and content types. `tvbo.adapters.openminds` describes the runs a study recorded as an openMINDS v5.0 graph in JSON-LD, and reads such a graph back into the TVB-O study or experiment it describes.
+[openMINDS](https://openminds.docs.om-i.org/) is the metadata framework of the EBRAINS research infrastructure: schemas for datasets, models, software and computations, and libraries of controlled terms such as techniques and content types. `tvbo.share.openminds` describes the runs a study recorded as an openMINDS v5.0 graph in JSON-LD, and reads such a graph back into the TVB-O study or experiment it describes.
 
 openMINDS records what was done: which computation ran, in which environment, what it read and what it wrote. Everything a run needs to be repeated, the model, the network, the integrator and the rest, stays in the TVB-O documents the graph names. So the graph is read off what a run recorded, and importing it loads those documents, which loses nothing.
 

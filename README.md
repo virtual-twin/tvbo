@@ -20,7 +20,7 @@ Each step is one chapter of the [documentation](https://virtual-twin.github.io/t
 <details>
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/virtual-twin/tvbo/main/docs/0-SimulationStudyLifecycle/assets/stage-explore-dark.svg"><img src="https://raw.githubusercontent.com/virtual-twin/tvbo/main/docs/0-SimulationStudyLifecycle/assets/stage-explore-light.svg" alt="" width="20" height="20" align="top"></picture> <b>Explore: find what is curated</b></summary>
 
-Models, connectomes, coupling functions and published studies ship with the package, each under an IRI a specification can point at. Browse them at [tvbo.charite.de](https://tvbo.charite.de), in the [model browser](https://virtual-twin.github.io/tvbo/browser), or from Python with `Dynamics.from_db(...)`. [More on exploring](https://virtual-twin.github.io/tvbo/1-explore/).
+Models, connectomes, coupling functions and published studies ship with the package, each under an IRI a specification can point at. Browse them in the [model browser](https://tvbo.charite.de/tvbo/kg) of the platform, or from Python with `Dynamics.from_db(...)`. [More on exploring](https://virtual-twin.github.io/tvbo/1-explore/).
 
 | Class | Curated records |
 |---|--:|
@@ -79,7 +79,7 @@ study = SimulationStudy.from_file("docs/examples/first-simulation/study.yaml")
 The specification compiles to readable code for each backend. [More on generating](https://virtual-twin.github.io/tvbo/3-generate/).
 
 ```python
-print(study.get_experiment(1).render_code("tvboptim"))
+print(study.get_experiment(1).render("tvboptim"))
 ```
 
 The model's right-hand side, as the tvboptim backend receives it:
@@ -108,7 +108,6 @@ def dynamics(
 
     V = state[0]
     W = state[1]
-
     c_glob = (
         jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
     )
@@ -133,9 +132,7 @@ def dynamics(
     )
     dW_dt = d * (V**2 * c + V * b - W * beta + a) / tau
 
-    # Determine per-node shape from the first state variable; broadcast
-    # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-    # rank-1 arrays.
+    # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
     _per_node_shape = jnp.atleast_1d(dV_dt).shape
 
     derivatives = jnp.stack(
@@ -260,7 +257,7 @@ Incoming states: $V$; Conduction delays enabled; Symmetry: directed.
 Push an experiment to [tvbo.charite.de](https://tvbo.charite.de), privately, to named colleagues or to the public gallery, and load it back from Python (`pip install tvbo[api]`). [More on sharing](https://virtual-twin.github.io/tvbo/6-share/).
 
 ```python
-from tvbo.platform import TVBOPlatform
+from tvbo.explore.platform import TVBOPlatform
 
 platform = TVBOPlatform("https://tvbo.charite.de", api_key="<your API key>")
 platform.push_experiment(study.get_experiment(1), visibility="shared")
@@ -279,7 +276,7 @@ Requires Python 3.11 or newer. The core install compiles any specification and r
 ## Resources
 
 - [Documentation](https://virtual-twin.github.io/tvbo/)
-- [Model browser](https://virtual-twin.github.io/tvbo/browser): models, parameters and equations
+- [Model browser](https://tvbo.charite.de/tvbo/kg): models, parameters and equations
 - [Metadata schema](https://virtual-twin.github.io/tvbo/datamodel): the TVB-O data model
 - [Platform](https://tvbo.charite.de): the knowledge graph and an experiment builder in the browser
 - [Issues](https://github.com/virtual-twin/tvbo/issues)

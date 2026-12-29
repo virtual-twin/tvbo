@@ -1,12 +1,12 @@
-"""The Python :func:`tvbo.codegen.python_source.python_source` writes from a YAML document builds the record the loader builds from it."""
+"""The Python :func:`tvbo.generate.printing.python_source.python_source` writes from a YAML document builds the record the loader builds from it."""
 
 import ast
 from pathlib import Path
 
 import pytest
 
-from tvbo import datamodel as dm
-from tvbo.codegen.python_source import python_source
+from tvbo.generate.printing.python_source import python_source
+from tvbo.specify import datamodel as dm
 
 FIGURE_SPECS = sorted((Path(__file__).parents[1] / "docs" / "2-specify" / "Figures" / "study").rglob("*_figure.yaml"))
 
@@ -68,7 +68,7 @@ def test_another_class_folds_its_aliases_to_canonical_slots():
 def test_every_class_the_expression_calls_is_imported():
     """The emitted code runs on its own: its first statement imports every class it calls."""
     imports = ast.parse(python_source(FIGURE, dm.Figure)).body[0]
-    assert imports.module == "tvbo.datamodel"
+    assert imports.module == "tvbo.specify.datamodel"
     assert [alias.name for alias in imports.names] == [
         "DataRef",
         "DisplayScale",

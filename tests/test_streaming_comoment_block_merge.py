@@ -9,14 +9,13 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from mako.template import Template
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.codegen.reducers import resolve_streaming_reducer
-from tvbo.codegen.streaming_reducers import lookup_streaming_reducer
+from tvbo.generate.backends.tvboptim.streaming_reducers import lookup_streaming_reducer
+from tvbo.generate.printing.reducers import resolve_streaming_reducer
 
-OBS_TEMPLATE = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-observation.py.mako")
+from .reducer_harness import reducer_factory
 
 
 def _reducer(skip_t):
@@ -24,11 +23,8 @@ def _reducer(skip_t):
     if spec is None:
         pytest.skip("windowed_fc streaming reducer disabled (TVBO_STREAMING_REDUCERS=0)")
     lowered = resolve_streaming_reducer(spec, "jax")
-    red = {"states": list(spec.state), "add": lowered["add"], "emit": lowered["emit"], "skip_t": skip_t}
-    source = OBS_TEMPLATE.get_def("render_comoment_reduction").render(red=red, name="corr", s_idx=1, dt=1.0)
-    namespace = {"jnp": jnp, "jax": jax}
-    exec(compile(source, "<comoment_reduction>", "exec"), namespace)
-    return namespace["_reduction_corr"], spec, lowered
+    red = {"kind": "comoment", "states": list(spec.state), "add": lowered["add"], "emit": lowered["emit"], "skip_t": skip_t}
+    return reducer_factory(red, "corr", 1), spec, lowered
 
 
 def _per_sample_fold(lowered, spec, samples):

@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 
 from tvbo import Coupling, Dynamics, Network, Observation, SimulationExperiment, database_path
-from tvbo.datamodel import Observation as SchemaObservation
-from tvbo.templates.tvboptim.utils import get_observation_refs
-from tvbo.utils import yaml_loader
+from tvbo.generate.backends.tvboptim.losses import get_observation_refs
+from tvbo.specify.datamodel import Observation as SchemaObservation
+from tvbo.specify.sources import yaml_loader
 
 
 def _two_node_bold_experiment(duration=1000.0):
@@ -51,14 +51,14 @@ def test_bold_tvb_metadata_resolves_keyed_parameter_names():
 
 def test_tvboptim_uses_native_monitors_for_tvb_class_references():
     pytest.importorskip("tvboptim")
-    from tvbo.templates.tvboptim.observations import TVBBold, TVBTemporalAverage
+    from tvbo.generate.backends.tvboptim.observations import TVBBold, TVBTemporalAverage
 
     experiment = _two_node_bold_experiment(duration=10.0)
 
     _, observation_names = get_observation_refs(experiment.observations)
     assert observation_names == ["TemporalAverage", "BOLD_TVB"]
 
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
 
     # The aliased import substring, not the whole `from ... import ...` line: black wraps the longer aliased import (>88 chars) into a parenthesized group, so an exact single-line match is brittle. The alias appears only in the native-monitor import either way.
     assert "TVBBold as _ExtTVBBold" in code
@@ -84,7 +84,7 @@ def test_tvb_class_reference_monitors_trace_and_differentiate():
     import jax.numpy as jnp
     from tvboptim.experimental.network_dynamics.result import NativeSolution
 
-    from tvbo.templates.tvboptim.observations import TVBBold, TVBTemporalAverage
+    from tvbo.generate.backends.tvboptim.observations import TVBBold, TVBTemporalAverage
 
     times = jnp.arange(1, 3001) * 1.0
     trajectories = (
@@ -137,8 +137,6 @@ def test_derived_observation_arguments_bind_by_name():
 
     Emitted positionally, the binding was decided by whatever order the datamodel yielded the arguments mapping: a regenerated datamodel reversed it, and a two-spectrum reducer silently began computing `(post - pre)/post` where the recipe declares `(pre - post)/pre`. Every container written after that stored the wrong column, and nothing raised.
     """
-    from tvbo.export.formats import _render_tvboptim
-
     experiment = _two_node_bold_experiment(duration=200.0)
     experiment.observations["ratio"] = SchemaObservation(
         name="ratio",
@@ -151,7 +149,7 @@ def test_derived_observation_arguments_bind_by_name():
             }
         ],
     )
-    call = next(line for line in _render_tvboptim(experiment).split("\n") if "numpy.divide(" in line)
+    call = next(line for line in experiment.render("tvboptim").split("\n") if "numpy.divide(" in line)
     assert "x1=_obs_data(obs.TemporalAverage)" in call, call
     assert "x2=" in call, call
     assert "divide(_obs_data(" not in call, call  # nothing rides on the arguments mapping's order
@@ -183,7 +181,7 @@ def _emitted_function(code, name):
 )
 def test_a_monitor_names_the_variables_its_voi_selects_in_every_form(voi, kept):
     pytest.importorskip("tvboptim")
-    names = _emitted_function(_two_node_bold_experiment().render_code("tvboptim"), "_kept_variable_names")
+    names = _emitted_function(_two_node_bold_experiment().render("tvboptim"), "_kept_variable_names")
     result = type("Result", (), {"variable_names": ("S", "x", "y")})()
     assert names(result, voi) == kept
     with pytest.raises(ValueError, match="a mask of 2 entries"):

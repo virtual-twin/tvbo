@@ -9,8 +9,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
+from tvbo.specify.sources.array_transforms import TRANSFORMS
 
 DEGREE = np.array([1.0, 2.0, 4.0, 0.0])
 PART = ["left", "right"]
@@ -18,8 +19,8 @@ PART = ["left", "right"]
 
 def write(root, ds, name="graph"):
     """*ds* as the container of the analysis *name*."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=root)
     results.mkdir(parents=True)
@@ -29,7 +30,7 @@ def write(root, ds, name="graph"):
 def render_panel(root, *layers, kind="cartesian", **slots):
     """The axes of a figure whose one panel holds *layers*."""
     panel = P.Panel(panel_key="a", kind=kind, layers=list(layers), **slots)
-    return bsplot.render(P.Figure(name="c", layout="a", panels={"a": panel}), str(root), str(root / "out.png")).axes[0]
+    return render(P.Figure(name="c", layout="a", panels={"a": panel}), str(root), str(root / "out.png")).axes[0]
 
 
 @pytest.fixture
@@ -75,7 +76,7 @@ def test_the_scale_is_the_whole_quantity_s_where_a_layer_shows_a_part(study):
 def test_the_scale_is_the_stored_quantity_s_where_a_transform_cuts_the_array(study, monkeypatch, place):
     """A transform that keeps the two smallest regions, as an array of its own, leaves their marks as small as in the whole network."""
     monkeypatch.setitem(
-        bsplot.TRANSFORMS, "first_two", lambda da: xr.DataArray(da.values[..., :2], coords={"node": [10, 11]}, dims=da.dims)
+        TRANSFORMS, "first_two", lambda da: xr.DataArray(da.values[..., :2], coords={"node": [10, 11]}, dims=da.dims)
     )
     used = {"analysis": "graph", "output": "along"}
     layer = P.Layer(

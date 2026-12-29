@@ -14,15 +14,12 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.datamodel import Argument, FunctionCall, Integrator, Observation
-from tvbo.templates.tvboptim.utils import (
-    observation_dims,
-    reduction_dims,
-    resolve_reduction,
-    streaming_post_eval_plan,
-)
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.specify.datamodel import Argument, FunctionCall, Integrator, Observation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory
 
 
 class _Exp:
@@ -117,6 +114,34 @@ def test_an_observation_sourcing_another_observation_is_a_deliverable_not_a_fold
     assert plan["deliverables"] == ["fc"]
 
 
+def test_an_observation_named_after_the_state_it_records_stays_a_fold():
+    """An observation cannot read itself, so ``BOLD`` recording the state ``BOLD`` folds as under any other name and its axes are the ones that name gives.
+
+    Read as a reference to itself, it left the plan, and one such observation stored the whole trajectory of every cell of a sweep.
+    """
+    plans, dims = [], []
+    for name in ("BOLD", "bold_frames"):
+        obs, exp = _stride_observation(period=0.72)
+        obs.name = name
+        exp.observations = {name: obs}
+        plans.append(streaming_post_eval_plan(exp))
+        dims.append(observation_dims(exp)[name])
+    assert plans[0] == {**plans[1], "names": ["BOLD"]}
+    assert dims[0] == dims[1] == ("time", "variable", "node")
+
+
+@pytest.mark.parametrize("name", ["fc", "x_e_pre"])
+def test_an_observation_sourcing_a_state_and_another_observation_is_no_fold(name):
+    """The observation template builds no reducer for an observation that sources another one, so the plan folds none, whether or not the observation is named after the state it also reads."""
+    bold, exp = _stride_observation(period=0.72)
+    mixed = _fc_observation(name, "x_e_pre")
+    mixed.source = ["x_e_pre", "bold_frames"]
+    exp.observations = {"bold_frames": bold, name: mixed}
+    plan = streaming_post_eval_plan(exp)
+    assert plan["names"] == ["bold_frames"]
+    assert plan["deliverables"] == []
+
+
 def test_a_raw_source_comoment_observation_stays_a_fold():
     """The same ``compute_fc`` pipeline over a raw state variable keeps the in-carry co-moment path."""
     _, exp = _stride_observation()
@@ -132,10 +157,10 @@ def test_a_raw_source_comoment_observation_stays_a_fold():
 @pytest.mark.parametrize(
     "kind,dims",
     [
-        ("convolution", ("time", "node")),  # HRF-Volterra BOLD: one kept sample per TR, per node
-        ("stride", ("time", "node")),  # decimation: every k-th sample, per node
+        ("convolution", ("time", "variable", "node")),  # HRF-Volterra BOLD: one kept sample per TR
+        ("stride", ("time", "variable", "node")),  # decimation: every k-th sample
         ("comoment", ("node_i", "node_j")),  # cumulative co-moment FC: a node-by-node matrix
-        ("recurrence", ("node",)),  # a folded statistic: one value per node
+        ("recurrence", ("variable", "node")),  # a folded statistic: one value per node
     ],
 )
 def test_each_reduction_kind_declares_its_axes(kind, dims):
@@ -162,7 +187,7 @@ def test_the_declared_dims_are_asked_of_the_experiment_not_of_the_streaming_plan
     """
     obs, exp = _stride_observation(period=0.72)
     exp.observations = {"bold_frames": obs}
-    assert observation_dims(exp) == {"bold_frames": ("time", "node")}
+    assert observation_dims(exp) == {"bold_frames": ("time", "variable", "node")}
     assert "dims" not in streaming_post_eval_plan(exp)
 
 
@@ -177,15 +202,7 @@ def test_an_experiment_declaring_no_observations_has_no_dims():
 
 
 def _emit_reducer(ds_steps):
-    src = OBS_TEMPLATE.get_def("render_stride_reduction").render(
-        red={"kind": "stride", "source": "BOLD", "ds_steps": ds_steps},
-        name="bold_frames",
-        s_idx=0,
-        dt=1.0,
-    )
-    ns = reducer_namespace()
-    exec(compile(src, "<reducer>", "exec"), ns)
-    return ns["_reduction_bold_frames"]
+    return reducer_factory({"kind": "stride", "source": "BOLD", "ds_steps": ds_steps}, "bold_frames")
 
 
 @pytest.mark.parametrize("ds", [1, 4, 25])

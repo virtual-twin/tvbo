@@ -13,4 +13,4 @@ arguments:
       summed.
 callable:
   name: chi_square_quantile
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics.distributions

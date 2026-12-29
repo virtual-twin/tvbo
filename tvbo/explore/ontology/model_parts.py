@@ -1,0 +1,413 @@
+"""The parameters, terms and variables the ontology lists for a model."""
+
+import collections
+
+import owlready2
+from owlready2 import default_world
+
+from tvbo.explore.ontology.loading import onto
+from tvbo.explore.ontology.owl import get_type, intersection
+
+functional_models = [
+    # "CakanObermayer",
+    "CoombesByrne",
+    "CoombesByrne2D",
+    "DumontGutkin",
+    "Epileptor2D",
+    "Epileptor5D",
+    "EpileptorRestingState",
+    "GastSchmidtKnosche_SD",
+    "GastSchmidtKnosche_SF",
+    "Generic2dOscillator",
+    "GenericLinear",
+    "Hopfield",
+    "JansenRit",
+    "KIonEx",
+    "Kuramoto",
+    "LarterBreakspear",
+    "MontbrioPazoRoxin",
+    "ReducedWongWang",
+    "ReducedWongWangExcInh",
+    "SupHopf",
+    "WilsonCowan",
+    "ZerlautAdaptationFirstOrder",
+    # "ZerlautAdaptationSecondOrder",
+    "ZetterbergJansen",
+]
+
+
+def get_sorted_dict(class_list) -> dict:
+    """Creates a dictionary from a list of ontology classes. The dictionary's keys are the class labels and its values are the class objects. The dictionary is sorted alphabetically based on its keys.
+
+    Parameters:
+        class_list (list): The list of ontology classes.
+
+    Returns:
+        dict: A sorted dictionary of class labels and their corresponding class objects.
+    """
+    d = dict()
+    for s in class_list:
+        d[s.label.first()] = s
+
+    return collections.OrderedDict(
+        sorted(
+            d.items(),  # key=lambda i: i[0].lower()
+        )
+    )
+
+
+def get_models(model_type="NMM", from_df=False) -> dict[str, owlready2.ThingClass]:
+    """Retrieves all TVB-O models of a given type.
+
+    Parameters:
+        model_type (str, optional): The type of model to retrieve. Default is "NMM".
+        from_df (bool, optional): If True, retrieves models from a dataframe. Default is False.
+
+    Returns:
+        dict: A dictionary of model labels and their corresponding ontology class objects.
+    """
+    if from_df:
+        classes = onto.classes()
+        models = dict()
+        for cl in classes:
+            if cl.name == "Thing":
+                continue
+            cl_type = get_type(cl)
+            if cl_type == model_type:
+                models[cl.label[0]] = cl
+    else:
+        models = dict()
+        for NMM in onto.NeuralMassModel.subclasses():
+            models[NMM.label.first()] = NMM
+
+    return {m: k for m, k in models.items() if m in functional_models}
+
+
+def get_model(label: str = "JansenRit", model_type="NMM", verbose=False) -> owlready2.ThingClass:
+    """Retrieves a specific TVB-O model using its label.
+
+    Parameters:
+        label (str, optional): The label of the model to retrieve. Default is "JansenRit".
+        model_type (str, optional): The type of model to retrieve. Default is "NMM".
+
+    Returns:
+        owlready2.ThingClass: The ontology class for the specified model.
+    """
+    if isinstance(label, owlready2.ThingClass):
+        return label
+
+    models = get_models(model_type=model_type)
+    synonyms = dict()
+    for model in models.values():
+        for synonym in model.synonym:
+            synonyms[synonym] = model
+
+    if label in models.keys():
+        NMM = models[label]
+    elif label in synonyms.keys():
+        NMM = synonyms[label]
+    else:
+        if verbose:
+            print(f"Model {label} not found in {model_type} models.\n Valid models are {sorted(models.keys())}")
+        return onto.NeuralMassModel()  # return empty NMM class
+    default_world.full_text_search_properties.append(NMM)
+    return NMM
+
+
+def get_model_acronym(NMM) -> str | None:
+    """Retrieves the acronym for a given TVB model.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the acronym for.
+
+    Returns:
+        str: The acronym for the given TVB model.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+
+    return NMM.acronym.first()
+
+
+def get_model_suffix(NMM) -> str:
+    """Retrieves the suffix for a given TVB model, based on its acronym.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the suffix for.
+
+    Returns:
+        str: The suffix for the given TVB model.
+    """
+    acr = get_model_acronym(NMM)
+    if isinstance(acr, type(None)):
+        acr = ""
+        for char in NMM.label.first():
+            if char.isupper() or char.isnumeric():
+                acr += char
+
+    return "_" + acr
+
+
+def replace_suffix(cls) -> str:
+    """Strip the model-specific suffix from an ontology class's label.
+
+    The suffix is derived from the acronyms of the class's neural-mass-model, coupling, or data-type ancestors.
+
+    Args:
+        cls: The ontology class, or its label string to look up in the ontology.
+
+    Returns:
+        The class label with any matching ancestor suffix removed. The original label (or string) is returned when no suffix matches.
+    """
+    if isinstance(cls, str):
+        clsearch = onto.search(label=cls).first()
+        if isinstance(clsearch, type(None)):
+            return cls
+        cls = clsearch
+    label = cls.label.first()
+    if hasattr(cls, "ancestors"):
+        ancestors = cls.ancestors()
+    else:
+        ancestors = [a for b in cls.is_a for a in b.ancestors()]
+    acr_classes = onto.NeuralMassModel.descendants()
+    acr_classes.update(onto.Coupling.descendants())
+    acr_classes.update(onto.DataTypes.descendants())
+    nmm_parents = intersection(ancestors, acr_classes)
+    for nmm in nmm_parents:
+        suffix = get_model_suffix(nmm)
+        if suffix in cls.label.first():
+            label = label.replace(suffix, "")
+    return label
+
+
+def get_model_parameters(NMM, return_as_dict=True) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
+    """Retrieves the parameters for a given TVB model.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the parameters for.
+
+    Returns:
+        dict: A dictionary of parameter labels and their corresponding ontology class objects.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+    get_model_suffix(NMM)
+    if hasattr(NMM, "descendants"):
+        parameters = sorted(
+            [p for p in NMM.descendants() if onto.Parameter in p.is_a],
+            key=lambda x: x.label,
+        )
+    else:
+        parameters = sorted(
+            NMM.has_parameter,
+            key=lambda x: x.label,
+        )
+
+    if return_as_dict:
+        parameters = get_sorted_dict(parameters)
+
+    return {replace_suffix(p).replace(f"_{NMM.name}", ""): p for k, p in parameters.items()}
+
+
+def get_model_coupling_terms(
+    NMM, only_global=True, return_as_dict=True
+) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
+    """Retrieves the coupling terms for a given TVB model.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the coupling terms for.
+
+    Returns:
+        dict: A dictionary of coupling term labels and their corresponding ontology class objects.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+    suffix = get_model_suffix(NMM)
+    parameters = sorted(
+        [td for td in NMM.descendants() if onto.CouplingTerm in td.is_a],
+        key=lambda x: x.label,
+    )
+    if only_global:
+        parameters = intersection(parameters, onto.GlobalConnectivity.descendants())
+
+    if return_as_dict:
+        parameters = get_sorted_dict(parameters)
+
+    return {k.replace(suffix, ""): p for k, p in parameters.items()}
+
+
+def get_model_constants(NMM, return_as_dict=True) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
+    """Retrieve the constants for a given TVB model.
+
+    Args:
+        NMM: The TVB model to retrieve the constants for, or its label string.
+        return_as_dict: If True, sort and key the constants by their label before suffix stripping.
+
+    Returns:
+        A dictionary mapping each suffix-stripped constant label to its ontology class object.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+
+    constants = sorted(
+        [td for td in NMM.descendants() if onto.Constant in td.is_a],
+        key=lambda x: x.label,
+    )
+    if return_as_dict:
+        constants = get_sorted_dict(constants)
+
+    return {replace_suffix(k): c for k, c in constants.items()}
+
+
+def get_model_conditionals(NMM) -> dict[str, owlready2.ThingClass]:
+    """Retrieve the conditional derived variables for a given TVB model.
+
+    Args:
+        NMM: The TVB model to retrieve the conditionals for, or its label string.
+
+    Returns:
+        A dictionary mapping each suffix-stripped conditional label to its ontology class object.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+
+    conditionals = intersection(
+        list(NMM.descendants()),
+        list(onto.ConditionalDerivedVariable.subclasses()),
+    )
+    conditionals = get_sorted_dict(conditionals)
+
+    return {replace_suffix(k): c for k, c in conditionals.items()}
+
+
+def get_model_functions(NMM) -> dict[str, owlready2.ThingClass]:
+    """Retrieves the functions for a given TVB model.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the functions for.
+
+    Returns:
+        dict: A dictionary of function labels and their corresponding ontology class objects.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+    suffix = get_model_suffix(NMM)
+    functions = intersection(
+        list(NMM.descendants()),
+        list(onto.Function.subclasses()),
+    )
+    functions = get_sorted_dict(functions)
+
+    return {k.replace(suffix, ""): f for k, f in functions.items()}
+
+
+def get_model_derivatives(NMM, return_as_dict=True) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
+    """Retrieves the derivatives for a given TVB model.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the derivatives for.
+
+    Returns:
+        dict: A dictionary of derivative labels and their corresponding ontology class objects.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+
+    time_derivatives = sorted(
+        [td for td in NMM.descendants() if onto.TimeDerivative in td.is_a],
+        key=lambda x: x.label,
+    )
+
+    if return_as_dict:
+        time_derivatives = get_sorted_dict(time_derivatives)
+
+    return time_derivatives
+
+
+def get_model_statevariables(NMM, return_as_dict=True) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
+    """Retrieves the state variables for a given TVB model.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the state variables for.
+        return_as_dict (bool, optional): If True, returns the state variables as a dictionary. Default is True.
+
+    Returns:
+        dict: A dictionary of state variable labels and their corresponding ontology class objects.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+
+    SV = sorted(
+        intersection(list(NMM.subclasses()), list(onto.StateVariable.subclasses())),
+        key=lambda x: x.label,
+    )
+    if return_as_dict:
+        SV = get_sorted_dict(SV)
+    return {replace_suffix(k): p for k, p in SV.items()}
+
+
+def get_default_values(NMM, tvb_name=False, class_as_key=False) -> dict[str, float | bool | int]:
+    """Retrieves the default values for a given TVB model's parameters.
+
+    Parameters:
+        NMM (owlready2.ThingClass or str): The TVB model to retrieve the default values for.
+        tvb_name (bool, optional): If True, uses the TVB name for the parameter. Default is False.
+
+    Returns:
+        dict: A dictionary of parameter names and their default values.
+    """
+    if isinstance(NMM, str):
+        NMM = get_model(NMM)
+    values = dict()
+    parameters = get_model_parameters(NMM)
+    parameters.update(get_model_constants(NMM))
+    # Default to zero for single-node evaluation; names derived from the model so any naming works.
+    coupling_input_names = list(get_model_coupling_terms(NMM, return_as_dict=True).keys())
+    for k, v in parameters.items():
+        if tvb_name:
+            k = v.tvbSourceVariable.first()
+        if class_as_key:
+            k = v
+        else:
+            k = replace_suffix(k)
+        str_val = v.value.first() if onto.Constant in v.is_a else v.defaultValue.first()
+        if str_val == "True":
+            values[k] = True
+        elif str_val == "False":
+            values[k] = False
+        else:
+            values[k] = float(str_val)
+
+        if onto.NeuralMassModel in v.is_a:
+            values["local_coupling"] = 0
+            for cn in coupling_input_names:
+                values[cn] = 0
+
+    return values
+
+
+def find_variables(var, model, type="all", include_synonyms=False) -> owlready2.ThingClass | None:
+    """The class of a TVB model's variable.
+
+    Args:
+        var: The variable's name.
+        model: The model's class, or its name.
+        type: Narrows the search to one kind of variable; `"all"` searches every kind.
+        include_synonyms: Whether a synonym counts as the name.
+
+    Returns:
+        The class found, or None. Of several, the one whose label is the name followed by an underscore, the shortest where that leaves more than one.
+    """
+    if isinstance(model, str):
+        model = get_model(model)
+
+    named = list(onto.search(label=f"{var}*"))
+    if include_synonyms:
+        named += list(onto.search(synonym=f"{var}*"))
+    found = intersection(model.descendants(include_self=False), named)
+    if type != "all":
+        found = intersection(found, onto.search(label=f"{type}*").subclasses())
+    if len(found) == 1:
+        return found[0]
+    qualified = [label for cls in found if (label := str(cls.label.first())).startswith(f"{var}_")]
+    return onto[min(qualified, key=len)] if qualified else None

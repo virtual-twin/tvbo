@@ -18,8 +18,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
 
 COUPLING = [0.1, 1.0, 10.0]
 SPEED = [1.0, 2.0, 3.0, 4.0]
@@ -37,8 +37,8 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study directory holding the grid where the layout record says an analysis result lives."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"corr": (("coupling", "speed"), FIELD)}, coords={"coupling": COUPLING, "speed": SPEED})
     results = study_path("results", root=tmp_path)
@@ -67,7 +67,7 @@ def _points(study, sel=None):
             )
         },
     )
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     (dots,) = [c for c in fig.axes[0].collections if type(c).__name__ == "PathCollection"]
     return np.asarray(dots.get_offsets())
 

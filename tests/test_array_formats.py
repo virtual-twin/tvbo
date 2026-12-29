@@ -1,6 +1,6 @@
 """The array formats tvbo reads, each through its store, and `read_array`, the one function a matrix outside a companion is read with.
 
-A store answers names and headers without reading a value, which the `_read_values` seam counts; the delimiter of a text file follows its suffix unless declared; a matrix is a DataArray under declared dims, never under dims guessed from its shape.
+A store answers names and headers without reading a value, which the `read_dataset_values` seam counts; the delimiter of a text file follows its suffix unless declared; a matrix is a DataArray under declared dims, never under dims guessed from its shape.
 """
 
 import io
@@ -10,18 +10,19 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from tvbo.data import matrix_io
-from tvbo.data.array_formats import (
+from tvbo.specify.sources import matrix_io
+from tvbo.specify.sources.array_formats import (
     CANONICAL_EDGE_DIMS,
-    MatH5Store,
-    TextStore,
+    array_format_for,
     declare,
     is_symmetric,
     open_store,
     read_array,
+    resolve_array_format,
     sender_row,
 )
-from tvbo.export.registry import array_format_for, resolve_array_format
+from tvbo.specify.sources.array_stores import MatH5Store
+from tvbo.specify.sources.table_files import TextStore
 
 from .array_files import write_arrays
 
@@ -33,8 +34,8 @@ S = W + W.T
 @pytest.fixture
 def value_reads(monkeypatch):
     reads = []
-    original = matrix_io._read_values
-    monkeypatch.setattr(matrix_io, "_read_values", lambda dataset: reads.append(dataset) or original(dataset))
+    original = matrix_io.read_dataset_values
+    monkeypatch.setattr(matrix_io, "read_dataset_values", lambda dataset: reads.append(dataset) or original(dataset))
     return reads
 
 
@@ -165,7 +166,7 @@ def test_sender_row_is_the_named_transpose():
 
 
 def test_a_companion_in_any_format_feeds_the_lazy_store(tmp_path):
-    from tvbo.data.matrix_io import LazyArrayStore
+    from tvbo.specify.sources.companion_store import LazyArrayStore
 
     meta = {"edges": [{"label": "weight"}]}
     for kind in ("npz", "mat"):
@@ -179,7 +180,7 @@ def test_a_companion_in_any_format_feeds_the_lazy_store(tmp_path):
 
 
 def test_a_data_file_in_no_array_format_fails_on_read_not_on_load(tmp_path):
-    from tvbo.data.matrix_io import LazyArrayStore
+    from tvbo.specify.sources.companion_store import LazyArrayStore
 
     store = LazyArrayStore(tmp_path / "other.yaml", {})
     with pytest.raises(OSError, match=r"other\.yaml is not an array store"):
@@ -188,7 +189,7 @@ def test_a_data_file_in_no_array_format_fails_on_read_not_on_load(tmp_path):
 
 def test_tvbo_writes_h5_zarr_csv_and_pconn_companions_only(tmp_path):
     from tvbo import Network
-    from tvbo.data.network_io import save_network
+    from tvbo.specify.sources.network_io import save_network
 
     with pytest.raises(ValueError, match="hdf5, zarr, csv and pconn companions, not 'npy'"):
         save_network(Network.from_matrix(S), tmp_path / "net.yaml", binary_format="npy")

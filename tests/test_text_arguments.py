@@ -12,10 +12,10 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.codegen import render_expression
-from tvbo.data.analysis_io import render_tvboptim
-from tvbo.datamodel import Analysis
-from tvbo.parse.expression import parse_eq
+from tvbo.generate.printing.code import render_expression
+from tvbo.run.analysis.renderers import render_tvboptim
+from tvbo.specify.datamodel import Analysis
+from tvbo.specify.equations.expression import parse_eq
 
 FORMATS = ["jax", "numpy"]
 

@@ -93,7 +93,7 @@ def test_a_run_of_a_session_names_its_result_and_its_references_by_it(root):
     assert experiment.get_network_stem().startswith("sub-01_ses-pre_exp-7_") and experiment.get_network_stem().endswith(
         "_network"
     )
-    assert experiment._reference_context()["session"] == "pre"
+    assert experiment.reference_context()["session"] == "pre"
 
 
 def test_a_label_given_with_its_entity_key_is_spelled_once(root):

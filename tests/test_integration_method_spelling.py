@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.adapters.tvboptim import SOLVER_MAP, solver_class
-from tvbo.utils import INTEGRATION_METHODS, integration_method
+from tvbo.generate.backends.tvboptim.adapter import SOLVER_MAP, solver_class
+from tvbo.specify.elaboration.integration import INTEGRATION_METHODS, integration_method
 
 
 @pytest.mark.parametrize(
@@ -42,7 +42,7 @@ def test_a_backend_supplied_solver_name_still_loads():
 
     A NetworkDynamics.jl recipe writes `method: AutoTsit5` and that string is handed to Julia's `solve`; the tvb and tvboptim backends reject it when they are asked to render an update step, but `enrich()` runs at construction, so raising there stops the study loading at all.
     """
-    from tvbo.datamodel import Integrator
+    from tvbo.specify.datamodel import Integrator
 
     assert integration_method("AutoTsit5", strict=False) is None
     integrator = Integrator(method="AutoTsit5", duration=10.0, step_size=0.1)
@@ -52,14 +52,14 @@ def test_a_backend_supplied_solver_name_still_loads():
 
 def test_the_canonical_names_are_the_database_entries():
     """The canonical key has to be the registry entry, since that is what carries the update expression."""
-    from tvbo.data.registry import list_entries
+    from tvbo.explore.database import list_entries
 
     assert set(list_entries("Integrator")) <= set(INTEGRATION_METHODS)
 
 
 def test_rk4_reaches_its_update_expression():
     """The failure this fixes: the spelling resolved for tvboptim and left the symbolic path empty."""
-    from tvbo.datamodel import Integrator
+    from tvbo.specify.datamodel import Integrator
 
     integrator = Integrator(method="rk4", duration=10.0, step_size=1.0)
     integrator.enrich()
@@ -81,6 +81,6 @@ def test_no_template_carries_its_own_spelling_table():
     """Five copies disagreed about which spellings they accepted; the adapter now holds the only one."""
     from pathlib import Path
 
-    templates = Path(__file__).resolve().parent.parent / "tvbo" / "templates"
+    templates = Path(__file__).resolve().parent.parent / "tvbo" / "generate" / "backends"
     offenders = [p.name for p in templates.rglob("*.mako") if "SOLVER_MAP = {" in p.read_text(encoding="utf-8")]
     assert offenders == []

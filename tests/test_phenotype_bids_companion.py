@@ -8,7 +8,7 @@ import json
 import numpy as np
 import pytest
 
-from tvbo.classes.phenotype import Phenotype
+from tvbo.specify.datamodel import Phenotype
 
 
 def _phenotype(data_file):

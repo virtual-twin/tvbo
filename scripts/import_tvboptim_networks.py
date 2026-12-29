@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Import tvboptim's dk_average SC, FC and FCD data into the tvbo database.
 
-Writes the network ``tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat`` in tvbo/database/networks/.
+Writes the network ``tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat`` in tvbo/explore/database/networks/.
 
 tvboptim dk_average contains average structural and functional connectivity matrices across the subjects of the HCP Young Adult S900 release, using the 84-node Desikan-Killiany parcellation (FreeSurfer aparc, excluding brain-stem and ventral-DC bilaterally), and an empirical FCD-value histogram. Every array is written at the float64 values tvboptim ships, to the network's companion and to the BEP017 folder ``networks/bids/dk_average``.
 
@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 
 from tvbo import Network, database_path
-from tvbo.data.converters import write_dense_relmat
-from tvbo.datamodel import tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.specify.sources.converters import write_dense_relmat
 
 TVBOPTIM_DATA = Path(str(files("tvboptim.data")))
 NETWORK_DIR = database_path / "networks"

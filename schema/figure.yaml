@@ -460,7 +460,7 @@ classes:
       code_modules:
         range: string
         multivalued: true
-        description: "Importable module names whose import registers this figure's custom panels / transforms (via bsplot.register_panel / register_transform). The emitted plot.py imports them, so a study ships its bespoke figure code in its code_source instead of in core tvbo. The modules must be importable when the figure renders (loading the study puts its code/ dir on the path)."
+        description: "Importable module names whose import registers this figure's custom panels / transforms (via tvbo.report.figures.register_panel / register_transform). The emitted plot.py imports them, so a study ships its bespoke figure code in its code_source instead of in core tvbo. The modules must be importable when the figure renders (loading the study puts its code/ dir on the path)."
       share_x:
         range: string
         multivalued: true
@@ -1225,7 +1225,7 @@ classes:
         description: "Raw backend passthrough (e.g. linewidth, linestyle); matplotlib implicit until a second backend lands."
 
   Palette:
-    description: "A project's colours, named by role. The colour half of a `Theme`, and a document in its own right for a consumer that wants colours and nothing else (:mod:`tvbo.plot.palette`, the documentation site's stylesheet). A style sheet carries only what matplotlib has an rcParam for, which stops short of the roles a figure reasons in: the one colour that means *this is the point*, the neutral everything unlabelled is drawn in, the hairline behind it. Naming them here is what makes recolouring a project one edit that every panel follows. The cycler is `[base] + palette`, so a plot that names no colour comes out neutral and only a panel meaning to separate conditions reaches into the hues; `highlight` sits outside the cycler, because a colour handed to the second line of every plot cannot also mean emphasis. TVB-O's own is curated at `tvbo:themes/default`, and is the palette in force until a project names one of its own."
+    description: "A project's colours, named by role. The colour half of a `Theme`, and a document in its own right for a consumer that wants colours and nothing else (:mod:`tvbo.report.plot.palette`, the documentation site's stylesheet). A style sheet carries only what matplotlib has an rcParam for, which stops short of the roles a figure reasons in: the one colour that means *this is the point*, the neutral everything unlabelled is drawn in, the hairline behind it. Naming them here is what makes recolouring a project one edit that every panel follows. The cycler is `[base] + palette`, so a plot that names no colour comes out neutral and only a panel meaning to separate conditions reaches into the hues; `highlight` sits outside the cycler, because a colour handed to the second line of every plot cannot also mean emphasis. TVB-O's own is curated at `tvbo:themes/default`, and is the palette in force until a project names one of its own."
     attributes:
       ink:
         range: string
@@ -1641,7 +1641,7 @@ classes:
         description: "The colour of the axis label, its ticks and its tick numbers, as a palette role, a hue or any colour the backend reads; unset draws them as the panel's own axes."
 
   Equations:
-    description: "What a `kind: equation` panel typesets: the equations of the experiment its result was run with, read from the recipe the run froze beside the container, never typed into the spec. They are the model's equations written as a network's (`tvbo.utils.report.network_equations_latex`): each state equation and derived variable at a receiving node `i`, the coupling that feeds its input filled in as a sum over the nodes `j` in the form the report's coupling equation prints, every quantity that varies over the nodes indexed by node, and every state read at its time where the coupling is delayed; the model's functions follow. A model no coupling feeds prints its own equations. Their terms stand in the order the recipe writes them unless `reorder` is set. Each is one line set in the figure's body size by matplotlib's mathtext, and an equation it cannot set, such as one written in branches, which the report typesets as cases, is refused with mathtext's own parse error. The block takes no part in the layout, and one that runs into another panel or off the figure is refused."
+    description: "What a `kind: equation` panel typesets: the equations of the experiment its result was run with, read from the recipe the run froze beside the container, never typed into the spec. They are the model's equations written as a network's (`tvbo.report.document.equations.network_equations_latex`): each state equation and derived variable at a receiving node `i`, the coupling that feeds its input filled in as a sum over the nodes `j` in the form the report's coupling equation prints, every quantity that varies over the nodes indexed by node, and every state read at its time where the coupling is delayed; the model's functions follow. A model no coupling feeds prints its own equations. Their terms stand in the order the recipe writes them unless `reorder` is set. Each is one line set in the figure's body size by matplotlib's mathtext, and an equation it cannot set, such as one written in branches, which the report typesets as cases, is refused with mathtext's own parse error. The block takes no part in the layout, and one that runs into another panel or off the figure is refused."
     attributes:
       used:
         range: DataRef
@@ -1651,7 +1651,7 @@ classes:
         description: "The experiment whose equations are typeset, bound as a layer is bound to its data (`{experiment: 3}`), so a workflow kit's render rule waits for its run. It names only where the result is, so an `output`, `sel` or `transform` on it is refused. A result not on disk when the figure is drawn falls back to the panel's `placeholder`."
       reorder:
         range: boolean
-        description: "Print each equation's terms in SymPy's canonical order rather than in the order the recipe writes them, as the study report does when it is asked to reorder (`tvbo.utils.report.equation_latex`). Unset keeps the recipe's order."
+        description: "Print each equation's terms in SymPy's canonical order rather than in the order the recipe writes them, as the study report does when it is asked to reorder (`tvbo.report.document.equations.equation_latex`). Unset keeps the recipe's order."
 
   Table:
     description: "What a `kind: table` panel prints. The numbers are read from the container the panel's one layer binds, by label: a column is a label along `dimension`, and a row's `format` names the outputs it prints, so nothing is typed into the spec but labels and formats."

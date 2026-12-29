@@ -63,14 +63,10 @@ plt.gca().set_xlim(-1, 1); plt.gca().set_ylim(-2, 2); plt.show()
 
 ## PyRates / PyCoBi
 
-PyCoBi requires `NDIM >= 2`; the adapter raises a clear error for this 1-D system. Use `auto-07p` or `bifurcationkit.jl` instead.
-
 ```{python}
-try:
-    result_py = exp.run("pyrates-bifurcation")
-    result_py.continuations["hy_in_a"].plot(VOI="x")
-except NotImplementedError as e:
-    print(e)
+result_py = exp.run("pyrates-bifurcation")
+result_py.continuations["hy_in_a"].plot(VOI="x")
+plt.gca().set_xlim(-1, 1); plt.gca().set_ylim(-2, 2); plt.show()
 ```
 
 ## AUTO-07p (NumCont)

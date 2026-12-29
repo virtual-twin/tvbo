@@ -1,0 +1,2 @@
+- `render_code`, `generate_report`, `save_code`, `save_report`, `render_yaml`, `to_lems`, `to_jax`, `to_numpy` and `to_python`, each a second name for `render`, `report` or `save`; `to_yaml(format="pyrates")` is `render("pyrates-yaml")`; the `metadata` property, which returned the record itself.
+- `Noise.execute` and `Integrator.execute`, whose code never ran on its own, and the JAX monitor template, which nothing rendered.

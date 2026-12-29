@@ -48,10 +48,7 @@ class ZetterbergJansen(AbstractDynamics):
         rho_2=6.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-        "local_coupling": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1, "local_coupling": 1}
 
     def dynamics(
         self,
@@ -92,7 +89,6 @@ class ZetterbergJansen(AbstractDynamics):
         y3 = state[9]
         y4 = state[10]
         y5 = state[11]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -146,9 +142,7 @@ class ZetterbergJansen(AbstractDynamics):
         )
         dy5_dt = Hi * gamma_5 * ki * sigma_v45 - ke**2 * v5 - 2 * ki * y5
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dv1_dt).shape
 
         derivatives = jnp.stack(

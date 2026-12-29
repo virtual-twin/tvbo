@@ -83,10 +83,7 @@ class StefanescuJirsa3D(AbstractDynamics):
         x_0=-1.6,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-        "local_coupling": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1, "local_coupling": 1}
 
     def dynamics(
         self,
@@ -113,7 +110,6 @@ class StefanescuJirsa3D(AbstractDynamics):
         alpha = jnp.stack([state[9], state[10], state[11]], axis=-1)
         beta = jnp.stack([state[12], state[13], state[14]], axis=-1)
         gamma = jnp.stack([state[15], state[16], state[17]], axis=-1)
-
         c_glob = (
             jnp.moveaxis(coupling.c_glob, 0, -1) if hasattr(coupling, "c_glob") else 0.0
         )
@@ -165,8 +161,7 @@ class StefanescuJirsa3D(AbstractDynamics):
         dbeta_dt = h_i - p_i * alpha**2 - beta
         dgamma_dt = r * s * alpha - r * gamma - n_i
 
-        # Mode fold-back: split each variable's (n_nodes, n_modes) derivative into
-        # its n_modes scalar slots, in the same (variable, mode) order as STATE_NAMES.
+        # Mode fold-back: split each variable's (n_nodes, n_modes) derivative into its n_modes scalar slots, in the same (variable, mode) order as STATE_NAMES.
         _mode_ref = jnp.atleast_2d(dxi_dt)
         derivatives = jnp.concatenate(
             [
@@ -192,9 +187,6 @@ class StefanescuJirsa3D(AbstractDynamics):
             axis=0,
         )
 
-        # Fold auxiliaries per-mode too (same layout as the derivatives), so a
-        # multi-mode model with recorded derived variables produces a valid,
-        # mode-consistent auxiliary array (``_mode_ref`` from the derivative fold).
         auxiliaries = jnp.concatenate(
             [
                 jnp.moveaxis(

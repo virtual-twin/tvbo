@@ -18,11 +18,12 @@ from pathlib import Path  # noqa: E402
 from tvboptim.data import load_fcd_distribution  # noqa: E402
 
 from tvbo import Network  # noqa: E402
-from tvbo.data import analysis_io, dataref  # noqa: E402
-from tvbo.datamodel import Analysis, DataRef, Parameter  # noqa: E402
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis, DataRef, Parameter  # noqa: E402
+from tvbo.specify.sources import dataref  # noqa: E402
 
 IRI = "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat"
-BIDS = "tvbo/database/networks/bids/dk_average"
+BIDS = "tvbo/explore/database/networks/bids/dk_average"
 SCRIPT = Path(__file__).parents[1] / "scripts" / "import_tvboptim_networks.py"
 DATA = files("tvboptim.data")
 STRUCTURAL = np.load(DATA / "connectivity" / "dk_average" / "data.npz")
@@ -70,7 +71,7 @@ def test_the_fcd_arrays_lie_on_their_declared_axes_which_an_equation_names(tmp_p
         arguments={"edges": {"used": {"iri": IRI, "output": "fcd_edges"}}},
         equation={"rhs": "slice_from(edges, fcd_edge, 1) - slice_axis(edges, fcd_edge, 0, shape(edges, fcd_edge) - 1)"},
     )
-    with xr.open_dataset(analysis_io.run_analysis(widths, tmp_path), engine="h5netcdf") as ds:
+    with xr.open_dataset(run_analysis(widths, tmp_path), engine="h5netcdf") as ds:
         assert ds["observation__widths"].dims == ("fcd_edge",)
         np.testing.assert_allclose(ds["observation__widths"].values, np.diff(FUNCTIONAL["fcd_edges"]))
 

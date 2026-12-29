@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.adapters.bids import build_result_path
-from tvbo.cli.workflow import _kits_root
-from tvbo.utils.study_layout import study_path
+from tvbo.run.workflow.kit.names import kits_root
+from tvbo.specify.sources.bids import build_result_path
+from tvbo.specify.sources.study_layout import study_path
 
 
 @pytest.fixture
@@ -31,12 +31,12 @@ def _experiment(split=None, subject=None, session=None):
 
 
 def test_a_kit_is_packaged_into_the_studys_own_build_root(study):
-    assert _kits_root(str(study)) == study_path("kits", root=study.parent)
+    assert kits_root(str(study)) == study_path("kits", root=study.parent)
 
 
 def test_the_build_root_is_hidden_and_untracked(study):
     """A kit reproduces from the spec, so it is a build artifact rather than a published one."""
-    from tvbo.utils.study_layout import is_tracked, load_layout, relpath
+    from tvbo.specify.sources.study_layout import is_tracked, load_layout, relpath
 
     record = load_layout()
     assert relpath("kits", record).startswith(".tvbo/")
@@ -46,7 +46,7 @@ def test_the_build_root_is_hidden_and_untracked(study):
 def test_a_spec_that_is_not_a_file_falls_back_to_the_working_directory(tmp_path, monkeypatch):
     """A CURIE or database name has no directory of its own; `Path(spec).parent` would silently be the cwd anyway."""
     monkeypatch.chdir(tmp_path)
-    assert _kits_root("study:Deco2014") == study_path("kits", root=Path.cwd())
+    assert kits_root("study:Deco2014") == study_path("kits", root=Path.cwd())
 
 
 def test_a_shard_carries_its_index_in_its_name():

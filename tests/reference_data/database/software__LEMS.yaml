@@ -37,7 +37,41 @@ keywords:
 - simulator-neutral
 issue_tracker: https://github.com/LEMS/jLEMS/issues
 is_accessible_for_free: true
-codegen_format: neuroml
+backends:
+  neuroml:
+    key: neuroml
+    label: jNeuroML
+    aliases:
+    - nml
+    performs:
+    - ODEIntegration
+    - EventDrivenIntegration
+    supports:
+    - CodeGeneration
+    - ModelEvents
+    - NetworkSimulation
+    - MixedDynamics
+    - NodeValues
+    - DelayedCoupling
+    - SpikingSimulation
+    integrates_by:
+    - Euler
+  lems:
+    key: lems
+    label: LEMS
+    performs:
+    - ODEIntegration
+    - EventDrivenIntegration
+    supports:
+    - CodeGeneration
+    - ModelEvents
+    - NetworkSimulation
+    - MixedDynamics
+    - NodeValues
+    - DelayedCoupling
+    - SpikingSimulation
+    integrates_by:
+    - Euler
 units:
   s:
     unit: s
@@ -95,18 +129,12 @@ units:
     symbol: pA
   uA:
     unit: uA
+    dimension: current
     symbol: uA
-  pF:
-    unit: pF
-    dimension: capacitance
-    symbol: pF
-  nF:
-    unit: nF
-    dimension: capacitance
-    symbol: nF
-  uF:
-    unit: uF
-    symbol: uF
+  mA:
+    unit: mA
+    dimension: current
+    symbol: mA
   nS:
     unit: nS
     dimension: conductance
@@ -117,31 +145,88 @@ units:
     symbol: uS
   mS:
     unit: mS
+    dimension: conductance
     symbol: mS
   pS:
     unit: pS
+    dimension: conductance
     symbol: pS
+  S:
+    unit: S
+    dimension: conductance
+    symbol: S
+  S_per_cm2:
+    unit: S_per_cm2
+    dimension: conductanceDensity
+    symbol: S_per_cm2
+  mS_per_cm2:
+    unit: mS_per_cm2
+    dimension: conductanceDensity
+    symbol: mS_per_cm2
+  S_per_m2:
+    unit: S_per_m2
+    dimension: conductanceDensity
+    symbol: S_per_m2
+  pF:
+    unit: pF
+    dimension: capacitance
+    symbol: pF
+  nF:
+    unit: nF
+    dimension: capacitance
+    symbol: nF
+  uF:
+    unit: uF
+    dimension: capacitance
+    symbol: uF
+  F:
+    unit: F
+    dimension: capacitance
+    symbol: F
+  uF_per_cm2:
+    unit: uF_per_cm2
+    dimension: specificCapacitance
+    symbol: uF_per_cm2
+  F_per_m2:
+    unit: F_per_m2
+    dimension: specificCapacitance
+    symbol: F_per_m2
   kohm:
     unit: kohm
+    dimension: resistance
     symbol: kohm
   Mohm:
     unit: Mohm
+    dimension: resistance
     symbol: Mohm
+  ohm:
+    unit: ohm
+    dimension: resistance
+    symbol: ohm
   mol_per_m3:
     unit: mol_per_m3
     dimension: concentration
+    symbol: mol_per_m3
   mmol_per_m3:
     unit: mmol_per_m3
     dimension: concentration
   mM:
     unit: mM
+    dimension: concentration
     symbol: mM
   M:
     unit: M
+    dimension: concentration
     symbol: M
+  mol_per_cm3:
+    unit: mol_per_cm3
+    dimension: concentration
+    symbol: mol_per_cm3
   degC:
     unit: degC
+    dimension: temperature
     symbol: degC
   K:
     unit: K
+    dimension: temperature
     symbol: K

@@ -17,9 +17,9 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.adapters import bsplot
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.study_layout import study_path
+from tvbo.report.figures.script import render
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Data coordinates test
 citekey: datacoordstest
@@ -73,7 +73,7 @@ def _render(root: Path, annotation: str, monkeypatch, panel: str = _CARTESIAN) -
         return savefig(self, *args, **kwargs)
 
     monkeypatch.setattr(matplotlib.figure.Figure, "savefig", recording_savefig)
-    bsplot.render(figure, str(root), str(root / "fig.png"))
+    render(figure, str(root), str(root / "fig.png"))
     return drawn
 
 

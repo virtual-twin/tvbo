@@ -10,15 +10,16 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.captions import compose_caption
+from tvbo.report.figures.script import render, render_code
 
 
 @pytest.fixture
 def study(tmp_path):
     """A loss trajectory, and an analysis holding three correlations by score."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     results.mkdir(parents=True)
@@ -47,7 +48,7 @@ def _figure(layers, **panel):
 
 
 def _axes(study, layers, **panel):
-    return bsplot.render(_figure(layers, **panel), str(study), str(study / "out.png")).axes[0]
+    return render(_figure(layers, **panel), str(study), str(study / "out.png")).axes[0]
 
 
 def test_a_marker_only_entry_keys_the_layer_by_its_marker(study):
@@ -85,7 +86,7 @@ def test_a_caption_reads_named_fields_as_the_panel_does(study):
     note = P.Annotation(
         text="Correlations {rho_p:.2f} and {rho_s:.2f}.", used=P.DataRef(analysis="scores"), placement="caption"
     )
-    caption = bsplot.compose_caption(_figure([_line()], annotations=[note]), base_dir=str(study))
+    caption = compose_caption(_figure([_line()], annotations=[note]), base_dir=str(study))
     assert "Correlations 0.60 and 0.55." in caption
 
 
@@ -121,7 +122,7 @@ def test_a_key_or_label_slot_with_nothing_to_shape_is_refused(study, layers, pan
     """A marker-only entry or a label's binding on a layer without a label, without a marker or in a panel without a key, and a frame on a label drawn with an arrow, would each be accepted and not drawn."""
     figure = _figure(layers(), **{k: v() if callable(v) else v for k, v in panel.items()})
     with pytest.raises(ValueError, match=match):
-        bsplot.render_code(figure, str(study))
+        render_code(figure, str(study))
 
 
 def test_an_order_on_a_free_standing_key_is_refused(study):
@@ -129,12 +130,12 @@ def test_an_order_on_a_free_standing_key_is_refused(study):
     legend = {"labels": ["a", "b"], "order": ["b"]}
     figure = P.Figure(name="l", layout="a", panels={"a": P.Panel(panel_key="a", kind="legend", legend=legend)})
     with pytest.raises(ValueError, match="`order`"):
-        bsplot.render_code(figure, str(study))
+        render_code(figure, str(study))
 
 
 def test_a_label_binding_is_a_dependency_of_the_figure():
     """The workflow waits for the result a key entry prints, as it waits for the result a layer plots."""
-    from tvbo.adapters.figure_workflow import _panel_bindings
+    from tvbo.run.workflow.kit.figures import _panel_bindings
 
     used = P.DataRef(analysis="scores")
     panel = _figure([_line(label="{spearman:.2f}", label_used=used)], legend=True).panels["a"]
@@ -144,8 +145,8 @@ def test_a_label_binding_is_a_dependency_of_the_figure():
 @pytest.fixture
 def variants(study):
     """Two curves of one analysis, stored under text labels, beside the question a third result was selected at."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=study)
     xr.Dataset(
@@ -201,7 +202,7 @@ def test_a_label_prints_the_label_it_selects(variants):
 
 def test_a_free_standing_key_takes_its_entries_from_the_marks(variants):
     """The key's labels and colours are those of the marks in the panel it names, in the order asked for."""
-    fig = bsplot.render(
+    fig = render(
         _with_key(P.Legend(panels=["a"], order=["E-tuning"], title="variant")), str(variants), str(variants / "k.png")
     )
     key, panel = (next(a for a in fig.axes if a.get_label() == k) for k in "Ka")
@@ -214,7 +215,7 @@ def test_a_free_standing_key_takes_its_entries_from_the_marks(variants):
 
 def _key_texts(figure, root):
     """The entries of the free-standing key *figure* draws in its slot ``K``."""
-    fig = bsplot.render(figure, str(root), str(root / "k.png"))
+    fig = render(figure, str(root), str(root / "k.png"))
     legend = next(a for a in fig.axes if a.get_label() == "K").get_legend()
     return legend and [t.get_text() for t in legend.get_texts()]
 
@@ -263,12 +264,12 @@ def test_two_marks_printing_one_label_are_keyed_once_each_under_an_order(variant
 def test_a_key_naming_panels_is_refused_beside_typed_entries_or_an_unknown_panel(variants, legend, match):
     """What the marks do not decide would be ignored or guessed."""
     with pytest.raises(ValueError, match=match):
-        bsplot.render(_with_key(legend), str(variants), str(variants / "k.png"))
+        render(_with_key(legend), str(variants), str(variants / "k.png"))
 
 
 def test_the_bindings_of_a_title_and_of_keyed_labels_are_inputs_of_the_figure(variants):
     """A workflow stages what a title and a label read, as it does what a layer draws."""
-    from tvbo.adapters.figure_workflow import _figure_bindings
+    from tvbo.run.workflow.kit.figures import _figure_bindings
 
     figure = _with_key(P.Legend(panels=["a"]), title="Q#{question:.0f}", title_used=P.DataRef(analysis="hard"))
     assert {str(ref.analysis) for ref in _figure_bindings(figure)} == {"variants", "hard"}

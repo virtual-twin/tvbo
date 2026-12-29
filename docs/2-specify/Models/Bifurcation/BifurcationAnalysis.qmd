@@ -26,7 +26,7 @@ try:
 except ImportError:
     pass
 model = Dynamics.from_ontology('Generic2dOscillator')
-Markdown(model.generate_report())
+Markdown(model.report())
 ```
 
 
@@ -216,7 +216,7 @@ No special flag is needed: attach a network and continue in the coupling paramet
 ```{python}
 #| eval: false
 from tvbo import Continuation, Dynamics, SimulationExperiment
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 
 model = Dynamics.from_ontology("ReducedWongWangExcInh")
 

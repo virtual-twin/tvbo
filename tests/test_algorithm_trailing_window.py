@@ -111,7 +111,7 @@ def test_every_cadence_term_sits_in_one_gate():
     spec = _spec(cadence="\n    apply_every: 3").replace(
         "      - {name: eta, value: 0.3}", "      - {name: eta, value: 0.3}\n      - {name: update_every, value: 2}"
     )
-    code = SimulationExperiment.from_string(spec).render_code("tvboptim")
+    code = SimulationExperiment.from_string(spec).render("tvboptim")
     gates = re.findall(r"new_g = jnp\.where\(\s*(.*?),\s*new_g,\s*state\.dynamics\.g,?\s*\)", code, re.S)
     assert gates == ["_apply_update & (((_i + 1) % 3) == 0)"]
     _assert_matches(spec, every=6)
@@ -137,7 +137,7 @@ def test_a_recording_period_does_not_shorten_the_window_the_loop_reads():
 )
 def test_a_window_that_cannot_be_honoured_is_refused(window, cadence):
     with pytest.raises(Exception, match="simulation period|stages"):
-        SimulationExperiment.from_string(_spec(window=window, cadence=cadence)).render_code("tvboptim")
+        SimulationExperiment.from_string(_spec(window=window, cadence=cadence)).render("tvboptim")
 
 
 def test_an_included_rule_keeps_its_own_algorithms_start():
@@ -155,6 +155,6 @@ def test_an_included_rule_keeps_its_own_algorithms_start():
         "    simulation_period: 2.0\n"
     )
     spec = _spec(cadence="\n    update_start: 7.0").replace("execution:", outer + "execution:")
-    code = "".join(SimulationExperiment.from_string(spec).render_code("tvboptim").split())
+    code = "".join(SimulationExperiment.from_string(spec).render("tvboptim").split())
     assert code.count("new_g=jnp.where((_i>=3),new_g,state.dynamics.g)") == 2
     assert "new_h=jnp.where(" not in code

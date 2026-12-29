@@ -290,7 +290,7 @@ sc.plot_overview(log_weights=True)
 
 ### BIDS-Compliant File Naming
 
-Network files in `tvbo/database/networks/` follow the [BEP017](https://bids.neuroimaging.io/bep017) naming convention:
+Network files in `tvbo/explore/database/networks/` follow the [BEP017](https://bids.neuroimaging.io/bep017) naming convention:
 
 ```
 tpl-<space>[_cohort-<source>]_rec-<pipeline>_atlas-<atlas>[_seg-<variant>][_scale-<N>]_desc-<modality>_relmat.<ext>

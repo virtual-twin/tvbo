@@ -1,0 +1,1 @@
+- `Event.signal()` returns the signal of a stimulus event as a function of time.

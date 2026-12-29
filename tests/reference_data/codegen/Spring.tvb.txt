@@ -64,8 +64,8 @@ class Spring(Model):
 
     def update_derived_parameters(self):
 
-        k = self.k
-        m = self.m
+        k = self.k.reshape(self.spatial_param_reshape) if self.k.size > 1 else self.k
+        m = self.m.reshape(self.spatial_param_reshape) if self.m.size > 1 else self.m
 
         self.omega = omega = np.sqrt(k / m)
 

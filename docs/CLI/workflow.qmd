@@ -23,7 +23,7 @@ The three emitters (`slurm`/`snakemake`/`nextflow`) share the same flag surface 
 
 | Flag | Default | Purpose |
 |------|---------|---------|
-| `SPEC` | _(required)_ | Path, CURIE, or DB name (Study or Experiment). |
+| `SPEC` | _(required)_ | Path, web address, CURIE, or DB name (Study or Experiment). |
 | `--backend, -b` | `tvboptim` | Backend whose code is rendered into the kit's `scripts/` and whose `vectorize_axes` drive the planner. |
 | `--experiment` | _(first in study)_ | If SPEC is a Study, pick the experiment(s) by `key`/`name`/`label`/numeric `id`. A comma-list (`2,3,20,30`) emits one kit per experiment (and, with `workflow run`, submits each). |
 | `-o, --output` | `out/<study>/<exp>/<engine>/` | Output directory for the kit. |
@@ -203,7 +203,7 @@ tvbo workflow slurm … \
 
 ## `tvbo workflow backends`
 
-Prints the ontology-derived capability table (see [Backends](../4-run/Backends.qmd) for the full discussion):
+Prints what each backend's tool record declares (see [Backends](../4-run/Backends.qmd) for the full discussion):
 
 ```bash
 tvbo workflow backends
@@ -214,9 +214,9 @@ Sample row:
 
 ```text
 jax  (JAX)
-  tasks         : GradientBasedOptimization, ODEIntegration, ParameterExploration, SDEIntegration
-  capabilities  : Autodiff, CodeGeneration, GPUSupport, JITCompilation, VectorizedRNG
-  vectorize_axes: initial_conditions, noise_seed, parameters
+  performs  : ODEIntegration, SDEIntegration, ParameterExploration, GradientBasedOptimization
+  supports  : Autodiff, JITCompilation, GPUSupport, VectorizedRNG, CodeGeneration, Stimuli, ExperimentEvents, ModelEvents
+  vectorizes: parameters, initial_conditions, noise_seed
 ```
 
 ## How the plan is built

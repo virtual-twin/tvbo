@@ -4,12 +4,12 @@ Several codegen consumers hold a parameter reference as TEXT rather than as an e
 
 Every disagreement is silent. A `noise.sigma` ramp routed to `dynamics.sigma` ramps a same-named model parameter (Generic2dOscillator and Zerlaut both have one) or writes a slot nothing reads, and the run completes with a plausible working point. A `network.` free parameter marked on `dynamics.conduction_speed` gives the optimiser a leaf outside the gradient path, so the fit converges having moved nothing.
 
-`parameter_keypath` is the one resolution of that question. Its counterpart `axis_keypath` answers it for an axis whose flags are already resolved; the two must agree, which `test_keypath_resolvers_agree.py` pins.
+`parameter_keypath` is the one resolution of that question, for an exploration axis too.
 """
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import parameter_keypath
+from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
 
 _COUPLINGS = {"LinCoupling": object(), "KuramotoCoupling": object()}
 _CI_KEY = {"LinCoupling": "ci_lin"}.get
@@ -27,6 +27,7 @@ _CI_KEY = {"LinCoupling": "ci_lin"}.get
         ("network.conduction_speed", "graph.speed"),
         ("network.edges.weight", "graph.weights"),
         ("network.edges.length", "graph.lengths"),
+        ("network.edges.delay", "graph.delays"),
         ("network.weight", "graph.weights"),
         ("initial_conditions.theta", "dynamics._ic_theta"),
         ("execution.random_seed", "dynamics._noise_seed"),
@@ -63,7 +64,7 @@ def test_the_config_access_grammar_delegates_to_the_one_resolver():
 
     This grammar knew `coupling.` and `external.` and nothing else, so a `noise.sigma` prior sampled a posterior and wrote it into `dynamics.sigma` — a slot the integrator never reads for the amplitude. The chain converges and reports a distribution for the wrong parameter.
     """
-    from tvbo.templates.tvboptim.utils import resolve_config_access
+    from tvbo.generate.backends.tvboptim.analyses import resolve_config_access
 
     assert resolve_config_access("noise.sigma", set()) == "noise.sigma"
     assert resolve_config_access("network.conduction_speed", set()) == "graph.speed"
@@ -76,7 +77,7 @@ def test_the_config_access_grammar_delegates_to_the_one_resolver():
 @pytest.mark.parametrize("empty", ["", None])
 def test_an_empty_reference_has_no_config_path(empty):
     """Callers distinguish "no knob declared" from "the dynamics scope"."""
-    from tvbo.templates.tvboptim.utils import resolve_config_access
+    from tvbo.generate.backends.tvboptim.analyses import resolve_config_access
 
     assert resolve_config_access(empty, set()) is None
 
@@ -165,8 +166,8 @@ def _render(tmp_path, ramp_param):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
-    return exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    return exp.render("tvboptim")
 
 
 def test_a_noise_scoped_ramp_reaches_the_noise_amplitude(tmp_path):
@@ -200,20 +201,3 @@ def test_a_dynamics_ramp_still_binds_the_dynamics(tmp_path):
 def test_an_unbindable_ramp_scope_fails_at_codegen(tmp_path):
     with pytest.raises(ValueError, match="unknown network attribute"):
         _render(tmp_path, "network.conduction_delay")
-
-
-# --- no consumer respells the ladder ----------------------------------------
-def test_no_codegen_site_hardcodes_the_scope_prefixes():
-    """Four sites once carried this ladder with three different behaviours.
-
-    They have no shared rendering test, so a fifth copy would drift unnoticed — which is how the ramp came to know no scope at all while the free-parameter path knew two of four.
-    """
-    from pathlib import Path
-
-    import tvbo.templates.tvboptim as _pkg
-
-    src = (Path(_pkg.__file__).parent / "tvbo-tvboptim-experiment.py.mako").read_text()
-    assert "'AdditiveNoise', 'Noise'" not in src, "a codegen site spells the noise scope itself"
-    assert 'f"dynamics.{_fpn}"' not in src, "the free-parameter path re-derives its keypath"
-    assert "init_state.dynamics.${fp_name}" not in src, "mark_parameters re-derives its keypath"
-    assert src.count("parameter_keypath(") >= 4

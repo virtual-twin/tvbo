@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import yaml
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 pytest.importorskip("brian2")
 
@@ -229,7 +229,7 @@ explorations:
 
 def test_a_zero_length_ramp_is_refused(tmp_path):
     """`duration: 0` declares a measured window with nothing in it, not an absent duration: a ramp counts each point's spikes over that window, so it is refused rather than run for a default second."""
-    from tvbo.adapters.brian2 import Brian2Adapter
+    from tvbo.generate.backends.brian2.adapter import Brian2Adapter
 
     recipe = DECO_COLUMN_YAML.replace(
         "{source: 2, target: 3, dynamics: AMPA_rec_I, connectivity: all_to_all,",
@@ -263,8 +263,8 @@ class TestBrian2Render:
         assert ".connect(i" not in script and ".connect(condition" not in script
 
     def test_has_the_expected_structure(self, script):
-        assert "NeuronGroup(\n    160" in script  # E population
-        assert "NeuronGroup(\n    40" in script  # I population
+        assert "NeuronGroup(\n        160" in script  # E population
+        assert "NeuronGroup(\n        40" in script  # I population
         assert "PoissonInput(" in script  # 2.4 kHz background
         assert "SpikeMonitor(" in script
         # NMDA Mg block is emitted through the shared Brian2 printer (bare exp()).
@@ -294,7 +294,7 @@ class TestBrian2ReproducesTable2:
         script = column.render("brian2", seed=3)
         ns = {}
         exec(compile(script, "<generated>", "exec"), ns)
-        gen_rates = ns["RATES"]
+        gen_rates = ns["run_experiment"]()["rates"]
         assert gen_rates["ExcitatoryCell"] == pytest.approx(run_rates["ExcitatoryCell"], abs=1e-9)
         assert gen_rates["InhibitoryCell"] == pytest.approx(run_rates["InhibitoryCell"], abs=1e-9)
 
@@ -394,7 +394,7 @@ class TestBrian2SparseConnectivity:
         script = net.render("brian2", seed=7)
         ns = {}
         exec(compile(script, "<generated>", "exec"), ns)
-        assert ns["RATES"]["ExcitatoryCell"] == pytest.approx(run_rates["ExcitatoryCell"], abs=1e-9)
+        assert ns["run_experiment"]()["rates"]["ExcitatoryCell"] == pytest.approx(run_rates["ExcitatoryCell"], abs=1e-9)
 
 
 PULSE_YAML = """
@@ -471,7 +471,7 @@ class TestBrian2TimedCurrentPulse:
         script = net.render("brian2")
         ns = {}
         exec(compile(script, "<generated>", "exec"), ns)
-        assert ns["RATES"]["ExcitatoryCell"] == pytest.approx(run_rate, abs=1e-9)
+        assert ns["run_experiment"]()["rates"]["ExcitatoryCell"] == pytest.approx(run_rate, abs=1e-9)
 
 
 DELTA_STP_YAML = """
@@ -550,6 +550,12 @@ class TestBrian2DeltaPscAndNoise:
         # Current-based cell: drive iSyn is a voltage (not amp), and the membrane carries xi noise.
         assert "iSyn = " in script and ": volt" in script
         assert "noise_sigma_v * xi * tau_m**-0.5" in script
+
+    def test_the_noise_of_the_whole_run_drives_the_membrane_as_its_own_does(self, script):
+        """A noise under ``integration`` drives the state variables that declare none, so it is the script the cell's own noise gives."""
+        noise = "noise: {parameters: {sigma: {value: 1.0, unit: mV}}}"
+        spec = DELTA_STP_YAML.replace(f"          {noise}\n", "").replace("time_scale: ms}", f"time_scale: ms, {noise}}}")
+        assert SimulationExperiment.from_string(spec).render("brian2", seed=5) == script
 
     def test_delta_synapse_jumps_v_post_directly(self, script):
         # No decaying conductance for the delta synapse — the spike jumps v_post directly.
@@ -754,7 +760,7 @@ def _unconnected_cells(tmp_path):
 def test_the_default_coupling_of_unconnected_cells_is_passed_over(tmp_path):
     experiment = _unconnected_cells(tmp_path)
     before = experiment.render("brian2")
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert experiment.network.coupling and experiment.render("brian2") == before
     assert SimulationExperiment.from_string(experiment.to_yaml()).render("brian2") == before
 
@@ -831,19 +837,19 @@ def test_multiple_pulse_edges_onto_one_population_sum(tmp_path):
 
 
 def test_render_seeds_random_connectivity_from_execution_random_seed(tmp_path):
-    """render() with no explicit seed emits seed(execution.random_seed) so the codegen path builds the SAME random connectivity as run() — the render≡run invariant for sparse nets."""
+    """render() with no explicit seed seeds the program with execution.random_seed, so the codegen path builds the SAME random connectivity as run() — the render≡run invariant for sparse nets."""
     path = tmp_path / "seeded.yaml"
     path.write_text(SPARSE_STP_YAML + "execution: {random_seed: 4242}\n")
     exp = SimulationExperiment.from_file(str(path))
-    assert "seed(4242)" in exp.render("brian2"), "the recipe seed did not reach the rendered script"
+    assert "def run_experiment(seed=4242," in exp.render("brian2"), "the recipe seed did not reach the rendered script"
 
 
 def test_render_is_unseeded_without_a_declared_seed(tmp_path):
-    """No execution.random_seed and no explicit argument → no seed() call (unchanged behaviour)."""
+    """No execution.random_seed and no explicit argument → the program seeds nothing."""
     path = tmp_path / "unseeded.yaml"
     path.write_text(SPARSE_STP_YAML)
     exp = SimulationExperiment.from_file(str(path))
-    assert "seed(" not in exp.render("brian2")
+    assert "def run_experiment(seed=None," in exp.render("brian2")
 
 
 # A delta (instantaneous-PSC) synapse whose spike event scales the jump by a unit-valued parameter (J in mV): the delivered `v_post += weight*(J*u*x)*mV` would be dimensionally inconsistent (mV^2), so the build must reject it and steer the amplitude into the edge weight instead of failing deep inside Brian2. STP_bad mirrors the faithful STP_E but moves the mV scale into a synapse parameter.
@@ -898,7 +904,7 @@ def test_delta_synapse_with_unit_valued_jump_is_rejected(tmp_path):
 
 def test_probe_sample_indices_are_evenly_spaced_and_never_divide_by_zero():
     """The probe sampler is safe at the k==1 edge and evenly spans the population otherwise."""
-    from tvbo.adapters.brian2 import _sample_indices
+    from tvbo.generate.backends.brian2.adapter import _sample_indices
 
     assert _sample_indices(800, 1) == [0]  # k == 1: no (k-1) division-by-zero
     assert _sample_indices(5, 10) == [0, 1, 2, 3, 4]  # k >= n: all indices
@@ -971,8 +977,7 @@ class TestBrian2RecordedSynapseState:
         # clock-driven (recordable continuous trace), and it delivers NOTHING to the sink.
         assert "(clock-driven)" in script
         assert "v_post +=" not in keywords(probe).get("on_pre", "")
-        # the generated script exposes the same shape as the in-process path: a time axis + means.
-        assert "SYNAPSE_STATE[" in script and '"t_ms":' in script
+        assert 'recorded["synapse_state"] = {' in script and '"t_ms":' in script
 
     @pytest.mark.backend_brian2
     @pytest.mark.slow
@@ -1217,7 +1222,7 @@ class TestBrian2DeclaredOnsetClock:
         run_axis = np.asarray(exp.run(format="brian2", seed=3)._extras["synapse_state"]["ExcitatoryCell"]["t_ms"])
         ns = {}
         exec(compile(exp.render("brian2", seed=3), "<generated>", "exec"), ns)
-        rendered_axis = np.asarray(ns["SYNAPSE_STATE"]["ExcitatoryCell"]["t_ms"])
+        rendered_axis = np.asarray(ns["run_experiment"]()["synapse_state"]["ExcitatoryCell"]["t_ms"])
 
         assert run_axis[0] < 0.0, "the settle must be on the axis for its origin to be testable at all"
         np.testing.assert_allclose(rendered_axis, run_axis)

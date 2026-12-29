@@ -26,4 +26,4 @@ arguments:
       correlation of their ranks.'
 callable:
   name: correlation
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics.correlations

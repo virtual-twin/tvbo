@@ -1,0 +1,1 @@
+- The parameter `r_NMDA` of the Larter–Breakspear model is grounded in NMDA glutamate receptor activity (GO:0004972) instead of AMPA glutamate receptor activity, and `J` of the Jansen–Rit model in synapse assembly (GO:0007416) instead of its special case at the neuromuscular junction.

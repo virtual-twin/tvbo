@@ -1,11 +1,12 @@
 """Functional tests for NeuroML/LEMS backend.
 
 Tests:
-  1. Render every TVBO database model as LEMS (Dynamics.render_code('lems')) 2. Render every TVBO database model as full experiment (SimulationExperiment.render('lems')) 3. Render NeuroML canonical example experiments from YAML 4. Split-file export (dynamics / network / simulation) 5. PyLEMS validation (where possible)
+  1. Render every TVBO database model as LEMS (Dynamics.render('lems')) 2. Render every TVBO database model as full experiment (SimulationExperiment.render('lems')) 3. Render NeuroML canonical example experiments from YAML 4. Split-file export (dynamics / network / simulation) 5. PyLEMS validation (where possible)
 """
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from tests.functional.simulation_backends_shared import (
@@ -19,8 +20,7 @@ from tests.functional.simulation_backends_shared import (
     MODEL_IDS,
 )
 from tvbo import database_path
-from tvbo.classes.dynamics import Dynamics
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
 # ── NeuroML experiment YAML files ─────────────────────────────────────
 
@@ -51,8 +51,8 @@ class TestNeuroMLRender:
 
     @pytest.mark.parametrize("model_file", MODEL_FILES, ids=MODEL_IDS)
     def test_dynamics_render_lems(self, model_file):
-        """Dynamics.render_code('lems') produces non-empty XML for every model."""
-        xml = _render_or_refuse(model_file, lambda model: model.render_code("lems"))
+        """Dynamics.render('lems') produces non-empty XML for every model."""
+        xml = _render_or_refuse(model_file, lambda model: model.render("lems"))
         if xml is None:
             return
         assert len(xml) > 100
@@ -125,7 +125,7 @@ class TestNeuroMLSplitExport:
 
     def test_split_export_creates_three_files(self, tmp_path):
         """export(split=True) creates dynamics, network, simulation files."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
@@ -142,7 +142,7 @@ class TestNeuroMLSplitExport:
 
     def test_monolithic_export(self, tmp_path):
         """export(split=False) creates a single simulation file."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
@@ -153,7 +153,7 @@ class TestNeuroMLSplitExport:
 
     def test_render_dynamics_standalone(self):
         """render_dynamics() produces valid standalone LEMS with ComponentType."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         adapter = NeuroMLAdapter(model)
@@ -163,7 +163,7 @@ class TestNeuroMLSplitExport:
 
     def test_render_network_includes_dynamics_file(self):
         """render_network(dynamics_file=...) adds Include element."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
@@ -173,13 +173,22 @@ class TestNeuroMLSplitExport:
 
     def test_render_simulation_includes_network_file(self):
         """render_simulation(network_file=...) adds Include element."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
         adapter = NeuroMLAdapter(exp)
         xml = adapter.render_simulation(network_file="my_network.xml")
         assert 'file="my_network.xml"' in xml
+
+    @pytest.mark.parametrize("document", ["render_neuroml", "render_lems_wrapper", "render_network", "render_simulation"])
+    def test_a_document_of_one_cell_refuses_a_network(self, document):
+        """Written for a network it would hold the nodes and none of their connections."""
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
+
+        exp = SimulationExperiment(dynamics=Dynamics.from_db("Generic2dOscillator"), network={"number_of_nodes": 3})
+        with pytest.raises(NotImplementedError, match="hold one cell, and this experiment declares 3 nodes"):
+            getattr(NeuroMLAdapter(exp), document)()
 
 
 @pytest.mark.backend_neuroml
@@ -192,7 +201,7 @@ class TestNeuroMLValidation:
 
         Validation may fail for complex expressions because of known PyLEMS ExprParser limitations (v0.6.9), but FitzHughNagumo is within what the parser handles, so a failure here is a real regression.
         """
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         exp_file = NEUROML_EXPERIMENTS_DIR / "FitzHughNagumo_Ex9.yaml"
         if not exp_file.exists():
@@ -207,11 +216,11 @@ class TestNeuroMLValidation:
 
         The PyLEMS ExprParser (v0.6.9) cannot handle some compound expressions or certain parameter names (`H`, for instance, clashes with Heaviside), so a failure is xfailed rather than raised; the models are still validated so that a new failure mode shows up as a change in which models xfail.
         """
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         def adapter_and_lems(model):
             adapter = NeuroMLAdapter(SimulationExperiment(dynamics=model))
-            return adapter, adapter.render_code()
+            return adapter, adapter.render()
 
         rendered = _render_or_refuse(model_file, adapter_and_lems)
         if rendered is None:
@@ -230,12 +239,8 @@ _RUN_EXPERIMENT = str(NEUROML_EXPERIMENTS_DIR / "FitzHughNagumo_Ex9.yaml")
 
 
 def _run_neuroml_backend(backend):
-    """Helper: load FHN experiment, run via NeuroMLAdapter, return result."""
-    from tvbo.adapters.neuroml import NeuroMLAdapter
-
-    exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-    adapter = NeuroMLAdapter(exp)
-    return adapter.run(backend=backend)
+    """The FitzHugh-Nagumo experiment, run through pyNeuroML on *backend*."""
+    return SimulationExperiment.from_file(_RUN_EXPERIMENT).run("neuroml", backend=backend)
 
 
 @pytest.mark.backend_neuroml
@@ -285,12 +290,8 @@ class TestNeuroMLRun:
 
     def test_run_invalid_backend(self):
         """ValueError for unsupported backend name."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
-
-        exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-        adapter = NeuroMLAdapter(exp)
         with pytest.raises(ValueError, match="Unknown NeuroML backend"):
-            adapter.run(backend="nonexistent")
+            _run_neuroml_backend("nonexistent")
 
     @pytest.mark.parametrize("method", ["Heun", "rk4"])
     def test_a_method_other_than_euler_is_refused(self, method):
@@ -301,16 +302,8 @@ class TestNeuroMLRun:
             exp.run("neuroml")
         assert "<Simulation " in exp.render("lems")
 
-    def test_run_via_experiment(self):
-        """SimulationExperiment.run('neuroml') routes to adapter.run()."""
-        exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-        result = exp.run("neuroml")
-        assert result is not None
-        assert result.integration is not None
-
-    def test_run_via_experiment_with_backend(self):
-        """SimulationExperiment.run('neuroml', backend='jneuroml') works."""
-        exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-        result = exp.run("neuroml", backend="jneuroml")
-        assert result is not None
-        assert result.integration is not None
+    def test_the_reference_engine_is_the_default(self):
+        """A run that names no simulator is the run on jNeuroML."""
+        named = _run_neuroml_backend("jneuroml").integration.data
+        default = SimulationExperiment.from_file(_RUN_EXPERIMENT).run("neuroml").integration.data
+        np.testing.assert_array_equal(default.values, named.values)

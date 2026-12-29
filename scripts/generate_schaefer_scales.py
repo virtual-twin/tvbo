@@ -22,11 +22,11 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from tvbo.classes.network import Network
-from tvbo.data.connectome_build import connectome_from_tractogram, ensure_mrtrix
+from tvbo.specify.datamodel import Network
+from tvbo.specify.sources.mrtrix import connectome_from_tractogram, ensure_mrtrix
 
 ROOT = Path(__file__).resolve().parent.parent
-ATLAS_DIR = ROOT / "tvbo" / "data" / "tvbo_data" / "atlas"
+ATLAS_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases"
 OUTPUT_DIR = ROOT / "database" / "networks"
 
 COHORT_MAP = {

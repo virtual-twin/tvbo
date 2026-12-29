@@ -11,8 +11,8 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render_code
 
 
 def _apply_axopts(base):
@@ -20,7 +20,7 @@ def _apply_axopts(base):
     layer = P.Layer(used=P.DataRef(iri="tvbo:exp/none/exp-1", output="x"))
     figure = P.Figure(name="fig", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])})
     ns: dict = {}
-    exec(compile(bsplot.render_code(figure, base, "out.png"), "<figure>", "exec"), ns)
+    exec(compile(render_code(figure, base, "out.png"), "<figure>", "exec"), ns)
     return ns["_apply_axopts"]
 
 

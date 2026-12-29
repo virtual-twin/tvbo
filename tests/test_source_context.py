@@ -7,7 +7,7 @@ import threading
 import numpy as np
 import pytest
 
-from tvbo.utils.source import current_source_dir, current_source_file, loading_from
+from tvbo.specify.sources.origin import current_source_dir, current_source_file, loading_from
 
 _WEIGHTS = np.array([[0.0, 2.0, 0.0], [0.5, 0.0, 3.0], [0.0, 0.0, 0.0]])
 

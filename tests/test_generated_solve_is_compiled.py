@@ -15,7 +15,7 @@ pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
 
-TEMPLATES = database_path.parent / "templates" / "tvboptim"
+TEMPLATES = database_path.parents[1] / "generate" / "backends" / "tvboptim"
 
 # Names that hold a callable straight from `prepare()`, in both the local and the `sim_result.<name>` spelling. Invoking one of these directly runs the solve interpreted.
 PREPARED = ("model_fn", "post_model_fn", "model_fn_init", "_stream_fn", "stream_fn")
@@ -34,8 +34,8 @@ def _code_lines(path):
 def code():
     """A curated experiment that carries an algorithm, so both templates are emitted."""
     exp = SimulationExperiment.from_file(str(database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"))
-    exp.configure()
-    return exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    return exp.render("tvboptim")
 
 
 def test_the_compiled_runner_is_emitted(code):

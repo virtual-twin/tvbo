@@ -122,7 +122,6 @@ dynamics:
   coupling_inputs:
     FastLinearCoupling:
       name: FastLinearCoupling
-      dimension: 1
       local: false
   state_variables:
     S:

@@ -103,7 +103,7 @@ class TestConnectivityRoundTrip:
     def test_save_reload_roundtrip(self, tvb_conn):
         """Save as YAML+HDF5, reload, verify arrays match."""
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         net = Network.from_tvb(tvb_conn)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -120,7 +120,7 @@ class TestConnectivityRoundTrip:
     def test_full_roundtrip_back_to_tvb(self, tvb_conn):
         """TVB → tvbo → YAML+HDF5 → tvbo → TVB: lossless."""
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         net = Network.from_tvb(tvb_conn)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -209,7 +209,7 @@ class TestSurfaceRoundTrip:
         import h5py
 
         from tvbo import Network
-        from tvbo.data.network_io import save_network
+        from tvbo.specify.sources.network_io import save_network
 
         conn, surf, rmap = tvb_data
         region_net, surface_net = Network.from_tvb_surface(conn, surf, rmap)
@@ -250,7 +250,7 @@ class TestSurfaceRoundTrip:
         import h5py
 
         from tvbo import Network
-        from tvbo.data.network_io import save_network
+        from tvbo.specify.sources.network_io import save_network
 
         conn, surf, rmap = tvb_data
         _, surface_net = Network.from_tvb_surface(conn, surf, rmap)

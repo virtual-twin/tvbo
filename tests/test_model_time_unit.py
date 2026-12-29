@@ -3,9 +3,10 @@
 import pytest
 import yaml
 
-from tvbo.analysis.units import CONSISTENT, INCONSISTENT, check_units
-from tvbo.classes.dynamics import Dynamics
-from tvbo.utils.units import DECLARING_SLOTS, time_unit_of, unit_has_time_dimension
+from tvbo import Dynamics
+from tvbo.specify.records import DECLARING_SLOTS
+from tvbo.specify.units import time_unit_of, unit_has_time_dimension
+from tvbo.specify.units.check import CONSISTENT, INCONSISTENT, check_units
 
 from .database_corpus import DB
 

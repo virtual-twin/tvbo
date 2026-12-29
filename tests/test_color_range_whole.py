@@ -10,8 +10,8 @@ import pytest
 import xarray as xr
 from matplotlib.collections import QuadMesh
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
 
 N = 4
 MATRIX = np.arange(float(N * N)).reshape(N, N)
@@ -20,8 +20,8 @@ MATRIX = np.arange(float(N * N)).reshape(N, N)
 
 @pytest.fixture
 def study(tmp_path):
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"w": (("i", "j"), MATRIX)}, coords={"i": np.arange(N), "j": np.arange(N)})
     results = study_path("results", root=tmp_path)
@@ -33,7 +33,7 @@ def study(tmp_path):
 def _limits(study, **slots):
     layer = P.Layer(used=P.DataRef(analysis="weights", output="w"), encoding={"x": "j", "y": "i"}, **slots)
     panel = P.Panel(panel_key="a", kind="heatmap", layers=[layer])
-    fig = bsplot.render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
+    fig = render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
     (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
     return mesh.get_clim()
 
@@ -72,9 +72,7 @@ def test_off_diagonal_scales_a_shared_colour_bar(study):
         "a": P.Panel(panel_key="a", kind="heatmap", colorbar={"show": False}, layers=[layer]),
         "b": P.Panel(panel_key="b", kind="colorbar", colorbar={"colormap": "viridis"}),
     }
-    fig = bsplot.render(
-        P.Figure(name="c", layout="ab", panels=panels, share_color=["a,b"]), str(study), str(study / "out.png")
-    )
+    fig = render(P.Figure(name="c", layout="ab", panels=panels, share_color=["a,b"]), str(study), str(study / "out.png"))
     (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
     bar = sorted(float(v) for v in fig.axes[1].child_axes[-1].yaxis.get_view_interval())
     assert mesh.get_clim() == pytest.approx((1.0, 14.0))
@@ -83,12 +81,12 @@ def test_off_diagonal_scales_a_shared_colour_bar(study):
 
 def test_off_diagonal_on_an_array_that_is_not_square_is_refused(study):
     """A matrix of three rows and four columns has no diagonal for the scale to leave out."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     rect = xr.Dataset({"w": (("i", "j"), MATRIX[:3])}, coords={"i": np.arange(3), "j": np.arange(N)})
     rect.to_netcdf(analysis_container_path(study_path("results", root=study), "rect"), engine="h5netcdf")
     layer = P.Layer(used=P.DataRef(analysis="rect", output="w"), encoding={"x": "j", "y": "i"}, color_range="off_diagonal")
     panel = P.Panel(panel_key="a", kind="heatmap", layers=[layer])
     with pytest.raises(ValueError, match="`color_range: off_diagonal`.*shape \\(3, 4\\)"):
-        bsplot.render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
+        render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))

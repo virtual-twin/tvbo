@@ -1,0 +1,1 @@
+- **A log axis numbers only the ticks a panel declares.** With `xticks` or `yticks` set on a log axis that spans about a decade, matplotlib also labelled the minor ticks between them, so the axis printed numbers the panel never declared.

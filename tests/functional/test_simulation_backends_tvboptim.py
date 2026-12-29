@@ -3,8 +3,7 @@
 import pytest
 
 from tests.functional.simulation_backends_shared import _HAVE_TVBOPTIM, COUPLED_MODEL_FILES, COUPLED_MODEL_IDS
-from tvbo.classes.dynamics import Dynamics
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
 
 @pytest.mark.backend_tvboptim

@@ -16,8 +16,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
 
 LABEL = "pending"
 MESH = {"surface": {"mesh": "mesh.npz"}}
@@ -42,8 +42,8 @@ def _no_surface_drawing(monkeypatch):
 @pytest.fixture
 def study(tmp_path):
     """A study directory holding a four-vertex mesh and two analysis results, `values` per vertex and `trace` over `t`; `absent` has none."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     vertices = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
     np.savez(tmp_path / "mesh.npz", vertices=vertices, faces=np.array([[0, 1, 2], [1, 3, 2]]))
@@ -74,7 +74,7 @@ def _grid(study, kind, analyses, placeholder=None, **cell):
             )
         },
     )
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     (host,) = [ax for ax in fig.axes if ax.child_axes]
     return host, host.child_axes
 

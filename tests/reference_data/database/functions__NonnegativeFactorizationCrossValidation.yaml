@@ -49,4 +49,4 @@ arguments:
     value: 100
 callable:
   name: nonnegative_factorization_cross_validation
-  module: tvbo.analysis.connectome
+  module: tvbo.run.analysis.connectome

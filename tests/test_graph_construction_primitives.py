@@ -14,7 +14,7 @@ The samplers are the exception, and deliberately so: by contract a fixed seed is
 import numpy as np
 import pytest
 
-from tvbo.codegen.code import render_expression
+from tvbo.generate.printing.code import render_expression
 
 jax = pytest.importorskip("jax")
 jnp = pytest.importorskip("jax.numpy")

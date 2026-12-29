@@ -169,7 +169,7 @@ The full release-to-PyPI pipeline with its own test gate.
 
 > **Runs on:** every run of `publish-pypi.yml`, and attaches to the release when there is one
 
-The ontology is built from the released schema and shipped with the package that determines it, so there is one tag and one version rather than a parallel `ontology-v*` series that could name a different state of the schema. It runs `build` after it, not beside it, because the wheel carries a copy of the merged ontology at `tvbo/data/ontology/tvbo.owl` — building the two in parallel is how a release ends up with a fresh ontology attached and a stale one inside the wheel.
+The ontology is built from the released schema and shipped with the package that determines it, so there is one tag and one version rather than a parallel `ontology-v*` series that could name a different state of the schema. It runs `build` after it, not beside it, because the wheel carries a copy of the merged ontology at `tvbo/explore/ontology/data/tvbo.owl` — building the two in parallel is how a release ends up with a fresh ontology attached and a stale one inside the wheel.
 
 | Step | Details |
 |------|---------|
@@ -320,7 +320,7 @@ python -m twine check dist/*  # Verify package metadata
 If you modify `schema/tvbo_datamodel.yaml`:
 
 ```bash
-make gen-linkml          # Regenerate tvbo/datamodel/
+make gen-linkml          # Regenerate tvbo/specify/datamodel/
 ```
 
 Always commit the regenerated files alongside schema changes.

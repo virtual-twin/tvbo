@@ -51,7 +51,7 @@ BASE = {
 def _render(transient: float) -> str:
     spec = copy.deepcopy(BASE)
     spec["integration"]["transient_time"] = transient
-    return SimulationExperiment(**spec).render_code("tvboptim")
+    return SimulationExperiment(**spec).render("tvboptim")
 
 
 def _steps(code: str) -> str:

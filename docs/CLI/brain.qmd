@@ -47,14 +47,14 @@ Three things happen left to right:
 
 ## Why it is instant
 
-The logo ships as `tvbo/data/media/logo_ascii.txt` (an alpha block, a palette-indexed colour block, and the palette), because rebuilding it needs an SVG rasteriser (`rsvg-convert` or `inkscape`), which is exactly why it ships. The surface geometry ships precomputed as `tvbo/data/media/cortex_ascii.txt`: a text grid holding, per character cell, the shading intensity and the binarised curvature, cropped to the cortex bounding box, plus the measured ink ordering of printable ASCII. Printing the portrait is a file read and some arithmetic: no bsplot import, no template download, no network.
+The logo ships as `tvbo/report/plot/assets/logo_ascii.txt` (an alpha block, a palette-indexed colour block, and the palette), because rebuilding it needs an SVG rasteriser (`rsvg-convert` or `inkscape`), which is exactly why it ships. The surface geometry ships precomputed as `tvbo/report/plot/assets/cortex_ascii.txt`: a text grid holding, per character cell, the shading intensity and the binarised curvature, cropped to the cortex bounding box, plus the measured ink ordering of printable ASCII. Printing the portrait is a file read and some arithmetic: no bsplot import, no template download, no network.
 
 `--render` is the escape hatch when you want another view, and `--save-asset` regenerates the shipped grid:
 
 ```bash
 tvbo brain --render --view medial              # a live render, this once
 tvbo brain --render --hemi rh --view lateral \
-           --save-asset tvbo/data/media/cortex_ascii.txt
+           --save-asset tvbo/report/plot/assets/cortex_ascii.txt
 ```
 
 That path needs `bsplot` plus the `fsaverage` template data (fetched through templateflow), which is exactly why the result is shipped rather than recomputed on every invocation.

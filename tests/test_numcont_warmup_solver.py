@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from tvbo import Continuation, Dynamics
-from tvbo.adapters.numcont import _warmup_to_steady_state
+from tvbo.generate.backends.auto7p.adapter import start_state
 
 H = 0.5
 STEPS = 4
@@ -22,7 +22,7 @@ def _warm_up(solver=None):
     initial_state = {"method": "time_integration", "duration": H * STEPS}
     if solver is not None:
         initial_state["solver"] = solver
-    return float(_warmup_to_steady_state(DECAY, Continuation(name="warm_up", initial_state=initial_state))[0])
+    return float(start_state(DECAY, Continuation(name="warm_up", initial_state=initial_state))[0])
 
 
 @pytest.mark.parametrize(

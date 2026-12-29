@@ -1,6 +1,6 @@
 """`Algorithm.history` chooses which stages of a schedule a tuning algorithm's history holds.
 
-Absent or `last_stage`, the history holds the records of the last stage the run reached, and the generated script is the one rendered without the slot. `all_stages` keeps the records of every stage the run reached, joined along `iteration` in stage order, beside a `stage` track that names each record's stage, counted from zero as the `stage` axis of a per-stage selection is. The iteration numbers count within each stage, as `stopped_at` does. The slot is refused at load on an algorithm without stages and wherever no history is kept.
+Absent or `last_stage`, the history holds the records of the last stage the run reached, and the generated script is the one rendered without the slot. `all_stages` keeps the records of every stage the run reached, joined along `iteration` in stage order, beside a `stage` track that names each record's stage, counted from zero as the `stage` axis of a per-stage selection is. The iteration numbers count on across the stages, each stage's after the iterations of the stages before it, so every record has a label of its own. The slot is refused at load on an algorithm without stages and wherever no history is kept.
 """
 
 from types import SimpleNamespace
@@ -9,9 +9,10 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.data.types import AlgorithmResult, ExperimentResult
-from tvbo.datamodel import AlgorithmStage, Exploration, FunctionCall, Parameter, StateSelection
-from tvbo.utils import Bunch
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.tuning import AlgorithmResult
+from tvbo.specify.datamodel import AlgorithmStage, Exploration, FunctionCall, Parameter, StateSelection
+from tvbo.specify.pytree import Bunch
 
 _EI = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
 _SOURCE = SimpleNamespace(network=SimpleNamespace(node_labels=["n0"]), dynamics=None, coupling=None, observations={})
@@ -60,13 +61,13 @@ def _stage(values, iterations, n_iterations=12):
 
 
 def test_last_stage_renders_exactly_like_an_absent_slot():
-    absent = _fic().render_code("tvboptim")
-    assert _fic(history="last_stage").render_code("tvboptim") == absent
+    absent = _fic().render("tvboptim")
+    assert _fic(history="last_stage").render("tvboptim") == absent
     assert "join_stages" not in absent and "_stage_records" not in absent
 
 
 def test_all_stages_joins_the_records_of_every_stage_after_the_loop():
-    code = _fic(history="all_stages").render_code("tvboptim")
+    code = _fic(history="all_stages").render("tvboptim")
     loop = code[code.index("for _si, _sd in enumerate(_stage_defs):") :]
     body, after = loop[: loop.index("algo_result._extras[")], loop[loop.index("algo_result._extras[") :]
     assert "_stage_records.append(" in body
@@ -81,7 +82,7 @@ def test_join_stages_joins_the_records_in_stage_order_beside_a_stage_track():
     result.join_stages([first, last])
     np.testing.assert_array_equal(result.history.x, [1.0, 2.0, 3.0, 4.0, 5.0])
     np.testing.assert_array_equal(result.history.stage, [0, 0, 0, 1, 1])
-    np.testing.assert_array_equal(result.iterations, [0, 4, 9, 0, 4])
+    np.testing.assert_array_equal(result.iterations, [0, 4, 9, 12, 16])
     assert result.n_iterations == 24
     assert result.convergence.x_final == 5.0 and result.convergence.x_delta == 4.0
 
@@ -100,7 +101,7 @@ def test_a_tracked_quantity_named_as_a_track_of_the_history_is_refused_at_load(t
     exp = _fic()
     exp.algorithms["fic"].functions = [FunctionCall(function=track)]
     with pytest.raises(ValueError, match=rf"algorithm 'fic' tracks a quantity named '{track}'"):
-        exp.configure()
+        exp.elaborate()
 
 
 def test_the_joined_history_is_stored_beside_a_per_stage_selection(tmp_path):
@@ -118,7 +119,7 @@ def test_the_joined_history_is_stored_beside_a_per_stage_selection(tmp_path):
         stage = ds["algorithm__fic__history__stage"]
         assert stage.dims == ds["algorithm__fic__history__x"].dims == ("iteration",)
         assert list(stage.values) == [0, 0, 0, 1, 1]
-        assert list(stage["iteration"].values) == [0, 4, 9, 0, 4]
+        assert list(stage["iteration"].values) == [0, 4, 9, 12, 16]
         assert ds["algorithm__fic__selected_iteration"].dims == ("stage",)
 
 
@@ -130,7 +131,7 @@ def test_the_report_prints_a_declared_stage_history():
 def test_a_stage_history_on_an_algorithm_without_stages_is_refused_at_load():
     exp = _fic(history="all_stages", stages=())
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares history 'all_stages' and runs no stages"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_stage_history_on_an_algorithm_run_as_a_nested_include_is_refused_at_load():
@@ -139,7 +140,7 @@ def test_a_stage_history_on_an_algorithm_run_as_a_nested_include_is_refused_at_l
     exp.algorithms["fic"].history = "last_stage"
     exp.algorithms["fic_eib"].includes[0].mode = "nested"
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares history.*nested.*'fic_eib'.*none of its history"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_stage_history_on_an_algorithm_inside_an_exploration_is_refused_at_load():
@@ -152,11 +153,11 @@ def test_a_stage_history_on_an_algorithm_inside_an_exploration_is_refused_at_loa
         )
     }
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares history.*exploration 'grid'.*none of its history"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_stage_history_on_an_algorithm_tuning_a_cohort_on_device_is_refused():
-    from tvbo.classes.optimization import refuse_unkept_history
+    from tvbo.specify.elaboration.optimization import refuse_unkept_history
 
     algorithms = {"fic": SimpleNamespace(history="all_stages", stages=[1, 2], includes=[])}
     refuse_unkept_history(algorithms, {}, cohort_on_device=False)
@@ -171,7 +172,7 @@ def test_all_stages_keeps_every_stage_at_the_declared_interval(tmp_path):
     joined = result.algorithms["fic"]
     last = _fic(save_every=5).run("tvboptim", mode="algorithms", quiet=True).algorithms["fic"]
     first = _fic(save_every=5, stages=(0.10,)).run("tvboptim", mode="algorithms", quiet=True).algorithms["fic"]
-    assert list(joined.iterations) == [0, 4, 9, 0, 4, 9]
+    assert list(joined.iterations) == [0, 4, 9, 12, 16, 21]
     assert list(joined.history.stage) == [0, 0, 0, 1, 1, 1]
     assert joined.n_iterations == 24 and last.n_iterations == 12
     for track in ("J_i", "mean_S_e"):
@@ -184,7 +185,7 @@ def test_all_stages_keeps_every_stage_at_the_declared_interval(tmp_path):
     with _container(result, tmp_path) as ds:
         assert ds["algorithm__fic__history__J_i"].dims[0] == "iteration"
         assert list(ds["algorithm__fic__history__stage"].values) == [0, 0, 0, 1, 1, 1]
-        assert list(ds["algorithm__fic__history__stage"]["iteration"].values) == [0, 4, 9, 0, 4, 9]
+        assert list(ds["algorithm__fic__history__stage"]["iteration"].values) == [0, 4, 9, 12, 16, 21]
 
 
 @pytest.mark.backend_tvboptim

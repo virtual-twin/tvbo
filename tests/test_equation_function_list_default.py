@@ -22,7 +22,7 @@ def test_a_list_default_is_an_array_the_equation_computes_on(fmt):
 
 
 def test_a_function_written_as_code_receives_the_list_as_declared():
-    code = _function("source_code: 'len(target)'").render_code("jax")
+    code = _function("source_code: 'len(target)'").render("jax")
     assert f"target={TARGET}" in code
 
 
@@ -65,7 +65,7 @@ def test_a_list_of_labels_stays_a_list(fmt):
 
 
 def test_a_default_is_rendered_for_jax_by_the_one_rule_function_definitions_use():
-    from tvbo.templates.tvboptim.utils import render_jax_default
+    from tvbo.generate.backends.tvboptim.literals import render_jax_default
 
     assert render_jax_default([1.0, 2.5]) == "jnp.array([1.0, 2.5])"
     assert render_jax_default(np.array([[1, 2], [3, 4]])) == "jnp.array([[1, 2], [3, 4]])"

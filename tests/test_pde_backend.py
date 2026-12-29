@@ -10,7 +10,7 @@ pytest.importorskip("skfem")
 pytest.importorskip("meshio")
 
 from tvbo import SimulationExperiment
-from tvbo.templates.pde.utils import FieldPlanError, field_assembly_plan
+from tvbo.generate.backends.pde.utils import FieldPlanError, field_assembly_plan
 
 
 @pytest.fixture(scope="module")
@@ -186,7 +186,7 @@ def test_a_produced_coefficient_field_needs_no_hand_off(mesh_path, producer_modu
     Without this the PDE backend could express a heterogeneous medium but not *declare* one:
     ``solve_pde`` was None whenever a field parameter existed, so every such experiment needed a Python caller to hand the array to ``build()``, which is the driver a declarative recipe exists to remove. The produced values are checked to reach the operator rather than merely to exist: an array that resolved but was dropped would leave this identical to the constant-coefficient run.
     """
-    from tvbo.data.mesh_io import read_mesh
+    from tvbo.specify.sources.mesh_io import read_mesh
 
     n_nodes = len(read_mesh(mesh_path)[0])
     fast, slow = 0.02, 0.002
@@ -260,12 +260,13 @@ def test_the_equation_drives_the_operator_not_the_operators_list(mesh_path):
     assert plans == [0.01, 0.05]
 
 
-def test_run_returns_a_timeseries_with_one_entry_per_field_variable(mesh_path):
+def test_a_run_measures_every_step_after_the_opening_state_for_each_field_variable(mesh_path):
     exp = _experiment(mesh_path, DAMPED_WAVE, {"g": {"name": "g", "value": 2.0}}, dt=0.01, duration=0.2)
     result = exp.run("pde")
     data = result.integration.data
     assert list(data.coords["variable"].values) == ["phi", "w"]
-    assert data.sizes["time"] == 21
+    assert data.sizes["time"] == 20
+    assert result.integration.transient is None
 
 
 def test_a_constant_source_term_in_the_equation_is_actually_applied(mesh_path):

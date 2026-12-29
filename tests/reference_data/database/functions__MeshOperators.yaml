@@ -80,4 +80,4 @@ arguments:
     value: -1
 callable:
   name: mesh_operators
-  module: tvbo.analysis.mesh
+  module: tvbo.run.analysis.mesh
