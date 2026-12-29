@@ -67,6 +67,8 @@ backends:
     - Noise
     - NoisePerState
     - NetworkSimulation
+    - MixedDynamics
+    - NodeValues
     integrates_by:
     - Euler
     - Heun

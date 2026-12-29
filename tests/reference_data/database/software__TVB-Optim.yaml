@@ -74,6 +74,8 @@ backends:
     - CorrelatedNoise
     - Observations
     - NetworkSimulation
+    - MixedDynamics
+    - NodeValues
     - DelayedCoupling
     - DeclaredDelays
     integrates_by:

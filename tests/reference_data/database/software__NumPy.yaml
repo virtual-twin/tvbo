@@ -24,6 +24,7 @@ backends:
     - NumPyExecution
     - ExperimentEvents
     - NetworkSimulation
+    - NodeValues
     - DelayedCoupling
     - DeclaredDelays
     - DelayHistoryBuffer

@@ -122,11 +122,12 @@ g = SimpleDiGraph(${n_nodes})
 add_edge!(g, ${i + 1}, ${j + 1})
 % endfor
 edge_weights = Float64[${", ".join(repr(w) for w in edge_weights)}]
-% elif graph_form == "single":
-## Single-node: self-loop with zero edge to avoid coupling feedback
-g = SimpleDiGraph(1)
-add_edge!(g, 1, 1)
-## Zero-weight edge: outputs 0 so esum has no effect on single-node dynamics
+% elif graph_form == "uncoupled":
+## No node receives anything: each has one edge, to itself, that sends zero
+g = SimpleDiGraph(${n_nodes})
+for i in 1:${n_nodes}
+    add_edge!(g, i, i)
+end
 function _zero_edge_g!(e_dst, v_src, v_dst, p, t)
 % for _i in range(outdim):
     e_dst[${_i + 1}] = 0.0
@@ -146,8 +147,7 @@ edge_zero = EdgeModel(;
 ## ── Network ─────────────────────────────────────────────────────────────────
 <%
 default_coupling_name = next(iter(all_couplings.keys())) if all_couplings else (coupling.name if coupling else 'Diffusion')
-# The single-node graph's self-loop carries the zero edge, so the node gets no coupling feedback
-edge_var = 'edge_zero' if graph_form == "single" else f'edge_{default_coupling_name}'
+edge_var = 'edge_zero' if graph_form == "uncoupled" else f'edge_{default_coupling_name}'
 %>
 % if is_heterogeneous:
 ## Heterogeneous network: different vertex models per node

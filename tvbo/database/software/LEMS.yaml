@@ -127,6 +127,8 @@ backends:
     - ExperimentEvents
     - ModelEvents
     - NetworkSimulation
+    - MixedDynamics
+    - NodeValues
     - DelayedCoupling
     - SpikingSimulation
     integrates_by:
@@ -141,6 +143,8 @@ backends:
     - ExperimentEvents
     - ModelEvents
     - NetworkSimulation
+    - MixedDynamics
+    - NodeValues
     - DelayedCoupling
     - SpikingSimulation
     integrates_by:

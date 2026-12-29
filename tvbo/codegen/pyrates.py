@@ -322,6 +322,24 @@ def sent_openings(model, opening: dict[str, float]) -> dict[str, float]:
     }
 
 
+def node_values(model, network, seed: int, instances: int) -> list[dict[str, float]]:
+    """What each node of *network* states for itself over the operator of *model*, one dictionary per node in declaration order, keyed as PyRates names the variables: the parameters and the initial state it declares (`node_parameter_arrays`, `node_initial_states`), and what it sends down its edges in that state (`sent_openings`)."""
+    from tvbo.adapters.base import baked_opening, node_initial_states, node_parameter_arrays
+
+    shared = np.array([*baked_opening(model, seed, "pyrates", instances).values()])
+    openings = node_initial_states(network, model, np.tile(shared[:, None], len(network.nodes)))
+    parameters = node_parameter_arrays(network, model)
+    operator, _ = network_operator(model, network)
+    stated = []
+    for row in range(len(network.nodes)):
+        own = {name: values[row] for name, values in parameters.items() if values[row] != model.parameters[name].value}
+        if (openings[:, row] != shared).any():
+            opening = dict(zip(model.state_variables, openings[:, row], strict=True))
+            own |= opening | sent_openings(operator, opening)
+        stated.append({PYRATES_REPL.get(name, name): float(value) for name, value in own.items()})
+    return stated
+
+
 def edge_channel(model) -> tuple[dict[int, str], dict[int, str]]:
     """The variable a node of *model* sends and the one it receives on, each under the place 0 (`joined`), where no coupling function is declared: its first output, else its first state, and its first coupling input, else the same variable. Named as the operator names them."""
     sources = [str(name) for name in [*(model.output or []), *(model.state_variables or {})]] or ["x"]
@@ -560,9 +578,9 @@ def to_pyrates_yaml_string(
     stimulated : sequence of str, optional
         The variables the experiment's stimuli drive, which the operators take as inputs (`operator_template`).
     edges : bool, optional
-        Whether the circuit is run with the edges written here. Under a delayed coupling, or none declared, each carries the delay its own edge states, else its distance over the conduction speed, so a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
+        Whether the circuit is run with the edges written here. Under a delayed coupling, or none declared, each carries the delay the network gives it (`Network.calculate_delays`), and a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
     time_unit : str, optional
-        The clock the circuit is integrated on, the network's own time unit when None. A delay an edge states and a distance over the conduction speed are written on it (`Network.edge_delay_clock_factor`, `Network.length_over_speed_factor`).
+        The clock the circuit is integrated on, the network's own time unit when None; the delays are written on it.
 
     Returns:
     -------
@@ -572,25 +590,18 @@ def to_pyrates_yaml_string(
     from tvbo import templates
     from tvbo.adapters.base import dense_matrix, refuse_declared_delays
     from tvbo.behaviour.network import _holds_tract
-    from tvbo.utils import connections_delayed, edge_param
+    from tvbo.utils import connections_delayed
 
     refuse_shared_circuit_labels(network)
     delayed = connections_delayed(network)
     if edges:
         refuse_declared_delays(network, "pyrates-yaml", delayed=delayed)
-    listed = list(getattr(network, "edges", None) or []) if edges else []
-    matrices = (None, None)
-    if edges and hasattr(network, "matrix") and not network._placed_edges():
-        weights = dense_matrix(network, "weight")
-        tracts = delayed and weights is not None and _holds_tract(network.lengths_matrix)
-        matrices = (weights, np.nan_to_num(network.calculate_delays(output_unit=time_unit)) if tracts else None)
-    stated = [edge_param(edge, "delay") or 0.0 for edge in listed]
-    distances = [edge_param(edge, "distance") or 0.0 for edge, delay in zip(listed, stated, strict=True) if not delay]
-    on_clock = dict.fromkeys(("delay_factor", "distance_factor"), 1.0 if delayed else 0.0)
-    if delayed and any(stated) and hasattr(network, "edge_delay_clock_factor"):
-        on_clock["delay_factor"] = network.edge_delay_clock_factor(time_unit)
-    if delayed and any(distances) and hasattr(network, "length_over_speed_factor"):
-        on_clock["distance_factor"] = network.length_over_speed_factor(time_unit)
+    weights = delays = None
+    if edges and hasattr(network, "matrix"):
+        if not network._placed_edges():
+            weights = dense_matrix(network, "weight")
+        if delayed and (network.states_delays() or _holds_tract(network.lengths_matrix)):
+            delays = np.nan_to_num(network.calculate_delays(output_unit=time_unit))
     template = templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako")
 
     heterogeneous = isinstance(dynamics, dict)
@@ -603,8 +614,8 @@ def to_pyrates_yaml_string(
             seed=seed,
             stimulated=stimulated,
             edges=edges,
-            matrices=matrices,
-            **on_clock,
+            weights=weights,
+            delays=delays,
         )
     )
 

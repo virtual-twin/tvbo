@@ -11,7 +11,7 @@
 <%
 import numpy as np
 
-from tvbo.codegen.pyrates import circuit_label, joined, network_operator
+from tvbo.codegen.pyrates import circuit_label, joined, network_operator, node_values
 from tvbo.utils import network_couplings
 
 # Can be used with either:
@@ -37,7 +37,9 @@ def get_node_labels(network, n_nodes):
 
 # Collect all operators (dynamics models) and nodes
 operators = {}  # op_name -> Dynamics model (not dict anymore)
+models = {}  # model name -> the model
 nodes = {}
+own_values = {}  # node label -> what the node states over its model's operator (`node_values`)
 edge_list = []
 channels = {}  # model name -> the variables its nodes send and those they receive on (`joined`)
 
@@ -45,6 +47,7 @@ channels = {}  # model name -> the variables its nodes send and those they recei
 def add_operator(model_name, dyn):
     """Declare the operator of the nodes running *dyn*, and the variables their edges join."""
     if model_name not in channels:
+        models[model_name] = dyn
         operators[f"{model_name}_op"], channels[model_name] = network_operator(dyn, network)
 
 
@@ -100,6 +103,11 @@ if is_network:
             else:
                 nodes[safe_label] = "node"
 
+        for model_name, dyn in models.items():
+            running = [label for label in nodes if nodes[label] == model_name]
+            stated = dict(zip(nodes, node_values(dyn, network, seed, len(running))))
+            own_values.update({label: stated[label] for label in running if stated[label]})
+
         def get_edge_param(edge, name, default=0.0):
             """Edge weight/delay/distance as a float, via the shared reader."""
             from tvbo.utils import edge_param
@@ -107,38 +115,21 @@ if is_network:
             return float(val) if val is not None else default
 
         # Collect edges from network.edges, or from its matrices where it places none
-        if edges and matrices[0] is not None:
-            add_matrix_edges(list(nodes), *matrices)
+        if edges and weights is not None:
+            add_matrix_edges(list(nodes), weights, delays)
         elif edges and getattr(network, 'edges', None):
             placed = [edge for edge in network.edges if edge.source is not None and edge.target is not None]
             listed = {(edge.source, edge.target) for edge in placed}
             coupled = bool(network_couplings(network))
+            row = {node.id: k for k, node in enumerate(network.nodes)}
+            labels = list(nodes)
             for edge in placed:
-                src_id = edge.source
-                tgt_id = edge.target
-                # Get weight, delay, distance from edge.parameters
+                source, target = row[edge.source], row[edge.target]
+                delay = 0.0 if delays is None else float(delays[target, source])
                 weight = get_edge_param(edge, 'weight', 1.0)
-                delay = get_edge_param(edge, 'delay', 0.0) * delay_factor
-                distance = get_edge_param(edge, 'distance', 0.0)
-
-                # If delay not set but distance is, compute delay from distance and conduction speed
-                if delay == 0.0 and distance > 0.0:
-                    cs = getattr(network, 'conduction_speed', None)
-                    if cs and hasattr(cs, 'value') and cs.value:
-                        delay = distance * distance_factor / cs.value
-
-                # Find node labels
-                src_label = None
-                tgt_label = None
-                for n in network.nodes:
-                    if n.id == src_id:
-                        src_label = getattr(n, 'label', None) or f"node_{src_id}"
-                    if n.id == tgt_id:
-                        tgt_label = getattr(n, 'label', None) or f"node_{tgt_id}"
-
-                add_edge(circuit_label(src_label), circuit_label(tgt_label), weight, delay)
-                if coupled and not edge.directed and (tgt_id, src_id) not in listed:
-                    add_edge(circuit_label(tgt_label), circuit_label(src_label), weight, delay)
+                add_edge(labels[source], labels[target], weight, delay)
+                if coupled and not edge.directed and (edge.target, edge.source) not in listed:
+                    add_edge(labels[target], labels[source], weight, delay)
 
     # Check if network has a .graph attribute (NetworkX graph-based) - DEPRECATED
     elif hasattr(network, 'graph') and network.graph is not None:
@@ -163,12 +154,10 @@ if is_network:
         # Base Network/Connectome class (datamodel-based)
         # Get model from context or use a default operator name
         base_model = context.get('model')
-        weights = matrices[0]
-        if weights is None and hasattr(network, 'matrix'):
-            weights = network.matrix("weight", format="dense")
+        stored = network.matrix("weight", format="dense") if weights is None and hasattr(network, 'matrix') else weights
         n_nodes = getattr(network, 'number_of_nodes', None) or getattr(network, 'number_of_regions', 1)
-        if weights is not None:
-            n_nodes = weights.shape[0]
+        if stored is not None:
+            n_nodes = stored.shape[0]
         node_labels = get_node_labels(network, n_nodes)
 
         if base_model:
@@ -183,7 +172,7 @@ if is_network:
             nodes[safe_label] = model_name
 
         if edges and weights is not None:
-            add_matrix_edges(list(nodes), weights, matrices[1])
+            add_matrix_edges(list(nodes), weights, delays)
 else:
     # Single model case
     name = model.name or "tvbo_model"
@@ -212,6 +201,8 @@ ${pyrates_model.render_operator(dyn_model, op_name, fortran=fortran, seed=seed, 
 <%
 # Get unique model names to avoid duplicate NodeTemplate definitions
 unique_models = set(nodes.values())
+# A label may hold a dot, which PyRates reads as a path to a template, so the template of a node with values of its own is numbered.
+templates = {label: f"{name}_op_{row}" if label in own_values else name for row, (label, name) in enumerate(nodes.items())}
 %>
 % if is_network:
 % for model_name in sorted(unique_models):
@@ -220,6 +211,13 @@ ${model_name}:
   base: NodeTemplate
   operators:
     - ${model_name}_op
+% endfor
+% for label, values in own_values.items():
+
+${templates[label]}:
+  base: NodeTemplate
+  operators:
+    ${nodes[label]}_op: {${", ".join(f"{name}: {value}" for name, value in values.items())}}
 % endfor
 % else:
 
@@ -237,7 +235,7 @@ ${circuit_name}:
   base: CircuitTemplate
   nodes:
 % for node_id, model_name in nodes.items():
-    ${node_id}: ${model_name}
+    ${node_id}: ${templates[node_id]}
 % endfor
 % if edge_list:
   edges:
