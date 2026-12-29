@@ -2372,6 +2372,13 @@ classes:
                 range: string
                 required: true
                 description: "Path of the file, relative to the directory of the recipe that declares the analysis, which is the study root."
+            url:
+                range: uri
+                slot_uri: schema:contentUrl
+                description: "Web address the file is fetched from, to its `source`, where the machine does not hold it. A study so carries the declaration of a published file and not a copy. Needs a `digest` by `SHA-256`, which the fetched file must have."
+            member:
+                range: string
+                description: "Path of the file inside the zip archive at `url`; absent where the address gives the file itself."
             format:
                 range: string
                 description: "Key of the importer that reads the file, as the export registry names it (``table`` reads ``.xlsx``, ``.csv`` and ``.tsv``). Unset takes the importer its suffix names."
