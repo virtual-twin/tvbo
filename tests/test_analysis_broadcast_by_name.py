@@ -323,6 +323,17 @@ def test_a_matrix_product_sums_over_the_axis_both_operands_name(weights, series)
     np.testing.assert_allclose(out.values, xr.dot(a, b, dim="trial").transpose(*out.dims).values)
 
 
+def test_a_matrix_product_whose_names_leave_two_axes_to_sum_over_is_refused():
+    """Tracts between vertices summed into parcels on both sides. Tracts already summed on one side share `parcel` with the members and hold both ends of `vertex`, so that product is refused; the order that puts the summed axis inside gives numpy's result."""
+    tracts = xr.DataArray(np.arange(36.0).reshape(6, 6) ** 2, dims=("vertex", "vertex_j"))
+    member = xr.DataArray(np.repeat(np.eye(2), 3, axis=1), dims=("parcel", "vertex"))
+    half = xr.DataArray(member.values @ tracts.values, dims=("parcel", "vertex_j"))
+    with pytest.raises(ValueError, match="which one is summed over"):
+        _evaluated("matmul(half, m)", half=half, m=member)
+    out = _evaluated("matmul(matmul(m, t), transpose(m))", m=member, t=tracts)
+    np.testing.assert_allclose(out.values, member.values @ tracts.values @ member.values.T)
+
+
 def test_a_matrix_between_two_ends_of_an_axis_meets_a_vector_on_its_source():
     """`k (time, time_j)` sums over `time_j` though `x` names `time` too, as a network's weights (`node_i`, `node_j`) sum over the source."""
     k = xr.DataArray(np.arange(9.0).reshape(3, 3), dims=("time", "time_j"))

@@ -187,9 +187,20 @@ def sums_by_name(a: Dims, b: Dims) -> bool:
 
 
 def product_order(a: Dims, b: Dims) -> tuple[Dims, Dims]:
-    """The axes *a* and *b* of the operands of ``matmul(a, b)`` in the order the product reads them: the one axis both name last in *a* and on the rows of *b*, so it is summed over however either is stored. They stay as they are where the last of *a* and the rows of *b* are one axis already, or the two of a pair (:func:`tvbo.specify.elaboration.shapes.pair_dims`), as a matrix from node to node meets a vector over the nodes, and where the operands share no axis or several; an operand that names the shared axis more than once, as a matrix on ``(node, node)`` does, stays as it is too."""
+    """The axes *a* and *b* of the operands of ``matmul(a, b)`` in the order the product reads them: the one axis both name last in *a* and on the rows of *b*, so it is summed over however either is stored. They stay as they are where the last of *a* and the rows of *b* are one axis already, or the two of a pair (:func:`tvbo.specify.elaboration.shapes.pair_dims`), as a matrix from node to node meets a vector over the nodes, and where the operands share no axis or several; an operand that names the shared axis more than once, as a matrix on ``(node, node)`` does, stays as it is too.
+
+    Raises:
+        ValueError: The names tell no single axis to sum over: the operands share one and hold the two ends of a pair besides, as ``(parcel, vertex_j)`` and ``(parcel, vertex)`` do.
+    """
     shared = {name for name in a if name in b}
-    if len(shared) != 1 or _pair_base(a[-1]) == _pair_base(b[-2:][0]):
+    if not shared or _pair_base(a[-1]) == _pair_base(b[-2:][0]):
+        return a, b
+    ends = {name for x, y in ((a, b), (b, a)) for name in x if name not in shared and _pair_base(name) in map(_pair_base, y)}
+    if ends:
+        raise ValueError(
+            f"matmul(a, b): the names of the axes {list(a)} and {list(b)} do not tell which one is summed over, since both hold {', '.join(sorted(shared | ends))}. Transpose the operands so that the axis stands last in the first and on the rows of the second."
+        )
+    if len(shared) > 1:
         return a, b
     (along,) = shared
     rest_a, rest_b = (tuple(name for name in x if name != along) for x in (a, b))
