@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.classes.network import Network
-from tvbo.run.study import apply_overrides
+from tvbo.run.study.overrides import apply_overrides
+from tvbo.specify.datamodel import Network
 
 
 class _Experiment:
@@ -91,7 +91,7 @@ def test_invalidate_resolution_is_idempotent():
 
 def test_a_graph_generator_parameter_is_reachable_and_invalidates():
     """The path that motivated this: swapping the connectome a builder reads."""
-    from tvbo.datamodel import GraphGenerator
+    from tvbo.specify.datamodel import GraphGenerator
 
     net = _network()
     net.graph_generator = GraphGenerator(  # attached after construction: no builder runs
@@ -111,7 +111,8 @@ def test_an_override_of_a_generated_size_runs_the_new_size(tmp_path, monkeypatch
     import yaml
 
     from tvbo import SimulationExperiment
-    from tvbo.run import study as study_run
+    from tvbo.run.study.experiment import run_experiment
+    from tvbo.run.study.options import RunOptions
 
     path = tmp_path / "ring.yaml"
     network = {"graph_generator": {"name": "ring", "type": "Cycle"}, "number_of_nodes": 5}
@@ -123,9 +124,9 @@ def test_an_override_of_a_generated_size_runs_the_new_size(tmp_path, monkeypatch
         seen["nodes"] = len(experiment.network.nodes)
         seen["side"] = np.asarray(experiment.network.matrix("weight", format="dense")).shape
 
-    monkeypatch.setattr(study_run, "_run_one", run)
-    options = study_run.RunOptions(overrides=[("network.number_of_nodes", 7)])
-    study_run.run_experiment(experiment, str(path), tmp_path / "results", options=options)
+    monkeypatch.setattr("tvbo.run.study.experiment._run_one", run)
+    options = RunOptions(overrides=[("network.number_of_nodes", 7)])
+    run_experiment(experiment, str(path), tmp_path / "results", options=options)
     assert seen == {"nodes": 7, "side": (7, 7)}
 
 

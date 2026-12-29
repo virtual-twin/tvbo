@@ -9,8 +9,11 @@ import xarray as xr
 
 import tvbo
 from tvbo import SimulationExperiment
-from tvbo.data.experiment_result_io import WRITTEN_NAMES
-from tvbo.data.types import AlgorithmResult, ExperimentResult, InferenceResult, OptimizationResult, SimulationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import InferenceResult, OptimizationResult
+from tvbo.run.results.simulation import SimulationResult
+from tvbo.run.results.tuning import AlgorithmResult
+from tvbo.specify.elaboration.outputs import WRITTEN_NAMES
 
 pytest.importorskip("tvb")
 pytest.importorskip("tvboptim")
@@ -205,7 +208,7 @@ def test_save_all_keeps_the_trajectory_of_an_integration_declared_unrecorded(tmp
 @pytest.mark.backend_tvboptim
 def test_the_study_report_templates_read_only_what_a_forward_run_writes(tmp_path):
     """A scaffolded study's report reads the container of its forward run, a Generic2dOscillator network as here, so each variable a report template reads is one that container holds."""
-    templates = Path(tvbo.__file__).parent / "templates" / "study"
+    templates = Path(tvbo.__file__).parent / "cli" / "study_template"
     read = {name for path in templates.glob("report*.qmd.tmpl") for name in re.findall(r'ds\["([^"]+)"\]', path.read_text())}
     assert read and read <= set(_container(_experiment(), "tvboptim", tmp_path).data_vars), read
 

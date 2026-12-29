@@ -12,7 +12,7 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.datamodel import Algorithm, AlgorithmStage, Parameter
+from tvbo.specify.datamodel import Algorithm, AlgorithmStage, Parameter
 
 _EXP = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
 
@@ -51,7 +51,7 @@ def test_the_slot_defaults_to_evaluating():
 
 
 def test_by_default_every_algorithm_folds():
-    code = _experiment().render_code("tvboptim")
+    code = _experiment().render("tvboptim")
     assert "run_post_tuning=True" in _call_site(code, "fic")
 
 
@@ -62,21 +62,21 @@ def test_declaring_evaluate_false_drops_only_that_algorithms_fold():
     """
     exp = _experiment()
     exp.algorithms["fic"].evaluate = False
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "run_post_tuning=False" in _call_site(code, "fic")
     assert "run_post_tuning=False" not in _call_site(code, "fic_eib")
 
 
 def test_a_staged_algorithm_folds_once_not_once_per_stage():
     """The per-stage guard is the reason a six-stage schedule pays one fold, not six."""
-    code = _experiment().render_code("tvboptim")
+    code = _experiment().render("tvboptim")
     assert _stage_guard(_call_site(code, "fic_eib"), "True")
 
 
 def test_evaluate_false_on_a_staged_algorithm_drops_every_stage():
     exp = _experiment()
     exp.algorithms["fic_eib"].evaluate = False
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert _stage_guard(_call_site(code, "fic_eib"), "False")
 
 
@@ -85,7 +85,7 @@ def test_the_completion_log_separates_tuning_from_the_fold():
 
     `fic complete! (tuning …s)` once covered the fold too, which read as a 287x per-iteration anomaly in a phase that was really a full-duration simulation.
     """
-    code = _experiment().render_code("tvboptim")
+    code = _experiment().render("tvboptim")
     assert "_tune_t1 = time.perf_counter()" in code
     assert "tuning {_tune_t1 - _algo_t0:.1f}s" in code
     assert "post-tuning eval {time.perf_counter() - _tune_t1:.1f}s" in code

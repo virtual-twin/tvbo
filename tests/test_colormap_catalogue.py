@@ -13,8 +13,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from tvbo.adapters.bsplot import scale_colormap
-from tvbo.adapters.colormaps import resolve
+from tvbo.report.figures.colormaps import resolve
+from tvbo.report.figures.theme import scale_colormap
 
 
 @pytest.mark.parametrize("name", ["turku", "davos", "lapaz_r", "batlow"])

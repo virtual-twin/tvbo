@@ -11,9 +11,9 @@ from collections import Counter
 
 import pytest
 
-from tvbo.analysis.units import CONSISTENT, INCONSISTENT, UNDERDETERMINED, check_units
-from tvbo.classes.dynamics import Dynamics
-from tvbo.data.registry import list_entries, resolve
+from tvbo.explore.database import list_entries, resolve
+from tvbo.specify.datamodel import Dynamics
+from tvbo.specify.units.check import CONSISTENT, INCONSISTENT, UNDERDETERMINED, check_units
 
 VERDICTS = {
     "AdaptiveExponentialIF": (0, 0, 2),

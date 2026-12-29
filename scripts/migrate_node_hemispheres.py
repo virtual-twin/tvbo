@@ -1,6 +1,6 @@
 """Derive `hemisphere` and `homologue` for every node of the curated networks from their labels, once, under review.
 
-Prints one table per network sidecar under `tvbo/database/networks`: the label convention it detected, how many nodes fell on each side, the nodes it could not place, and the nodes whose homologue is missing. With `--write` it stores the derived values into the YAML sidecars whose every node was placed and paired and that carry no comments (a YAML dump would drop them), leaving the others untouched and listed, so a curated network never carries a half-derived side. The derivation is deliberately naive, a fixed prefix table (`L_`, `L.`, `lh.`, `Left-`, `left-`, `ctx-lh-`, `ctx_lh_`, `LH_` and their right-side twins) plus the Schaefer infix `..._LH_`, and a short midline list (brain stem) that stays side-less, because anything cleverer would be a guess made at runtime by another name; a network these rules do not cover is curated by hand.
+Prints one table per network sidecar under `tvbo/explore/database/networks`: the label convention it detected, how many nodes fell on each side, the nodes it could not place, and the nodes whose homologue is missing. With `--write` it stores the derived values into the YAML sidecars whose every node was placed and paired and that carry no comments (a YAML dump would drop them), leaving the others untouched and listed, so a curated network never carries a half-derived side. The derivation is deliberately naive, a fixed prefix table (`L_`, `L.`, `lh.`, `Left-`, `left-`, `ctx-lh-`, `ctx_lh_`, `LH_` and their right-side twins) plus the Schaefer infix `..._LH_`, and a short midline list (brain stem) that stays side-less, because anything cleverer would be a guess made at runtime by another name; a network these rules do not cover is curated by hand.
 """
 
 import argparse
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-NETWORKS = Path(__file__).resolve().parents[1] / "tvbo" / "database" / "networks"
+NETWORKS = Path(__file__).resolve().parents[1] / "tvbo" / "explore" / "database" / "networks"
 PREFIXES = {
     "L_": ("left", "R_"),
     "R_": ("right", "L_"),

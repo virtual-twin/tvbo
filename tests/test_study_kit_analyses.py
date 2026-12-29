@@ -19,14 +19,17 @@ import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
-import tvbo.datamodel.pydantic as P
+import tvbo.specify.datamodel.pydantic as P
 from tvbo import SimulationStudy
-from tvbo.adapters import figure_workflow as fw
 from tvbo.cli import app
-from tvbo.cli.workflow import STUDY_SPEC, _render_template, _resolve_kit_dir, _stage_reference_containers
-from tvbo.data.analysis_io import container_path
-from tvbo.run.study import results_root
-from tvbo.run.workflow import KIT_FILES
+from tvbo.run.analysis.container import container_path
+from tvbo.run.study.options import results_root
+from tvbo.run.workflow.kit import figures as fw
+from tvbo.run.workflow.kit.files import stage_reference_containers
+from tvbo.run.workflow.kit.launch import resolve_kit_dir
+from tvbo.run.workflow.kit.names import STUDY_SPEC
+from tvbo.run.workflow.kit.written import render_kit_template
+from tvbo.run.workflow.outputs import KIT_FILES
 
 pytestmark = pytest.mark.backend_jax
 
@@ -138,7 +141,7 @@ def _rule(snakefile: str, name: str) -> str:
 def test_each_persisted_analysis_the_kit_can_run_is_a_rule_and_a_target(kit):
     snakefile = (kit / "Snakefile").read_text()
     rules = re.findall(r"^rule (KitLines_ana_\w+):", snakefile, re.M)
-    assert rules == ["KitLines_ana_mean", "KitLines_ana_by_label", "KitLines_ana_report"]
+    assert rules == ["KitLines_ana_mean", "KitLines_ana_report", "KitLines_ana_by_label"]
     head = _rule(snakefile, "all")
     assert 'f"{OUT_DIR}/ana-mean_result.h5"' in head
     assert 'f"{OUT_DIR}/ana-report_result.h5"' in head
@@ -204,14 +207,14 @@ def test_an_experiment_waits_for_the_kit_analysis_it_reads():
         "result_stem": "exp-2_result",
         "axes": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert 'f"{OUT_DIR}/ana-mean_result.h5",' in _rule(smk, "exp_2")
 
 
 def test_an_analysis_the_kit_runs_is_not_staged(tmp_path):
     """Its rule writes the container where the experiment reads it, so there is nothing to copy from the authoring tree."""
     reader = SimpleNamespace(id=2, network=None, referenced_analyses=lambda: ["mean"], _source_file=None)
-    assert _stage_reference_containers(reader, tmp_path, made={"mean": "ana-mean_result.h5"}) == []
+    assert stage_reference_containers(reader, tmp_path, made={"mean": "ana-mean_result.h5"}) == []
 
 
 KIT_MEAN = {
@@ -240,7 +243,7 @@ def test_a_figure_over_a_kit_analysis_binds_its_rule_and_joins_the_default_targe
 
 def test_a_figure_renders_in_the_image_its_study_names_as_resolved_for_every_rule(tmp_path):
     """A symbolic or transport-less image is resolved for a figure's rule as for the experiments', so ``container: tvbo`` pulls tvbo's own image rather than a local file named ``tvbo``."""
-    from tvbo.run.workflow import resolve_container_ref
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     (context,) = fw.figure_contexts(
         [_figure_over(analysis="mean")], base_dir=tmp_path, workflow={"container": "tvbo"}, kit_analyses=KIT_MEAN
@@ -555,7 +558,7 @@ def test_an_analysis_running_in_its_own_venv_is_not_shadowed_by_the_kit_requirem
 
 def test_a_rule_keeps_the_profile_account_and_only_an_experiment_caps_its_batch_on_retry():
     """An empty account leaves the profile's; a GPU experiment keeps its host memory and caps the on-device batch it reads from ``TVBO_NVMAP_MAX``, while a GPU analysis, which reads no cap, raises its memory instead."""
-    from tvbo.run.workflow import rule_resources
+    from tvbo.run.workflow.resources import rule_resources
 
     assert "slurm_account" not in rule_resources({"account": ""})
     gpu = {"gres": "gpu:1", "mem": "8G"}
@@ -566,7 +569,7 @@ def test_a_rule_keeps_the_profile_account_and_only_an_experiment_caps_its_batch_
 
 def test_a_gather_of_cells_holding_any_gres_runs_on_the_host():
     """The gather reads cells back and computes nothing, so it holds none of a ``gres`` rule's allocation, a GPU's or any other, beyond its time and account."""
-    from tvbo.run.workflow import gather_block
+    from tvbo.run.workflow.resources import gather_block
 
     block = {"gres": "tmpspace:100G", "partition": "big", "cpus_per_task": 8, "time": "01:00:00", "account": "lab"}
     assert gather_block({**block, "options": [{"name": "constraint", "value": "x"}]}) == {
@@ -914,6 +917,29 @@ def test_a_table_whose_axis_a_result_of_the_kit_labels_is_refused(tmp_path):
     assert "'grid'" in made.output and "labeller" in made.output and "labels" in made.output
 
 
+def test_a_study_without_experiments_makes_no_kit_for_slurm(tmp_path):
+    """A Slurm kit is the array job of one experiment."""
+    made = _emit(
+        _write_study(tmp_path, "Empty", "tvbo_class: tvbo:SimulationStudy\nkey: Empty\ntitle: Nothing to run\n", STATS),
+        tmp_path / "kit",
+        "slurm",
+    )
+    assert made.exit_code != 0
+    assert "has no experiments" in made.output
+
+
+@pytest.mark.parametrize("engine", ["snakemake", "nextflow"])
+def test_a_cap_of_no_tuning_iterations_reaches_the_rules(tmp_path, engine):
+    """``--set max_iterations=0`` is a cap, not an unset one."""
+    recipe = _write_study(tmp_path, "KitLines", STUDY, STATS)
+    made = CliRunner().invoke(
+        app, ["workflow", engine, str(recipe), "--backend", "jax", "--set", "max_iterations=0", "-o", str(tmp_path / "kit")]
+    )
+    assert made.exit_code == 0, made.output
+    written = (tmp_path / "kit" / {"snakemake": "Snakefile", "nextflow": "main.nf"}[engine]).read_text()
+    assert "--max-iterations 0" in written
+
+
 def test_snakemake_runs_a_kit_again_once_a_file_the_kit_carries_changed(tmp_path: Path, monkeypatch):
     """The frozen spec names the study's module and not its content, so an edit of the module reaches the rules through the kit's file of what it carries: the experiment and the analyses run again once the module changed, however old the edited file is, and none does once the kit is emitted again unchanged, though macOS left a `.DS_Store` in it."""
     pytest.importorskip("snakemake")
@@ -966,7 +992,7 @@ def test_an_archive_extracted_over_a_kit_makes_only_its_changed_files_newer(tmp_
     for f in (kept, changed):
         os.utime(f, (2000, 2000))
     started = time.time()
-    assert _resolve_kit_dir(archive, force=True, dest_override=kit.parent) == kit
+    assert resolve_kit_dir(archive, force=True, dest_override=kit.parent) == kit
     assert kept.stat().st_mtime == 2000
     assert "* 20" in changed.read_text() and changed.stat().st_mtime >= started - 1
 

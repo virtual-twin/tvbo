@@ -27,4 +27,4 @@ arguments:
       lacks has none.
 callable:
   name: mesh_gradient
-  module: tvbo.analysis.mesh
+  module: tvbo.run.analysis.mesh

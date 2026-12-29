@@ -7,9 +7,11 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.base import require_observations
-from tvbo.data.types import ExperimentResult, ExplorationResult, SimulationResult
-from tvbo.semantics import refuse_unsupported
+from tvbo.generate.backends.base import require_observations
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.run.results.simulation import SimulationResult
+from tvbo.specify.elaboration.features import refuse_unsupported
 
 DYNAMICS = """
 label: Dropped observation

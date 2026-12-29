@@ -2,8 +2,8 @@
 
 from types import SimpleNamespace
 
-from tvbo.datamodel import Dynamics, Node, Parameter
-from tvbo.utils.report import node_parameters, symbol_table
+from tvbo.report.document.models import node_parameters, symbol_table
+from tvbo.specify.datamodel import Dynamics, Node, Parameter
 
 
 def _experiment(omegas):

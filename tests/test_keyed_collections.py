@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo import datamodel as dm
+from tvbo.specify import datamodel as dm
 
 
 @pytest.mark.backend_core
@@ -51,7 +51,7 @@ def test_a_curated_record_loads():
 @pytest.mark.backend_core
 def test_an_unkeyable_list_is_left_to_fail():
     """Members stating no identifier cannot be keyed, and guessing is worse than raising."""
-    from tvbo.datamodel.dialect import key_members
+    from tvbo.specify.datamodel.dialect import key_members
 
     data = {"parameters": [{"value": 1.5}]}
     key_members("Coupling", data)
@@ -62,6 +62,6 @@ def test_an_unkeyable_list_is_left_to_fail():
 @pytest.mark.backend_core
 def test_a_list_valued_collection_is_not_keyed():
     """``inlined_as_list`` is a collection whose spelling IS a list; it has no keys."""
-    from tvbo.datamodel.dialect import KEYED_COLLECTIONS
+    from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
 
     assert "constructor_args" not in KEYED_COLLECTIONS.get("ClassReference", {})

@@ -9,14 +9,14 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from mako.template import Template
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.codegen.reducers import resolve_streaming_reducer
-from tvbo.codegen.streaming_reducers import lookup_streaming_reducer
+from tvbo.common.templates import lookup
+from tvbo.generate.backends.tvboptim.streaming_reducers import lookup_streaming_reducer
+from tvbo.generate.printing.reducers import resolve_streaming_reducer
 
-OBS_TEMPLATE = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-observation.py.mako")
+OBS_TEMPLATE = lookup.get_template("tvbo-tvboptim-observation.py.mako")
 
 
 def _reducer(skip_t):

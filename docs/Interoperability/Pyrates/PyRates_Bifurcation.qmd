@@ -7,6 +7,7 @@ In this tutorial, you will learn how to perform a 1D numerical parameter continu
 
 ```{python}
 import os
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 from pycobi import ODESystem
@@ -49,7 +50,7 @@ references:
 """
 )
 
-Markdown(qif_model.generate_report())
+Markdown(qif_model.report())
 ```
 
 ```{python}
@@ -58,7 +59,7 @@ os.makedirs('_qif_model', exist_ok=True)
 with open('_qif_model/__init__.py', 'w') as f:
     f.write('')
 
-qif_model.to_yaml(format="pyrates", filepath='_qif_model/qif.yaml')
+Path('_qif_model/qif.yaml').write_text(qif_model.render("pyrates-yaml"))
 print("Model exported to PyRates format")
 ```
 

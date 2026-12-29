@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.semantics import refuse_unsupported
+from tvbo.specify.elaboration.features import refuse_unsupported
 
 from .refusals import lacking, listing, per_backend, refuses
 from .test_initial_state_distribution import ONE_VARIABLE, SEED

@@ -26,7 +26,7 @@ def _kernel(noise=None, own_noise=None):
         spec["integration"]["noise"] = noise
     if own_noise:
         spec["dynamics"]["state_variables"]["x"]["noise"] = own_noise
-    return SimulationExperiment(**spec).render_code("cuda")
+    return SimulationExperiment(**spec).render("cuda")
 
 
 def _unit_normal_factor(source):

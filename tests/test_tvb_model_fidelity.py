@@ -19,7 +19,7 @@ import pytest
 pytestmark = pytest.mark.backend_tvb
 
 ABSTRACT = {"Model", "ModelNumbaDfun", "ReducedSetBase"}
-MODELS_DIR = Path(__file__).resolve().parent.parent / "tvbo" / "database" / "models"
+MODELS_DIR = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "models"
 
 
 def _tvb_classes():
@@ -84,12 +84,9 @@ Empty: the discrete regime traits (Hopfield ``dynamic``, Epileptor ``modificatio
 def test_range_boundary_roundtrip(name):
     import types
 
-    from tvbo.adapters.tvb import (
-        _extract_dynamics,
-        tvb_state_variable_boundaries,
-        tvb_state_variable_ranges,
-    )
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.generate.backends.tvb.ranges import tvb_state_variable_boundaries, tvb_state_variable_ranges
+    from tvbo.generate.backends.tvb.simulator import _extract_dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]
     rng, bnd = _ground_truth(cls)
@@ -118,10 +115,10 @@ def test_generated_dfun_matches_tvb(name):
     if name in KNOWN_DFUN_GAPS:
         pytest.xfail(KNOWN_DFUN_GAPS[name])
 
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]
-    code = Dynamics.from_db(name).render_code("tvb")
+    code = Dynamics.from_db(name).render("tvb")
     ns = {}
     exec(compile(code, f"<gen:{name}>", "exec"), ns)
     GenCls = ns.get(name)

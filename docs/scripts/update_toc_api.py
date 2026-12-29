@@ -62,7 +62,6 @@ MODULE_DISPLAY_NAMES: dict[str, str] = {
     "psd": "PSD",
     "owl": "OWL",
     "db": "DB",
-    "tvbgo": "TVB-GO",
     "import_": "Import",  # trailing underscore to avoid keyword clash
 }
 
@@ -159,7 +158,7 @@ class _Node:
 def _build_tree(sections: list[dict]) -> list[_Node]:
     """Build a tree of _Nodes from the flat quartodoc sections list.
 
-    A section with package ``tvbo.templates.rateml`` becomes a child of ``tvbo.templates`` (if present).  Sections whose parent is not in the set become root nodes.
+    A section with package ``tvbo.generate.backends.rateml`` becomes a child of ``tvbo.generate.backends`` (if present).  Sections whose parent is not in the set become root nodes.
 
     Parent packages that have no section of their own (e.g. no modules) are synthesised as container nodes using SECTION_TITLES from tvbo_package_struct.
     """
@@ -181,7 +180,7 @@ def _build_tree(sections: list[dict]) -> list[_Node]:
 
         nodes[package] = _Node(package, label, index_href, pages)
 
-    # Synthesise missing parents so children nest: tvbo.templates.rateml without tvbo.templates gets an empty container.
+    # Synthesise missing parents so children nest: tvbo.generate.backends.rateml without tvbo.generate.backends gets an empty container.
     for pkg in list(nodes):
         parts = pkg.split(".")
         for i in range(2, len(parts)):
@@ -247,7 +246,7 @@ def build_block() -> str:
     lines.append(f"{i0}  contents:")
 
     for node in roots:
-        # The root `tvbo` section has no label of its own, so its own modules (tvbo.log, tvbo.multiscale …) are inlined as plain entries. Its children are the subpackage sections and still have to be rendered beneath them: every one of them hangs off `tvbo`, so returning here instead left 178 of 182 API pages in no sidebar at all.
+        # The root `tvbo` section has no label of its own, so its own modules (tvbo.common.log, tvbo.specify.elaboration.multiscale …) are inlined as plain entries. Its children are the subpackage sections and still have to be rendered beneath them: every one of them hangs off `tvbo`, so returning here instead left 178 of 182 API pages in no sidebar at all.
         if node.package == "tvbo":
             for display, href in node.pages:
                 lines.append(f'{i1}- text: "{display}"')

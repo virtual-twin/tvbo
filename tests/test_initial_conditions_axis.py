@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import initial_conditions_axis_sv
+from tvbo.generate.backends.tvboptim.keypaths import initial_conditions_axis_sv
 
 
 # --- resolver (pure string parse) -------------------------------------------
@@ -113,7 +113,7 @@ def _render(tmp_path, axis, dist=""):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def test_domain_axis_lowers_to_slot_and_wrapper(tmp_path, unwrapped):
@@ -152,7 +152,7 @@ def test_unknown_sv_message(tmp_path):
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
     with pytest.raises((AssertionError, ValueError), match="unknown state variable"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 # --- end-to-end --------------------------------------------------------------

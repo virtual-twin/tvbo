@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.datamodel import Coupling, Dynamics
-from tvbo.semantics.coupling import Feed, accumulated_states, bind, gathers_nothing, overridden_flags, wiring
+from tvbo.specify.datamodel import Coupling, Dynamics
+from tvbo.specify.elaboration.coupling import Feed, accumulated_states, bind, gathers_nothing, overridden_flags, wiring
 
 MODEL = Dynamics(
     name="TwoStates",
@@ -269,4 +269,4 @@ def test_a_coupling_that_leaves_its_transmitted_states_open_is_refused(states, s
         .replace("V_j - V_i", "x_j - x_i")
     )
     with pytest.raises(ValueError, match=said):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")

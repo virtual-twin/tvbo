@@ -1,14 +1,14 @@
 """A backend's unit vocabulary lives on its software entry, not in a shared table.
 
-The tables this replaced sat in `tvbo.utils.units` as though "what LEMS calls a `per_time` quantity" were a fact about the unit. It is a fact about LEMS, and it is the reason a second backend could not state its own without editing a module every other backend imports.
+The tables this replaced sat in `tvbo.specify.units` as though "what LEMS calls a `per_time` quantity" were a fact about the unit. It is a fact about LEMS, and it is the reason a second backend could not state its own without editing a module every other backend imports.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.software import SimulationTool
-from tvbo.utils.units import unit_to_lems_dimension, unit_to_lems_symbol
+from tvbo.specify.datamodel import SimulationTool
+from tvbo.specify.units import unit_to_lems_dimension, unit_to_lems_symbol
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +60,7 @@ def test_only_units_the_tool_names_are_recorded(lems):
     """
     assert "mm_per_ms" not in lems.units
     assert "dimensionless" not in lems.units
-    assert len(lems.units) == 30
+    assert len(lems.units) == 40
 
 
 def test_a_tool_may_name_units_outside_the_curated_vocabulary(lems):
@@ -68,11 +68,12 @@ def test_a_tool_may_name_units_outside_the_curated_vocabulary(lems):
 
     They are kept because the `unit` slot's range is open (U14): a model may declare `uA`, and LEMS knows how to write it even though TVBO holds no QUDT record for it. Dropping them would silently downgrade such a model to unitless.
     """
-    from tvbo.utils.units import unit_facts
+    from tvbo.specify.units import unit_facts
 
     outside = {u for u in lems.units if unit_facts(u) is None}
 
-    assert outside == {"uA", "uF", "mS", "kohm", "M", "K"}
+    assert outside == {"mA", "uA", "S", "mS", "F", "uF", "F_per_m2", "kohm", "M", "K"}
+    assert all(lems.dimension_of(u) != "none" for u in outside)
     assert all(lems.symbol_of(u) == u for u in outside)
 
 
@@ -81,7 +82,7 @@ def test_an_alias_keeps_the_spelling_the_tool_asked_for(lems):
 
     The two are separate entries because they are separate questions: what the quantity *is* (concentration, from QUDT) and what this backend *writes*. A tool's key is therefore left exactly as the tool spells it, which is also why `mM` and `mol_per_m3` can both appear in one vocabulary.
     """
-    from tvbo.utils.units import normalize_unit
+    from tvbo.specify.units.names import normalize_unit
 
     assert normalize_unit("mM") == "mol_per_m3"
     assert lems.symbol_of("mM") == "mM"
@@ -99,6 +100,6 @@ def test_physical_dimension_is_gone():
 
     Nothing declared a slot of that range — it was reachable only by importing it — so the names now live on the one tool that actually uses them.
     """
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     assert not hasattr(datamodel, "PhysicalDimension")

@@ -105,4 +105,4 @@ def test_tvb_refuses_an_observation_computed_over_network_data(case):
     spec = copy.deepcopy(_settled(0.0))
     spec["observations"] = copy.deepcopy(observations)
     with pytest.raises(NotImplementedError, match=rf"^the tvb backend has no monitor for {named}\. "):
-        SimulationExperiment(**spec).render_code("tvb")
+        SimulationExperiment(**spec).render("tvb")

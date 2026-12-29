@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data.types import ExplorationResult
-from tvbo.utils import Bunch
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.specify.pytree import Bunch
 
 MU_VALS = np.array([0.1, 0.2, 0.3])
 SEED_VALS = np.array([0, 1, 2, 3])

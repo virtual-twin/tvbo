@@ -14,13 +14,10 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.datamodel import Argument, FunctionCall, Integrator, Observation
-from tvbo.templates.tvboptim.utils import (
-    observation_dims,
-    reduction_dims,
-    resolve_reduction,
-    streaming_post_eval_plan,
-)
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.specify.datamodel import Argument, FunctionCall, Integrator, Observation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
 
 from .reducer_harness import OBS_TEMPLATE, reducer_namespace
 

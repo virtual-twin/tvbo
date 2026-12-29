@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Create SANDS-compliant atlas metadata for Schaefer2018 originals.
 
-This script reads Schaefer NIfTI files downloaded to `tvbo/data/tvbo_data/atlas/schaefer2018_original_mni/`, fetches the corresponding official LUT + centroid tables from ThomasYeoLab/CBIG, and writes LinkML/SANDS-compatible `BrainAtlas` YAML sidecars.
+This script reads Schaefer NIfTI files downloaded to `tvbo/explore/database/atlases/schaefer2018_original_mni/`, fetches the corresponding official LUT + centroid tables from ThomasYeoLab/CBIG, and writes LinkML/SANDS-compatible `BrainAtlas` YAML sidecars.
 
-Output files are written to `tvbo/data/tvbo_data/atlas/` using a BIDS-like naming convention with explicit segmentation and scale entities.
+Output files are written to `tvbo/explore/database/atlases/` using a BIDS-like naming convention with explicit segmentation and scale entities.
 """
 
 from __future__ import annotations
@@ -16,14 +16,14 @@ from urllib.request import urlopen
 
 import yaml
 
-from tvbo.datamodel import tvbo_datamodel
-from tvbo.utils import yaml_loader
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.specify.sources import yaml_loader
 
 ROOT = Path(__file__).resolve().parent.parent
-# Atlases are consolidated under tvbo/database/atlases (the runtime SoT).
-ATLAS_DIR = ROOT / "tvbo" / "database" / "atlases"
+# Atlases are consolidated under tvbo/explore/database/atlases (the runtime SoT).
+ATLAS_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases"
 # Non-BIDS Schaefer download staging stays out of the BIDS database (gitignored).
-ORIGINAL_DIR = ROOT / "tvbo" / "data" / "tvbo_data" / "atlas" / "schaefer2018_original_mni"
+ORIGINAL_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases" / "schaefer2018_original_mni"
 
 CBIG_BASE = (
     "https://raw.githubusercontent.com/ThomasYeoLab/CBIG/master/"

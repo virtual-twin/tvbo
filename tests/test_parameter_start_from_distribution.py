@@ -20,10 +20,13 @@ xr = pytest.importorskip("xarray")
 import jax.numpy as jnp  # noqa: E402
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.run import study as study_run  # noqa: E402
-from tvbo.semantics import refuse_unsupported  # noqa: E402
-from tvbo.semantics.features import RUN_NEEDS  # noqa: E402
-from tvbo.utils.jax_precision import computing_at  # noqa: E402
+from tvbo.common.precision import computing_at  # noqa: E402
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import RunOptions  # noqa: E402
+from tvbo.specify.elaboration.features import (
+    RUN_NEEDS,  # noqa: E402
+    refuse_unsupported,  # noqa: E402
+)
 
 from .refusals import lacking, listing, per_backend, refuses  # noqa: E402
 
@@ -101,8 +104,8 @@ def _final(tmp_path, spec, tag):
     out.mkdir()
     recipe = out / "recipe.yaml"
     recipe.write_text(spec, encoding="utf-8")
-    study_run.run_experiment(
-        SimulationExperiment.from_string(spec), str(recipe), out / "results", options=study_run.RunOptions(backend="tvboptim")
+    run_experiment(
+        SimulationExperiment.from_string(spec), str(recipe), out / "results", options=RunOptions(backend="tvboptim")
     )
     (container,) = sorted((out / "results").glob("*_result.h5"))
     with xr.open_dataset(container, engine="h5netcdf") as ds:
@@ -278,7 +281,7 @@ def test_every_cell_of_a_seed_axis_starts_where_a_run_at_that_seed_starts():
 def test_a_seed_axis_with_only_self_seeded_draws_still_has_no_consumer():
     own = "{value: 0.5, " + _uniform(0.0, 2.0, ", seed: 11") + "}"
     with pytest.raises(ValueError, match="has no consumer"):
-        SimulationExperiment.from_string(_node(own) + SEED_AXIS.format(seeds=[1, 2])).render_code("tvboptim")
+        SimulationExperiment.from_string(_node(own) + SEED_AXIS.format(seeds=[1, 2])).render("tvboptim")
 
 
 def _start_evaluations(seeds):
@@ -421,7 +424,7 @@ execution: {{random_seed: 5, precision: float64}}
 
 def test_an_on_device_cohort_starts_every_subject_from_the_draw_a_run_of_one_subject_starts_from(tmp_path):
     """Three subjects fitted as one batch each end at the run's draw plus their own updates, which is where the same subject ends when fitted alone."""
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     for subject in ("01", "02", "03"):
         target = Network.from_matrix(weights=np.eye(3), labels=["r0", "r1", "r2"])
@@ -460,7 +463,7 @@ def test_an_equation_gives_a_parameter_its_value():
 
 def test_a_recipe_without_a_parameter_start_renders_none_of_its_code():
     for spec in (_node(CONSTANT_K), _edge(CONSTANT_W), TUNED.format(g=CONSTANT_G, eta=0.2, seed=1)):
-        code = SimulationExperiment.from_string(spec).render_code("tvboptim")
+        code = SimulationExperiment.from_string(spec).render("tvboptim")
         assert "_parameter_starts" not in code and "_start_seed" not in code and "random_seed: int = None" not in code
 
 
@@ -627,12 +630,13 @@ REFUSED = {
 def test_tvboptim_refuses_what_it_cannot_honour_by_name(case):
     spec, message = REFUSED[case]
     with pytest.raises(ValueError, match=message):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def test_a_free_parameter_is_matched_to_a_start_by_the_keypath_it_binds():
     """``noise.sigma`` with an `initial_value` binds the noise, so a dynamics ``sigma`` that starts from a draw is no second definition of its start; ``Decay.sigma`` binds that parameter and is refused."""
-    from tvbo.templates.tvboptim.utils import parameter_keypath, refuse_initial_value_on_parameter_start
+    from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
+    from tvbo.generate.backends.tvboptim.starts import refuse_initial_value_on_parameter_start
 
     groups = [{"owner_kind": "dynamics", "owner": "Decay", "names": ["sigma"]}]
     free = {"name": "sigma", "coupling_key": None, "dynamics_key": "noise", "initial_value": 0.1}
@@ -685,9 +689,9 @@ def test_networkdynamics_keys_its_draws_by_the_run_seed():
     """Its one random stream is seeded with the distribution's own seed, else with `execution.random_seed`, as on tvboptim."""
     own = "{value: 0.5, " + _uniform(0.0, 2.0, ", seed: 11") + "}"
     for seed in (1, 2):
-        code = SimulationExperiment.from_string(_bare(_node(SAMPLED_K, seed=seed))).render_code("networkdynamics")
+        code = SimulationExperiment.from_string(_bare(_node(SAMPLED_K, seed=seed))).render("networkdynamics")
         assert f"rng = MersenneTwister({seed})" in code and "s.p.v[node, :k] = 0.0 .+ (2.0 - 0.0) .* rand(rng)" in code
-        assert "rng = MersenneTwister(11)" in SimulationExperiment.from_string(_bare(_node(own, seed=seed))).render_code(
+        assert "rng = MersenneTwister(11)" in SimulationExperiment.from_string(_bare(_node(own, seed=seed))).render(
             "networkdynamics"
         )
 
@@ -740,10 +744,10 @@ ND_REFUSED = {
 @pytest.mark.parametrize("case", list(ND_REFUSED))
 def test_networkdynamics_refuses_the_starts_it_does_not_draw_as_declared(case):
     """It draws a dynamics parameter per node, uniform on the distribution's domain, from one stream under one seed, when it sets the initial state, and nothing else."""
-    assert "rand(rng)" in SimulationExperiment.from_string(_bare(_node(SAMPLED_K))).render_code("networkdynamics")
+    assert "rand(rng)" in SimulationExperiment.from_string(_bare(_node(SAMPLED_K))).render("networkdynamics")
     spec, error, message = ND_REFUSED[case]
     with pytest.raises(error, match=message):
-        SimulationExperiment.from_string(spec).render_code("networkdynamics")
+        SimulationExperiment.from_string(spec).render("networkdynamics")
 
 
 def test_a_node_that_restates_the_dynamics_value_is_a_second_definition_on_both_drawing_backends():
@@ -752,7 +756,7 @@ def test_a_node_that_restates_the_dynamics_value_is_a_second_definition_on_both_
     messages = []
     for backend, recipe in (("tvboptim", spec), ("networkdynamics", _bare(spec))):
         with pytest.raises(ValueError) as refused:
-            SimulationExperiment.from_string(recipe).render_code(backend)
+            SimulationExperiment.from_string(recipe).render(backend)
         messages.append(str(refused.value))
     assert messages[0] == messages[1]
     assert (
@@ -790,13 +794,13 @@ def test_a_sourced_or_produced_start_is_a_second_definition(tmp_path):
         SimulationExperiment.from_string(_node(produced)),
     ):
         with pytest.raises(ValueError, match="'k'.*also declares a `source` or `producer`"):
-            experiment.render_code("tvboptim")
+            experiment.render("tvboptim")
 
 
 def test_the_draw_key_is_the_owner_and_the_name():
     """The tag folded into the key is a checksum of the owner and the parameter name, the same in every process."""
     for spec, label in ((_node(SAMPLED_K), "dynamics.k"), (_edge(SAMPLED_W), "LinearCoupling.w")):
-        code = SimulationExperiment.from_string(spec).render_code("tvboptim")
+        code = SimulationExperiment.from_string(spec).render("tvboptim")
         assert f"jax.random.fold_in(_key, {zlib.crc32(label.encode()) & 0x7FFFFFFF})" in code
 
 
@@ -856,8 +860,8 @@ execution: {random_seed: 1}
 
 def test_a_coupling_start_is_grouped_under_its_key_in_the_couplings_handed_in():
     """The group, and the function the module emits for it, take the key the template integrates the coupling under, whatever name the network declares it by."""
-    from tvbo.templates.tvboptim.utils import resolve_parameter_starts
-    from tvbo.utils import network_couplings
+    from tvbo.generate.backends.tvboptim.starts import resolve_parameter_starts
+    from tvbo.specify.elaboration.connections import network_couplings
 
     experiment = SimulationExperiment.from_string(_edge(SAMPLED_W))
     (declared,) = network_couplings(experiment.network).values()
@@ -1008,10 +1012,11 @@ def test_a_zip_seed_axis_with_a_streamed_observation_draws_per_cell():
 
 def test_a_format_no_tool_declares_as_a_backend_refuses_every_start(monkeypatch):
     """A format registered without a record supports nothing, so it renders a constant parameter and refuses a drawn one."""
-    from tvbo.export import registry
+    from tvbo.generate import formats as registry
+    from tvbo.generate.formats.registry import _REGISTRY
 
     probe = registry.ExportFormat("probe-format", "Probe", ".txt", "text/plain", lambda experiment, **kwargs: "rendered")
-    monkeypatch.setitem(registry._REGISTRY, "probe-format", probe)
+    monkeypatch.setitem(_REGISTRY, "probe-format", probe)
     assert registry.render(SimulationExperiment.from_string(_node(CONSTANT_K)), "probe-format") == "rendered"
     with pytest.raises(
         NotImplementedError,

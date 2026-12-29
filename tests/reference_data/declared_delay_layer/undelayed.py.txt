@@ -27,7 +27,7 @@ from tvboptim.experimental.network_dynamics.graph import DenseGraph
 from tvboptim.experimental.network_dynamics.solvers import Euler
 
 # Result classes from tvbo
-from tvbo.data.types import SimulationResult
+from tvbo.run.results.simulation import SimulationResult
 
 
 def get_solver(block_size=None, solver_kwargs=None, solver_class=Euler):
@@ -450,7 +450,8 @@ def _load_constant(path, key):
     """
     import numpy as np
 
-    from tvbo.data.matrix_io import LazyArrayStore, resolve_staged_path
+    from tvbo.specify.sources.companion_store import LazyArrayStore
+    from tvbo.specify.sources.matrix_io import resolve_staged_path
 
     values = np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
     return values if values.dtype.kind in "OSU" else jnp.asarray(values)
@@ -651,6 +652,8 @@ def run_experiment(
     seed_dynamics=None,
     seed_params=None,
     branch_seed=None,
+    builder_data=None,
+    stimulus_data=None,
     **kwargs,
 ) -> Dict[str, Any]:
     """Run complete experiment workflow. Mode: simulation, optimization, exploration, algorithms, or all.
@@ -661,9 +664,10 @@ def run_experiment(
     (InitialState.seed_parameters) loaded from the source run, e.g. a control mask.
     branch_seed: optional whole recorded branch (InitialState.from_experiment,
     source_point='branch') a branch-restart exploration replays per cell.
+    builder_data, stimulus_data: arrays the experiment reads from other runs, by the name each is looked up under.
     """
     global _SEED_DYNAMICS, _SEED_PARAMS, _BRANCH_SEED, _STIMULUS_DATA
-    _STIMULUS_DATA = kwargs.pop("stimulus_data", None)
+    _STIMULUS_DATA = stimulus_data
     _SEED_DYNAMICS = seed_dynamics
     _BRANCH_SEED = branch_seed
     _SEED_PARAMS = seed_params
@@ -797,8 +801,8 @@ def run_experiment(
 if __name__ == "__main__":
     import pickle
     from pathlib import Path
-    from tvbo.data.types import ExperimentResult
-    from tvbo.log import configure_logging
+    from tvbo.run.results.build import experiment_result
+    from tvbo.common.log import configure_logging
 
     # Progress on stderr under TVBO_LOG_LEVEL, the same switch as ``tvbo run``.
     configure_logging()
@@ -827,8 +831,16 @@ if __name__ == "__main__":
         mode="all",
     )
 
-    # Wrap in ExperimentResult for consistent access and export
-    results = ExperimentResult(raw_results, experiment_name="declared_delay_layer")
+    results = experiment_result(
+        {
+            **raw_results,
+            **{
+                "name": "declared delay layer",
+                "settle": 0.0,
+                "units": {"conduction_speed": "mm_per_ms"},
+            },
+        }
+    )
 
     # Save results
     output_path = Path(__file__).parent / "declared_delay_layer_results.pkl"

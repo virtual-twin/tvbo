@@ -67,7 +67,7 @@ def experiment(coupling: dict, key: str = NAME, events: dict | None = None) -> S
 
 def resolve(coupling: dict, key: str = NAME, events: dict | None = None):
     """The couplings a backend reads from the experiment :func:`experiment` builds, where a parameter nothing reads is refused."""
-    from tvbo.adapters.base import BaseAdapter
+    from tvbo.generate.backends.base import BaseAdapter
 
     return BaseAdapter(experiment(coupling, key, events)).resolve_couplings()
 
@@ -125,7 +125,7 @@ def put_after(spec: dict) -> SimulationExperiment:
 READERS = {
     "post": lambda coupling: coupling.post,
     "symbolic": lambda coupling: coupling.symbolic(),
-    "render_code": lambda coupling: rendered_post(coupling.render_code("tvb"), "tvb"),
+    "render": lambda coupling: rendered_post(coupling.render("tvb"), "tvb"),
 }
 """The readers of a coupling outside any experiment, each answering with a sympy expression that reads its post-expression."""
 
@@ -191,7 +191,7 @@ def test_a_parameter_no_expression_reads_is_refused_on_run_when_put_on_the_netwo
     """A coupling with an unread ``G`` put on the network once the experiment is built is refused when the experiment runs, on the pure-Python runner as on tvboptim."""
     exp = put_after(coupling_spec(source, None, parameter("G", 2.0)))
     with pytest.raises(ValueError, match=REFUSAL.format("'G'")):
-        exp.run(backend, quiet=True)
+        exp.run(backend)
 
 
 def start(name: str, rhs: str) -> dict:
@@ -292,7 +292,7 @@ EDGE_TRIP_PLACES = {
 @pytest.mark.parametrize("place", sorted(EDGE_TRIP_PLACES))
 def test_a_parameter_only_an_event_reads_is_used(place, tmp_path):
     """``limit``, which no expression of ``ActivePower`` reads and ``edge_trip`` names in its ``condition_parameters``, is accepted wherever the event targeting the edges is declared, and the NetworkDynamics.jl edge carries it for the callback."""
-    code = cascading(tmp_path, EDGE_TRIP_PLACES[place]).render_code(format="networkdynamics")
+    code = cascading(tmp_path, EDGE_TRIP_PLACES[place]).render(format="networkdynamics")
     assert "psym = [:K => 1.63, :limit => 1.0, :w => 1.0]," in code
     assert "edge_trip_cond = ComponentCondition([:P], [:limit])" in code
 
@@ -303,12 +303,12 @@ def test_the_same_parameter_without_its_event_is_refused(tmp_path):
     with pytest.raises(
         ValueError, match=r"ActivePower.*parameter 'limit'.*none of its expressions and no event on the network's edges reads"
     ):
-        exp.render_code(format="networkdynamics")
+        exp.render(format="networkdynamics")
 
 
 @pytest.mark.parametrize("reader", sorted(READERS))
 def test_a_coupling_read_on_its_own_is_filled_without_the_refusal(reader):
-    """A coupling outside any experiment has no events to consult, so `post`, `symbolic` and `render_code` read an unread ``G`` under the default ``gx`` rather than refusing it, and leave the coupling as it was."""
+    """A coupling outside any experiment has no events to consult, so `post`, `symbolic` and `render` read an unread ``G`` under the default ``gx`` rather than refusing it, and leave the coupling as it was."""
     coupling = Coupling(**coupling_spec("x_j", None, parameter("G", 2.0)))
     READERS[reader](coupling)
     assert coupling.fill_post_expression().post_expression.rhs == "gx"
@@ -394,13 +394,13 @@ def test_naming_the_global_scaling_never_loads_the_ontology(monkeypatch):
     """A build whose curated coupling declares only ``tvbo:GlobalCouplingScaling`` recognises it by its IRI and never reads the ontology; the integrator's own ontology fill is stubbed out, since it reads the ontology for its own reasons."""
     import traceback
 
-    from tvbo.behaviour.integrator import IntegratorBehaviour
-    from tvbo.ontology import owl
+    from tvbo.explore.ontology import loading
+    from tvbo.specify.methods.integrator import IntegratorMethods
 
     loads = []
-    real = owl._load_ontology
-    monkeypatch.setattr(owl, "_load_ontology", lambda: loads.append("".join(traceback.format_stack(limit=8))) or real())
-    monkeypatch.setattr(IntegratorBehaviour, "enrich", lambda self, source=None: self)
+    real = loading.load_ontology
+    monkeypatch.setattr(loading, "load_ontology", lambda: loads.append("".join(traceback.format_stack(limit=8))) or real())
+    monkeypatch.setattr(IntegratorMethods, "enrich", lambda self, source=None: self)
     exp = experiment({"iri": "tvbo:Linear"}, key="Linear")
     assert exp.coupling.global_scaling() == "a"
     assert not loads, f"the build read the ontology:\n{loads[0]}"
@@ -423,9 +423,9 @@ def test_the_default_post_expression_is_written_into_the_record_and_its_report()
 
 
 def test_a_coupling_rendered_on_its_own_gets_the_default():
-    """`Coupling.render_code` on a coupling declaring ``K`` the global scaling and no post-expression renders ``K * gx``."""
+    """`Coupling.render` on a coupling declaring ``K`` the global scaling and no post-expression renders ``K * gx``."""
     coupling = Coupling(**coupling_spec("x_j", None, parameter("K", 2.0, SCALING)))
-    assert READERS["render_code"](coupling) == sympy.sympify("K * gx")
+    assert READERS["render"](coupling) == sympy.sympify("K * gx")
 
 
 @pytest.mark.parametrize("reader", ["post", "symbolic"])
@@ -448,69 +448,6 @@ def test_the_python_backend_runs_the_default_post_expression(when):
     spec = coupling_spec("x", None, parameter("K", 2.0, SCALING))
     exp = experiment(spec) if when == "declared" else put_after(spec)
     assert effective_factor(exp.run("python")) == pytest.approx(2.0, rel=1e-6)
-
-
-def lems_coupling(coupling: dict, key: str = NAME, after: bool = False) -> tuple[str, str, str]:
-    """The post-expression `build_lems_context` hands the LEMS templates for *coupling* on two Linear nodes counted rather than listed, the network form the LEMS Coupling ComponentType is emitted for, then the ``gx`` and ``post`` that ComponentType renders; with *after*, the coupling is put on the network once the experiment is built."""
-    from tvbo.adapters.neuroml import NeuroMLAdapter, build_lems_context
-
-    network = {"number_of_nodes": 2, "coupling": {key: coupling_spec("x_j", "gx", name=key) if after else coupling}}
-    exp = SimulationExperiment(
-        dynamics={"iri": "tvbo:Linear"}, network=network, integration={"method": "Euler", "step_size": STEP, "duration": 1.0}
-    )
-    if after:
-        exp.network.coupling[key] = Coupling(**coupling)
-    context = build_lems_context(exp)["coupling_post_rhs"]
-    code = NeuroMLAdapter(exp).render_code()
-    assert "global_coupling" not in code
-    found = dict(re.findall(r'<DerivedVariable name="(gx|post)"\s+dimension="none" value="([^"]+)"/>', code))
-    return context, found["gx"], found["post"]
-
-
-@pytest.mark.parametrize(
-    "coupling, key, after, post",
-    [
-        (coupling_spec("x_j", None, parameter("K", 2.0, SCALING)), NAME, False, ("K * gx", "K*gx")),
-        (coupling_spec("x_j", None, parameter("K", 2.0, SCALING)), NAME, True, ("K * gx", "K*gx")),
-        ({"iri": "tvbo:Linear", "delayed": False}, "Linear", False, ("a*gx + b", "b + a*gx")),
-    ],
-    ids=["declared", "put on the network after construction", "curated Linear"],
-)
-def test_the_lems_coupling_applies_the_declared_scaling_once(coupling, key, after, post):
-    """The LEMS Coupling ComponentType sums without a factor of its own and applies the post-expression, so the declared scaling acts once."""
-    declared, rendered = post
-    assert lems_coupling(coupling, key, after) == (declared, "pre", rendered)
-
-
-@pytest.mark.parametrize("events, unread", [(None, "'G'"), (trip("all_edges"), None)], ids=["unread", "read by an edge event"])
-def test_the_lems_context_refuses_what_nothing_reads_and_counts_an_edge_event(events, unread):
-    """`build_lems_context` fills the coupling with the names the experiment's edge events read: a coupling put on the network after construction with an unread ``G`` is refused there, and a ``limit`` an edge event reads is not."""
-    from tvbo.adapters.neuroml import build_lems_context
-
-    exp = experiment(coupling_spec("x_j", "gx"), events=events)
-    exp.network.coupling[NAME] = Coupling(**coupling_spec("x_j", "gx", parameter("G" if unread else "limit", 2.0)))
-    if unread:
-        with pytest.raises(ValueError, match=REFUSAL.format(unread)):
-            build_lems_context(exp)
-    else:
-        assert build_lems_context(exp)["coupling_post_rhs"] == "gx"
-
-
-def test_the_lems_context_refuses_a_post_expression_written_by_branches_alone():
-    """The LEMS Coupling ComponentType takes one expression for ``post``, so a post-expression declared only by branches is refused, naming the coupling, rather than rendered as ``None``."""
-    from tvbo.adapters.neuroml import build_lems_context
-
-    spec = coupling_spec("x_j", None, parameter("K", 2.0, SCALING))
-    spec["post_expression"] = {
-        "conditionals": [{"condition": "gx > 0", "expression": "K * gx"}, {"condition": "True", "expression": "0"}]
-    }
-    exp = SimulationExperiment(
-        dynamics={"iri": "tvbo:Linear"},
-        network={"number_of_nodes": 2, "coupling": {NAME: spec}},
-        integration={"method": "Euler", "step_size": STEP, "duration": 1.0},
-    )
-    with pytest.raises(NotImplementedError, match=r"FactorCoupling.*by branches alone"):
-        build_lems_context(exp)
 
 
 def test_a_list_pre_expression_into_one_input_without_recombination_is_refused():

@@ -98,7 +98,7 @@ def _broadcast():
 
 def test_an_input_is_wired_to_the_coupling_its_source_names():
     """``Cy`` feeds ``a_e`` and ``a_i`` and is held under its own key, ``Cx`` feeds ``b`` and is held under ``b``, as the sources say, not the couplings in declaration order."""
-    code = _swapped().render_code("tvboptim")
+    code = _swapped().render("tvboptim")
     assert _wired(code) == {"Cy": "Cy", "b": "Cx"}
     assert 'a_i = jnp.atleast_1d(coupling.Cy)[1] if hasattr(coupling, "Cy") else 0.0' in code
 
@@ -108,7 +108,7 @@ def test_an_input_is_wired_to_the_coupling_its_source_names():
 )
 def test_each_coupling_is_held_once_with_the_channels_its_class_emits(build, channels):
     """The dynamics declares each coupling once, with the channels the coupling class wired under that key emits, however many inputs read it."""
-    code = build().render_code("tvboptim")
+    code = build().render("tvboptim")
     declared, wired = _declared(code), _wired(code)
     assert declared == channels == {key: _n_output_states(code, cls) for key, cls in wired.items()}
 
@@ -130,7 +130,7 @@ def test_a_swept_parameter_of_a_coupling_reaches_every_input_it_feeds():
         network={"number_of_nodes": 3, "coupling": {"Linear": {"iri": "tvbo:coupling_functions/Linear"}}},
         explorations={"sweep": {"space": {"Linear.a": {"domain": {"lo": 0.1, "hi": 0.2, "n": 2}}}}},
     )
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     assert _wired(code) == {"Linear": "Linear"}
     assert "grid_state.coupling.Linear.a = " in code
     assert [row for row in re.findall(r"c_x[12] = \(?\s*jnp\.atleast_1d\(coupling\.Linear\)\[(\d)\]", code)] == ["0", "1"]
@@ -201,6 +201,6 @@ def test_an_input_the_one_coupling_does_not_feed_reads_zero_whatever_the_couplin
             "coupling_inputs": {"c_x": {"source": "k"}, "c_y": {}},
         },
         network={"number_of_nodes": 2, "coupling": {"k": pull}},
-    ).render_code(backend)
+    ).render(backend)
     fed, unfed = (re.search(rf"^ *{name} = (.+)$", code, re.MULTILINE)[1] for name in ("c_x", "c_y"))
     assert "[0" in fed and float(unfed) == 0

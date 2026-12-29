@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo import datamodel as dm
+from tvbo.specify import datamodel as dm
 
 
 @pytest.mark.backend_core
@@ -69,7 +69,7 @@ def test_an_iri_naming_nothing_is_left_alone():
 @pytest.mark.backend_core
 def test_the_curated_record_still_loads_as_itself():
     """A curated record loads as itself, its functions intact."""
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     dynamics = Dynamics.from_db("ReducedWongWangFunc")
 
@@ -90,7 +90,7 @@ def test_a_scoped_iri_expands_and_names_the_record_it_addresses():
 
 @pytest.mark.backend_core
 def test_an_iri_addresses_a_record_by_its_folder():
-    from tvbo.data.registry import curated_key
+    from tvbo.explore.database import curated_key
 
     assert curated_key("tvbo:observation_models/bold_tvb", "Observation") == "bold_tvb"
     assert curated_key("tvbo:BOLD_TVB", "Observation") == "BOLD_TVB"
@@ -106,7 +106,7 @@ def test_an_iri_addresses_a_record_by_its_folder():
 @pytest.mark.backend_core
 def test_a_record_iri_ends_in_its_file_stem():
     """A record answers to its ``name:`` and to its stem in any case, but its IRI is the stem it is filed under, in its folder however deep."""
-    from tvbo.data.registry import iri_for
+    from tvbo.explore.database import iri_for
 
     assert iri_for("Dynamics", "ModelJansen1995") == "tvbo:models/Jansen1995"
     assert iri_for("Observation", "BOLD_TVB") == "tvbo:observation_models/bold_tvb"
@@ -117,7 +117,7 @@ def test_a_record_iri_ends_in_its_file_stem():
 
 @pytest.mark.backend_core
 def test_a_singular_scope_still_resolves_and_names_its_folder_form():
-    from tvbo.data.registry import curated_key, local_name
+    from tvbo.explore.database import curated_key, local_name
 
     with pytest.warns(FutureWarning, match="tvbo:observation_models/bold_tvb"):
         assert curated_key("tvbo:observation/bold_tvb", "Observation") == "bold_tvb"
@@ -127,14 +127,14 @@ def test_a_singular_scope_still_resolves_and_names_its_folder_form():
 
 @pytest.mark.backend_core
 def test_a_study_schema_term_written_in_full_is_not_a_retired_scope():
-    from tvbo.data.registry import iri_target
+    from tvbo.explore.database import iri_target
 
     assert iri_target("https://w3id.org/tvbo/study/StudyLayout") is None, "the study module's namespace is no folder"
 
 
 @pytest.mark.backend_core
 def test_a_network_iri_scoped_to_another_folder_resolves_no_network():
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     assert Network._resolve_network_iri("tvbo:networks/none") is None
     assert Network._resolve_network_iri("tvbo:atlases/DesikanKilliany") is None, "an atlas is not a network"
@@ -145,7 +145,7 @@ def test_a_network_iri_scoped_to_another_folder_resolves_no_network():
 def test_a_relative_path_in_a_curated_record_resolves_against_the_record_wherever_it_is_inherited(tmp_path, monkeypatch):
     """A curated experiment writes its ``bids_dir`` relative to its own file, so a recipe in any other folder that names it by ``iri`` reads the network the record names."""
     from tvbo import SimulationExperiment
-    from tvbo.data.registry import resolve
+    from tvbo.explore.database import resolve
 
     record = resolve("SimulationExperiment", "JR_MEG_FrequencyGradient_Optimization")
     named = (record.parent / "../networks/bids/dk_average").resolve()

@@ -18,10 +18,10 @@ import yaml
 pytest.importorskip("jax")
 
 from tvbo import Network, SimulationExperiment  # noqa: E402
-from tvbo.data import matrix_io  # noqa: E402
-from tvbo.data.matrix_io import write_matrix  # noqa: E402
-from tvbo.datamodel import Dataset  # noqa: E402
-from tvbo.run.study import rebuild_invalidated  # noqa: E402
+from tvbo.run.study.overrides import rebuild_invalidated  # noqa: E402
+from tvbo.specify.datamodel import Dataset  # noqa: E402
+from tvbo.specify.sources.companion_store import NodeSelectedStore  # noqa: E402
+from tvbo.specify.sources.matrix_io import write_matrix  # noqa: E402
 
 LABELS = ["A", "B", "C", "D"]
 W = np.array([[0.0, 0.2, 0.5, 0.1], [0.2, 0.0, 0.9, 0.4], [0.5, 0.9, 0.0, 0.3], [0.1, 0.4, 0.3, 0.0]])
@@ -350,7 +350,7 @@ def test_a_sparse_layer_and_an_edge_parameter_are_restricted_in_their_format(sto
 def test_a_recipe_selects_from_a_stored_network_it_names(stored):
     """The form a recipe writes: the network names its companion and the nodes to leave out."""
     net = Network(data_file=str(stored.with_suffix(".h5")), node_selection={"drop": ["C"]})
-    assert net.node_labels == ["A", "B", "D"] and isinstance(net._store, matrix_io.NodeSelectedStore)
+    assert net.node_labels == ["A", "B", "D"] and isinstance(net._store, NodeSelectedStore)
     np.testing.assert_array_equal(_dense(net, "length"), _sub(LENGTH, ["A", "B", "D"]))
 
 
@@ -498,7 +498,7 @@ _PRODUCERS = "import numpy as np\n\ndef square(n):\n    return np.ones((int(n), 
 
 def test_a_produced_layer_has_to_come_in_the_selected_count(stored, tmp_path, monkeypatch):
     """A layer a `producer:` computes is served when it has a row for each kept node and refused, with both counts, when it is built for another number of nodes."""
-    from tvbo.data import param_io
+    from tvbo.specify.sources import param_io
 
     (tmp_path / "selection_producers.py").write_text(_PRODUCERS)
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -572,7 +572,7 @@ def test_a_saved_selection_is_the_selected_network_and_says_how_it_was_derived(s
     with h5py.File(tmp_path / "saved.h5") as h:
         assert h["edges/weight"].attrs["shape"].tolist() == [3, 3] and h["nodes/gain"].shape == (3,)
     back = Network.from_file(str(tmp_path / "saved.yaml"))
-    assert back.node_labels == kept and not isinstance(back._store, matrix_io.NodeSelectedStore)
+    assert back.node_labels == kept and not isinstance(back._store, NodeSelectedStore)
     for layer, full in (("weight", W), ("length", LENGTH)):
         np.testing.assert_array_equal(_dense(back, layer), _sub(full, kept))
     np.testing.assert_array_equal(np.asarray(back.array("nodes/gain")), GAIN[_ix(kept)])
@@ -701,7 +701,8 @@ def test_a_rebuild_reads_a_referenced_layer_again_for_the_new_selection(stored):
 
 def _override_reaches_the_run(tmp_path, monkeypatch, network, overrides):
     """The network a run receives after `--set` *overrides* on an experiment over *network*: its node labels and the side of its weights."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.experiment import run_experiment
+    from tvbo.run.study.options import RunOptions
 
     path = tmp_path / "overridden.yaml"
     path.write_text(yaml.safe_dump({"id": 1, "label": "overridden", "network": network}, sort_keys=False))
@@ -712,8 +713,8 @@ def _override_reaches_the_run(tmp_path, monkeypatch, network, overrides):
         net = experiment.network
         seen["labels"], seen["side"] = list(net.node_labels), _dense(net, "weight").shape
 
-    monkeypatch.setattr(study_run, "_run_one", run)
-    study_run.run_experiment(experiment, str(path), tmp_path / "results", options=study_run.RunOptions(overrides=overrides))
+    monkeypatch.setattr("tvbo.run.study.experiment._run_one", run)
+    run_experiment(experiment, str(path), tmp_path / "results", options=RunOptions(overrides=overrides))
     return seen
 
 
@@ -743,7 +744,7 @@ def test_an_override_of_the_size_of_a_selected_graph_runs_the_new_size_selected(
 
 def test_a_kit_carries_the_selected_network(stored, tmp_path):
     """The frozen network file holds the kept nodes and their arrays, and the experiment read back from the frozen spec runs on the same network."""
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.frozen import _freeze_spec_yaml
 
     spec = {
         "id": 1,
@@ -761,7 +762,7 @@ def test_a_kit_carries_the_selected_network(stored, tmp_path):
     experiment = SimulationExperiment.from_file(str(recipe))
     spec_dir = tmp_path / "kit" / "spec"
     spec_dir.mkdir(parents=True)
-    (spec_dir / "experiment.yaml").write_text(kit._freeze_spec_yaml(experiment, spec_dir))
+    (spec_dir / "experiment.yaml").write_text(_freeze_spec_yaml(experiment, spec_dir))
     frozen = yaml.safe_load((spec_dir / "network.yaml").read_text())
     assert [n["label"] for n in frozen["nodes"]] == ["A", "C", "D"] and frozen["node_selection"] == {
         "drop": ["B"],
@@ -776,7 +777,7 @@ def test_a_kit_carries_the_selected_network(stored, tmp_path):
 
 
 def test_the_record_holds_the_slot():
-    from tvbo.utils.source import as_written
+    from tvbo.specify.sources.origin import as_written
 
     with as_written():
         record = Network(node_selection={"keep": ["A"]})

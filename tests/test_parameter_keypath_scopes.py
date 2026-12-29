@@ -9,7 +9,7 @@ Every disagreement is silent. A `noise.sigma` ramp routed to `dynamics.sigma` ra
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import parameter_keypath
+from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
 
 _COUPLINGS = {"LinCoupling": object(), "KuramotoCoupling": object()}
 _CI_KEY = {"LinCoupling": "ci_lin"}.get
@@ -63,7 +63,7 @@ def test_the_config_access_grammar_delegates_to_the_one_resolver():
 
     This grammar knew `coupling.` and `external.` and nothing else, so a `noise.sigma` prior sampled a posterior and wrote it into `dynamics.sigma` — a slot the integrator never reads for the amplitude. The chain converges and reports a distribution for the wrong parameter.
     """
-    from tvbo.templates.tvboptim.utils import resolve_config_access
+    from tvbo.generate.backends.tvboptim.analyses import resolve_config_access
 
     assert resolve_config_access("noise.sigma", set()) == "noise.sigma"
     assert resolve_config_access("network.conduction_speed", set()) == "graph.speed"
@@ -76,7 +76,7 @@ def test_the_config_access_grammar_delegates_to_the_one_resolver():
 @pytest.mark.parametrize("empty", ["", None])
 def test_an_empty_reference_has_no_config_path(empty):
     """Callers distinguish "no knob declared" from "the dynamics scope"."""
-    from tvbo.templates.tvboptim.utils import resolve_config_access
+    from tvbo.generate.backends.tvboptim.analyses import resolve_config_access
 
     assert resolve_config_access(empty, set()) is None
 
@@ -166,7 +166,7 @@ def _render(tmp_path, ramp_param):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def test_a_noise_scoped_ramp_reaches_the_noise_amplitude(tmp_path):
@@ -210,9 +210,9 @@ def test_no_codegen_site_hardcodes_the_scope_prefixes():
     """
     from pathlib import Path
 
-    import tvbo.templates.tvboptim as _pkg
+    from tvbo.common.templates import lookup
 
-    src = (Path(_pkg.__file__).parent / "tvbo-tvboptim-experiment.py.mako").read_text()
+    src = Path(lookup.get_template("tvbo-tvboptim-experiment.py.mako").filename).read_text()
     assert "'AdditiveNoise', 'Noise'" not in src, "a codegen site spells the noise scope itself"
     assert 'f"dynamics.{_fpn}"' not in src, "the free-parameter path re-derives its keypath"
     assert "init_state.dynamics.${fp_name}" not in src, "mark_parameters re-derives its keypath"

@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
-
-from .test_continuation_and_base_fixes import AutoSolution
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
+from tvbo.generate.backends.continuation import ContinuationAdapter
+from tvbo.run.runtimes.auto import _continued, _starts
 
 
 def _branch(source_point, name="po"):
@@ -62,8 +62,6 @@ def test_the_refusal_names_the_branch_and_what_to_declare_instead():
     ],
 )
 def test_every_spelling_reads_as_one_kind_and_index(declared, parsed):
-    from tvbo.adapters.base import ContinuationAdapter
-
     assert ContinuationAdapter.codim2_source(_branch(declared)) == parsed
 
 
@@ -76,8 +74,6 @@ def _parent_and_codim2(source_point):
 
 
 def test_an_undeclared_periodic_orbit_source_is_every_hopf_point():
-    from tvbo.adapters.base import ContinuationAdapter
-
     parent = SimpleNamespace(free_parameters=[SimpleNamespace(name="p")])
     assert ContinuationAdapter.PERIODIC_ORBIT_SOURCE == "hopf:all"
     assert ContinuationAdapter.periodic_orbit_source(_branch(None)) is None
@@ -87,8 +83,6 @@ def test_an_undeclared_periodic_orbit_source_is_every_hopf_point():
 @pytest.mark.parametrize("undeclared", [None, ""])
 def test_an_undeclared_codim2_source_is_refused_by_name(undeclared):
     """A fold curve or a Hopf curve: which one to continue is the declaration's to make, not a backend's."""
-    from tvbo.adapters.base import ContinuationAdapter
-
     parent, branch = _parent_and_codim2(undeclared)
     for read in (lambda: ContinuationAdapter.source_point(branch, parent), lambda: ContinuationAdapter.codim2_source(branch)):
         with pytest.raises(ValueError, match="two-parameter branch 'c2' declares no source_point"):
@@ -96,8 +90,6 @@ def test_an_undeclared_codim2_source_is_refused_by_name(undeclared):
 
 
 def test_a_codim2_source_may_be_any_kind():
-    from tvbo.adapters.base import ContinuationAdapter
-
     parent, branch = _parent_and_codim2("bp:2")
     assert ContinuationAdapter.source_point(branch, parent) == ("BP", 2)
 
@@ -105,25 +97,65 @@ def test_a_codim2_source_may_be_any_kind():
 @pytest.mark.parametrize("declared", ["hopf:x", "hopf:0", "hopf:1.5", "hopf:*", "pd:1", "hopfish:1", "3"])
 def test_anything_else_is_refused_by_naming_the_accepted_forms(declared):
     """A non-numeric index read as "all" on one backend, as "last" on another and as nothing on a third."""
-    from tvbo.adapters.base import ContinuationAdapter
-
     with pytest.raises(ValueError, match=r"'<kind>:<n>'"):
         ContinuationAdapter.codim2_source(_branch(declared))
 
 
-@pytest.mark.parametrize(("index", "selected"), [(None, ["a", "b", "c"]), (1, ["a"]), (3, ["c"]), (-1, ["c"]), (-3, ["a"])])
-def test_an_index_is_one_based_and_counts_back_from_the_last(index, selected):
-    from tvbo.adapters.base import ContinuationAdapter
+class Run(list):
+    """A stand-in for a run of AUTO-07p: how many special points of each code its branches label, and by label the solution at one, which states a parameter ``p``."""
 
-    assert ContinuationAdapter.select_points(["a", "b", "c"], index) == selected
+    def __init__(self, *branches, p=None):
+        super().__init__(SimpleNamespace(labels=SimpleNamespace(by_label=dict(branch))) for branch in branches)
+        self.p = p or {}
+
+    def __call__(self, label):
+        return SimpleNamespace(PAR={"p": self.p[label]})
+
+
+THREE = Run({"HB": {4: None, 7: None}}, {"HB": {9: None}, "LP": {2: None}})
+
+
+@pytest.mark.parametrize(
+    ("index", "selected"), [(None, ["HB1", "HB2", "HB3"]), (1, ["HB1"]), (3, ["HB3"]), (-1, ["HB3"]), (-3, ["HB1"])]
+)
+def test_auto_counts_the_points_of_a_kind_from_one_and_back_from_the_last(index, selected):
+    assert _starts(THREE, "HB", index) == selected
 
 
 def test_an_index_past_the_points_found_is_refused_and_none_found_selects_none():
-    from tvbo.adapters.base import ContinuationAdapter
-
     with pytest.raises(ValueError, match="out of range"):
-        ContinuationAdapter.select_points(["a", "b"], 3)
-    assert ContinuationAdapter.select_points([], 2) == []
+        _starts(THREE, "HB", 4)
+    assert _starts(THREE, "BP", 2) == []
+
+
+def test_auto_selects_every_cycle_at_the_value_a_branch_starts_from():
+    marked = Run({"UZ": dict.fromkeys(range(3))}, p={"UZ1": 120.0, "UZ2": 200.0, "UZ3": 120.0000001})
+    assert _starts(marked, "UZ", parameter="p", at=120.0, among=[120.0, 200.0]) == ["UZ1", "UZ3"]
+
+
+@pytest.mark.parametrize("index", [3, None])
+def test_a_branch_of_cycles_auto_cannot_continue_leaves_the_rest_standing(index, monkeypatch):
+    """A run of cycles may have fewer folds than the ordinal asks for, and AUTO may fail from one it has."""
+    monkeypatch.setattr("tvbo.run.runtimes.auto.steps", lambda run, states, parameters: ({}, None))
+
+    def follow(constants, both, origin=None, point=None, name=None):
+        if point == "LP1":
+            raise RuntimeError("no convergence")
+        return Run({"HB": {1: None}, "LP": {1: None, 2: None}})
+
+    folds = {
+        "name": "{parent}_folds_{point}",
+        "start": {"kind": "LP", "index": index},
+        "constants": {},
+        "both": True,
+        "second": "C",
+    }
+    orbit = {"name": "po_{point}", "start": {"kind": "HB", "index": 1}, "constants": {}, "both": False, "branches": [folds]}
+    with pytest.warns(UserWarning, match="folds.* from .* failed"):
+        recorded = _continued(follow, {}, True, [orbit], free="p", states={}, parameters={"p": "p", "C": "C"})
+    (cycles,) = recorded["branches"]
+    assert cycles["name"] == "po_HB1"
+    assert [branch["name"] for branch in cycles["branches"]] == ([] if index else ["po_HB1_folds_LP2"])
 
 
 @pytest.mark.parametrize(
@@ -158,61 +190,3 @@ def test_bifurcationkit_codim2_emits_the_parsed_source(source, kind, julia):
     )
     context = BifurcationKitAdapter._prepare_codim2_branch(branch, None, SimpleNamespace(parameters={}), (0.0, 1.0))
     assert (context["source_type"], context["source_idx_jl"], context["is_fold"]) == (kind, julia, kind in ("fold", "bp"))
-
-
-def test_pyrates_counts_a_hopf_index_from_one():
-    """PyRates read `hopf:1` as the second Hopf point, BifurcationKit and AUTO as the first."""
-    from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-
-    started = []
-    ode = SimpleNamespace(run=lambda **kw: started.append(kw["starting_point"]) or (None, "R"))
-    run = [SimpleNamespace(labels=SimpleNamespace(by_label={"HB": dict.fromkeys((4, 7, 9))}))]
-    for source, expected in (("hopf:1", ["HB1"]), ("hopf:-1", ["HB3"]), ("hopf:all", ["HB1", "HB2", "HB3"])):
-        started.clear()
-        adapter = PyRatesBifurcationAdapter(SimpleNamespace())
-        adapter._run_branch(ode, run, _branch(source), SimpleNamespace(bothside=False), ("p", 0.0, 1.0))
-        assert started == expected, source
-
-
-def test_auto_restarts_codim2_from_the_parsed_points():
-    from tvbo.adapters import numcont
-
-    class Bundle(list):
-        def __call__(self, label):
-            return AutoSolution(label)
-
-    bundle = Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"LP": {5: None, 9: None}, "HB": {7: None}}))])
-    restarted = []
-    auto = SimpleNamespace(run=lambda **kw: restarted.append(kw["data"]) or "R", sv=lambda *a: None, merge=lambda r: r)
-    fps = [SimpleNamespace(name=n, domain=SimpleNamespace(lo=0.0, hi=1.0)) for n in ("p", "C")]
-    kwargs_eq = {"RL0": 0.0, "RL1": 1.0}
-    model = SimpleNamespace(parameters={})
-    for source, expected in (("fold:all", ["LP1", "LP2"]), ("fold:-1", ["LP2"]), ("hopf:1", ["HB1"])):
-        restarted.clear()
-        branch = _branch(source, name="c2")
-        branch.continuation = SimpleNamespace(free_parameters=fps, parameters=None, bothside=False)
-        cont = SimpleNamespace(branches={"c2": branch}, free_parameters=fps[:1])
-        numcont.NumContAdapter(SimpleNamespace())._run_codim2_branches(
-            auto=auto, R_eq=bundle, cont=cont, fp_name="p", kwargs_eq=kwargs_eq, model=model
-        )
-        assert restarted == expected, source
-    with pytest.raises(ValueError, match="out of range"):
-        branch.source_point = "fold:3"
-        numcont.NumContAdapter(SimpleNamespace())._run_codim2_branches(
-            auto=auto, R_eq=bundle, cont=cont, fp_name="p", kwargs_eq=kwargs_eq, model=model
-        )
-
-
-def test_auto_continues_periodic_orbits_from_every_periodic_orbit_branch_it_declares():
-    """AUTO-07p continued periodic orbits from every Hopf point whether or not a branch asked for them, and from the first periodic-orbit branch only."""
-    from tvbo.adapters import numcont
-
-    po, undeclared = _branch("hopf:2", name="po"), _branch(None, name="po_all")
-    codim2 = _branch("hopf:1", name="c2")
-    codim2.continuation = SimpleNamespace(free_parameters=[SimpleNamespace(name="C")])
-    parent = SimpleNamespace(
-        branches={"c2": codim2, "po": po, "po_all": undeclared}, free_parameters=[SimpleNamespace(name="p")]
-    )
-    assert numcont._po_branches(parent) == {"po": po, "po_all": undeclared}
-    assert [numcont.NumContAdapter.periodic_orbit_source(b) for b in (po, undeclared)] == [2, None]
-    assert numcont._po_branches(SimpleNamespace(branches={})) == {}

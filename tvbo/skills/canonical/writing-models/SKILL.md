@@ -97,16 +97,16 @@ Always include the `iri` — a bare name string is **not** a semantic pointer. S
 - **A condition is written as you like it.** `Piecewise((a, c), (b, True))`, `where(c, a, b)`, `ifelse(c, a, b)` and `a if c else b` read alike, with `and`, `or`, `not` and `0 < v < 1` inside; an equation may also be LaTeX (`latex: true`, or any text with a LaTeX command). In LaTeX two names side by side multiply and `S(x)` applies `S` only where the model declares a function `S`.
 - **`label`** on a parameter is human-readable metadata (renders in the platform browser). Keep `name` machine-friendly.
 - Parameters carry **values**; state variables carry **equations**. Don't put a `value` on a state variable.
-- **Define models through the `Dynamics` class or YAML** — never by editing the generated datamodel under `tvbo/datamodel/`.
+- **Define models through the `Dynamics` class or YAML** — never by editing the generated datamodel under `tvbo/specify/datamodel/`.
 - **Trust the slots.** The datamodel classes are Pydantic models that validate on construction and on assignment, so a slot holds typed members however it was filled: `Network(dynamics={...}, nodes=[...])` builds typed members, `net.dynamics = {...}` validates the mapping into them, and an invalid value raises a `ValidationError` instead of being stored. Inserting into a keyed collection (`net.dynamics["X"] = Dynamics(...)`) takes a constructed member, since the mapping itself is a plain `dict`.
 - **Never change a datatype; only assign what the slot declares.** If a slot expects a class, construct that class or pass the mapping it validates from — never an ad-hoc object.
 
 ## Beyond ODEs
 
-- **Stochastic** terms via `tvbo.classes.noise`.
-- **Discrete events** via `tvbo.classes.event`.
-- **Perturbations / stimulation** via `tvbo.classes.perturbation`.
-- **Network coupling** via `tvbo.classes.coupling` + `tvbo.classes.network`.
-- **Continuation** (bifurcation analysis) via `tvbo.classes.continuation`.
+- **Stochastic** terms via `tvbo.specify.methods.noise`.
+- **Discrete events** via `tvbo.specify.methods.event`.
+- **Perturbations / stimulation** via `tvbo.specify.methods.perturbation`.
+- **Network coupling** via `tvbo.specify.methods.coupling` + `tvbo.specify.methods.network`.
+- **Continuation** (bifurcation analysis) via `tvbo.Continuation`.
 
 See the `running-simulations` skill for what to do once you have a `Dynamics`.

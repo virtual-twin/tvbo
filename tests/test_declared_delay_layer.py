@@ -333,7 +333,7 @@ READERS = {
     "the NeuroML render": (True, None, lambda exp: exp.render("neuroml")),
     "the LEMS render": (True, None, lambda exp: exp.render("lems")),
     "the PyRates YAML": (False, None, lambda exp: exp.render("pyrates-yaml")),
-    "the PyRates network YAML": (False, None, lambda exp: exp.network.to_yaml(format="pyrates")),
+    "the PyRates network YAML": (False, None, lambda exp: exp.network.render("pyrates-yaml")),
 }
 """Every further reader that takes a delay from tract lengths or per-edge values in its own code: whether it is asked over listed edges, the only delays NeuroML reads, the package its call imports before it reads the network, and the call."""
 
@@ -437,7 +437,7 @@ def test_an_interpolated_delay_reads_a_stored_delay_layer():
 
 
 def test_an_interpolated_delay_over_a_function_is_refused_where_a_graph_is_built_outside_a_render():
-    from tvbo.adapters.tvboptim import to_tvboptim
+    from tvbo.generate.backends.tvboptim.adapter import to_tvboptim
 
     function = _interpolating(transforms=[{"name": "delay", "equation": {"rhs": HALF_UP}}])
     with pytest.raises(NotImplementedError, match="interpolate_delays"):
@@ -554,7 +554,7 @@ def test_the_delays_come_back_in_the_unit_asked_for_whatever_their_source(source
 
 
 def test_a_graph_built_outside_a_render_is_built_on_the_clock_it_is_given():
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     exp, expected = _in_another_unit("a layer in ms on a network in seconds")
     graph = _build_graph(exp.network, dt=DT, time_unit="ms")
@@ -594,7 +594,7 @@ def test_a_delay_derived_from_tract_lengths_is_not_materialised_as_a_layer():
 
 
 def test_the_report_states_the_delays_a_run_integrates():
-    from tvbo.utils.report import experiment_facts
+    from tvbo.report.document.experiments import experiment_facts
 
     weights, steps = _connectome()
     assert experiment_facts(_experiment(weights, steps * SPEED * DT))["Delays"] == "2 mm/ms"
@@ -703,7 +703,7 @@ def test_tract_length_over_speed_is_integrated_on_the_integrations_clock():
 
 
 def test_a_graph_built_from_tract_lengths_holds_delays_on_the_clock_it_is_given():
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     weights, steps = _connectome()
     network = _experiment(weights, steps * SPEED * DT).network
@@ -792,8 +792,8 @@ def test_a_tvb_script_scales_the_lengths_it_loads_whatever_the_network_holds():
     """The script run on its own reads its tract lengths from a file, so it scales them by the factor the units give also where the network it was rendered from holds none; only units that give no factor leave them as they are."""
     weights, _ = _connectome()
     zeros = np.zeros((N, N))
-    assert "tract_lengths=lengths * 0.001," in _seconds(weights, zeros).render_code(format="tvb")
-    assert "tract_lengths=lengths," in _experiment(weights, zeros, parameters=_in_unit("mV")).render_code(format="tvb")
+    assert "tract_lengths=lengths * 0.001," in _seconds(weights, zeros).render(format="tvb")
+    assert "tract_lengths=lengths," in _experiment(weights, zeros, parameters=_in_unit("mV")).render(format="tvb")
 
 
 def test_per_edge_delays_are_integrated_whatever_the_units_of_length_and_speed():
@@ -807,7 +807,7 @@ def test_per_edge_delays_are_integrated_whatever_the_units_of_length_and_speed()
     by_edge.network.create_graph(time_unit="ms")
     for edge in by_edge.network.edges:
         edge.parameters["distance"] = type(edge.parameters["delay"])(name="distance", value=7.0)
-    circuit = yaml.safe_load(by_edge.to_yaml(format="pyrates"))["tvbo_circuit"]
+    circuit = yaml.safe_load(by_edge.render("pyrates-yaml"))["tvbo_circuit"]
     assert {values["delay"] for *_, values in circuit["edges"]} == set(np.unique(steps[weights != 0] * DT))
 
 
@@ -834,7 +834,7 @@ def _half_steps(weights, **declaration):
 
 def test_every_numpy_reader_holds_one_number_for_a_delay_between_two_steps():
     """Each reader scales the lengths and then divides by the speed, so the plain read, the read of a network that declares the same delays, the longest delay and TVB's connectivity hold one float for a delay that falls between two steps. tvboptim's length graph divides in JAX and agrees to rounding."""
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     weights, _ = _connectome()
     exp, step = _half_steps(weights), 1e-4
@@ -876,16 +876,17 @@ def test_tvb_integrates_tract_length_over_speed_on_the_integrations_clock():
 
     assert np.abs(run(in_s) - _euler(weights, np.zeros_like(steps))).max() > 1e-3, "the run is the undelayed network's"
     np.testing.assert_allclose(run(in_s), run(in_ms), rtol=0, atol=1e-9)
-    script = in_s.render_code(format="tvb")
+    script = in_s.render(format="tvb")
     assert "tract_lengths=lengths * 0.001," in script and f"speed=np.array([{SPEED}])," in script
-    assert "tract_lengths=lengths," in in_ms.render_code(format="tvb")
+    assert "tract_lengths=lengths," in in_ms.render(format="tvb")
 
 
 def test_an_experiment_whose_label_holds_a_quote_renders_for_jax():
     weights, steps = _connectome()
     exp = _experiment(weights, steps * SPEED * DT)
     exp.label = "relaxation on the subject's own connectome"
-    assert 'name="relaxation on the subject\'s own connectome"' in exp.render("jax")
+    compile(exp.render("jax"), "<jax>", "exec")
+    assert exp.run("jax").name == exp.label
 
 
 def test_the_jax_run_integrates_tract_length_over_speed_on_the_integrations_clock():
@@ -915,7 +916,7 @@ def test_a_delay_stated_on_an_edge_reaches_the_pyrates_circuit_and_the_graph_on_
 
     def written(experiment):
         """The delay of every edge of the PyRates circuit, keyed by its (source, target) node labels."""
-        circuit = yaml.safe_load(experiment.to_yaml(format="pyrates"))["tvbo_circuit"]
+        circuit = yaml.safe_load(experiment.render("pyrates-yaml"))["tvbo_circuit"]
         return {
             (source.split("/")[0], target.split("/")[0]): values["delay"] for source, target, _, values in circuit["edges"]
         }
@@ -942,7 +943,7 @@ def test_the_pyrates_export_writes_the_delays_of_tract_lengths_stated_on_edges()
     for edge in exp.network.edges:
         length = float(steps[edge.target, edge.source] * SPEED * DT)
         edge.parameters["length"] = type(edge.parameters["delay"])(name="length", value=length)
-    circuit = yaml.safe_load(exp.to_yaml(format="pyrates"))["tvbo_circuit"]
+    circuit = yaml.safe_load(exp.render("pyrates-yaml"))["tvbo_circuit"]
     for source, target, _, values in circuit["edges"]:
         assert values["delay"] == pytest.approx(steps[int(target.split("/")[0][1:]), int(source.split("/")[0][1:])] * DT)
 
@@ -961,7 +962,7 @@ def test_a_tract_length_axis_restarted_over_a_recorded_branch_writes_the_lengths
     """A restart over another experiment's recorded branch sets the leaf to each branch value as stated, as a warm-started scan does, so it is named among the writers the clock factor refuses; a grid seeded from an endpoint is scaled."""
     from types import SimpleNamespace
 
-    from tvbo.templates.tvboptim.utils import _unscaled_writers
+    from tvbo.generate.backends.tvboptim.graph import _unscaled_writers
 
     exp = SimpleNamespace(
         explorations={"sweep": SimpleNamespace(space={"network.edges.length": {}})},
@@ -993,7 +994,7 @@ def test_a_generated_network_is_not_asked_for_its_layers_before_it_is_built():
 
 
 def test_a_graph_built_outside_a_render_holds_the_declared_delays():
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     weights, steps = _connectome()
     for form in FORMS:
@@ -1073,7 +1074,7 @@ def test_pyrates_integrates_a_stored_delay_layer():
     run = _pyrates_run(_experiment(weights, steps * SPEED * DT, delay=other * DT))
 
     def by_length(delays):
-        return _pyrates_run(_experiment(weights, delays * SPEED * DT), matrix_edge_threshold=0)
+        return _pyrates_run(_experiment(weights, delays * SPEED * DT))
 
     assert np.abs(run - by_length(steps)).max() > 1e-3, "the run is the one of tract length over speed"
     np.testing.assert_allclose(run, by_length(other), rtol=0, atol=1e-12)
@@ -1217,9 +1218,9 @@ def _edges_and_lengths(weights, steps, spec=None):
 
 def test_per_edge_delays_beside_tract_lengths_are_what_every_reader_integrates():
     """A network that states a delay on its edges and a distance beside it has one source of delays, its edges (`Network.delay_source`): the tvboptim graph, the longest delay, the run and the report all read them, and the distances delay nothing."""
-    from tvbo.adapters.tvboptim import _build_graph
-    from tvbo.templates.tvboptim.utils import graph_selection
-    from tvbo.utils.report import experiment_facts
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
+    from tvbo.generate.backends.tvboptim.graph import graph_selection
+    from tvbo.report.document.experiments import experiment_facts
 
     weights, steps = _connectome()
     exp = _edges_and_lengths(weights, steps)

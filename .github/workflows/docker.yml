@@ -149,7 +149,6 @@ jobs:
           - shard: core
             paths: >-
               tests/test_model_loading.py
-              tests/test_graph.py
               tests/test_package_structure.py
               tests/test_network_io.py
               tests/functional/test_dynamics_basic.py

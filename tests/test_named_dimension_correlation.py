@@ -10,8 +10,9 @@ import pytest
 import scipy.stats
 import xarray as xr
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis
 
 from .test_curated_statistics import _curated, _seed
 
@@ -176,10 +177,10 @@ def test_it_runs_as_a_study_analysis_and_stores_r_and_n_with_their_labels(tmp_pa
             "method": "spearman",
         },
     )
-    analysis_io.run_analysis(analysis, tmp_path)
+    run_analysis(analysis, tmp_path)
 
     want = _curated("Correlation")(template, maps, dim="node", method="spearman")
-    with xr.open_dataset(analysis_io.container_path("template_map_rho", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("template_map_rho", tmp_path), engine="h5netcdf") as stored:
         assert set(stored.data_vars) == {"observation__r", "observation__n"}
         assert stored["observation__r"].dims == ("trial",) and stored["trial"].values.tolist() == [0, 1]
         np.testing.assert_array_equal(stored["observation__r"].values, want["r"].values)

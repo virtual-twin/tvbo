@@ -47,7 +47,7 @@ def _draw(code, variable, row="node"):
 )
 def test_the_julia_draws_the_shared_family_and_parameters(distribution, domain, expected):
     """Each node's ``x`` is drawn from the module's one stream, seeded with the run's seed, by the family and parameters `initial_state_distribution` gives."""
-    code = _experiment(distribution, domain).render_code("networkdynamics")
+    code = _experiment(distribution, domain).render("networkdynamics")
     assert f"rng = MersenneTwister({SEED})" in code
     assert _draw(code, "x") == expected
 
@@ -59,7 +59,7 @@ def test_a_node_of_another_dynamics_draws_by_the_same_definition():
     omega["distribution"] = {"name": "Normal", "domain": {"lo": 4.0, "hi": 6.0}}
     (inertia,) = [node for node in spec["network"]["nodes"] if node.get("dynamics") == "KuramotoInertia"]
     del inertia["state"]["omega"]
-    code = SimulationExperiment(**spec).render_code("networkdynamics")
+    code = SimulationExperiment(**spec).render("networkdynamics")
     assert _draw(code, "omega", row=r"\d+") == ("normal", 5.0, 0.5)
 
 
@@ -69,7 +69,7 @@ def test_a_node_of_another_dynamics_draws_by_the_same_definition():
 def test_the_julia_render_refuses_what_the_shared_definition_refuses(distribution, domain, message):
     """Bounds from which a draw would be infinite (a half-open state variable under a distribution without a domain) or empty (inverted), a family other than uniform or normal, and a `mean`/`std` the bounds stand in for are refused by name."""
     with pytest.raises(ValueError, match=message):
-        _experiment(distribution, domain).render_code("networkdynamics")
+        _experiment(distribution, domain).render("networkdynamics")
 
 
 def test_the_julia_render_refuses_a_parameter_drawn_over_time():
@@ -79,4 +79,4 @@ def test_the_julia_render_refuses_a_parameter_drawn_over_time():
     spec["dynamics"]["parameters"]["a"]["distribution"] = over_time
     message = r"does not support ParameterStartTime, needed by parameter 'a' of dynamics 'Drawn' \(a distribution sampled over time\)"
     with pytest.raises(NotImplementedError, match=message):
-        SimulationExperiment(**spec).render_code("networkdynamics")
+        SimulationExperiment(**spec).render("networkdynamics")

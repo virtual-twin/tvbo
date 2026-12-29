@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis
 
 from .test_curated_statistics import _curated
 
@@ -136,13 +137,13 @@ def test_inputs_that_cannot_be_paired_are_refused(case, message):
 def test_it_runs_as_a_study_analysis_and_stores_the_gradient_on_the_vertices(tmp_path):
     """Named by ``iri`` and run on seeded containers, a mesh result and a field result, it stores ``observation__gradient`` on node and axis, the vertices' labels kept."""
     positions, faces = _jittered_grid()
-    mesh = analysis_io.container_path("mesh", tmp_path)
+    mesh = container_path("mesh", tmp_path)
     mesh.parent.mkdir(parents=True, exist_ok=True)
     xr.Dataset({"observation__vertices": _vertices(positions), "observation__faces": (("face", "corner"), faces)}).to_netcdf(
         mesh, engine="h5netcdf"
     )
     xr.Dataset({"observation__field": _values(positions @ [1.0, 2.0, 0.0])}).to_netcdf(
-        analysis_io.container_path("field", tmp_path), engine="h5netcdf"
+        container_path("field", tmp_path), engine="h5netcdf"
     )
     analysis = Analysis(
         name="field_gradient",
@@ -153,8 +154,8 @@ def test_it_runs_as_a_study_analysis_and_stores_the_gradient_on_the_vertices(tmp
             "values": {"used": {"analysis": "field", "output": "field"}},
         },
     )
-    analysis_io.run_analysis(analysis, tmp_path)
-    with xr.open_dataset(analysis_io.container_path("field_gradient", tmp_path), engine="h5netcdf") as stored:
+    run_analysis(analysis, tmp_path)
+    with xr.open_dataset(container_path("field_gradient", tmp_path), engine="h5netcdf") as stored:
         gradient = stored["observation__gradient"]
         assert gradient.dims == ("node", "axis")
         assert [str(n) for n in gradient["node"].values] == _labels(len(positions))

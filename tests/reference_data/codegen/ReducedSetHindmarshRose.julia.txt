@@ -69,3 +69,11 @@ prob = ODEProblem(ReducedSetHindmarshRose!, u0, tspan, p)
 
 # Solve
 sol = solve(prob, Tsit5(); saveat=0.01)
+
+
+recorded = Dict{String,Any}(
+    "time" => collect(sol.t),
+    "data" => permutedims(reshape(Array(sol), 3, 6, 1, :), (4, 2, 3, 1)),
+    "variables" => ["xi", "eta", "tau", "alpha", "beta", "gamma"],
+    "sol" => sol,
+)

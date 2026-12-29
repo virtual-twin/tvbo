@@ -9,20 +9,21 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from mako.template import Template
+
+from tvbo.common.templates import lookup
 
 jax.config.update("jax_enable_x64", True)
 
 from tvbo import Function
-from tvbo.codegen.streaming_reducers import is_windowed_reducer, lookup_streaming_reducer
-from tvbo.datamodel import Observation
-from tvbo.templates.tvboptim.utils import resolve_reduction
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
+from tvbo.generate.backends.tvboptim.streaming_reducers import is_windowed_reducer, lookup_streaming_reducer
+from tvbo.specify.datamodel import Observation
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("TVBO_STREAMING_REDUCERS") == "0", reason="streaming reducers disabled (TVBO_STREAMING_REDUCERS=0)"
 )
 
-OBS_TEMPLATE = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-observation.py.mako")
+OBS_TEMPLATE = lookup.get_template("tvbo-tvboptim-observation.py.mako")
 RECIPES = {"PhaseLockingValue": "phase_locking_value", "PhaseLagIndex": "phase_lag_index"}
 
 
@@ -113,6 +114,6 @@ def test_the_whole_run_emit_equals_the_curated_function(function, block_len, rng
 def test_a_run_recipe_is_not_a_windowed_reducer():
     """A recipe read out once over the run has no window, so the tuning loop's sliding window and the degenerate-window guard leave its callable alone, while compute_fc keeps both."""
     for name in RECIPES.values():
-        assert lookup_streaming_reducer("tvboptim", f"tvbo.analysis.statistics.{name}").emit_kind == "run"
-        assert not is_windowed_reducer(f"tvbo.analysis.statistics.{name}")
+        assert lookup_streaming_reducer("tvboptim", f"tvbo.run.analysis.statistics.phases.{name}").emit_kind == "run"
+        assert not is_windowed_reducer(f"tvbo.run.analysis.statistics.phases.{name}")
     assert is_windowed_reducer("tvboptim.observations.observation.compute_fc")

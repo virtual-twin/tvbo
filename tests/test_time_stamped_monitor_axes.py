@@ -8,9 +8,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.classes.observation import Observation as CuratedObservation
-from tvbo.datamodel import Integrator
-from tvbo.templates.tvboptim.utils import reduction_dims, resolve_reduction
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
+from tvbo.specify.datamodel import Integrator
+from tvbo.specify.datamodel import Observation as CuratedObservation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
 
 _SPEC = """
 id: 1
@@ -65,7 +66,7 @@ def _labelled(value):
 
 @pytest.fixture(scope="module", params=["    dims: [time, variable, node]", ""], ids=["declared", "undeclared"])
 def run(tmp_path_factory, request):
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     root = tmp_path_factory.mktemp("bold")
     spec = root / "bold.yaml"

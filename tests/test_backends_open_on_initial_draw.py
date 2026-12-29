@@ -51,7 +51,7 @@ def _held(distribution, network=True):
 )
 def test_the_julia_render_opens_on_the_shared_draw(backend, prefix, distribution, draw):
     """The render seeds one stream with the run's seed and opens ``x`` on the line NetworkDynamics.jl draws it with."""
-    code = _held(distribution, network=False).render_code(backend)
+    code = _held(distribution, network=False).render(backend)
     assert f"rng = MersenneTwister({SEED})" in code
     assert f"{prefix}{draw}" in code
 
@@ -65,7 +65,7 @@ def test_the_julia_render_refuses_two_seeds_on_one_stream():
     variables["z"] = {"equation": {"rhs": "-z"}, "initial_value": 0.0, "distribution": {**UNIFORM, "seed": 12}}
     message = r"seeded once, and state variable 'x' resolves to seed 11, state variable 'z' resolves to seed 12"
     with pytest.raises(NotImplementedError, match=message):
-        SimulationExperiment(**spec).render_code("julia")
+        SimulationExperiment(**spec).render("julia")
 
 
 @pytest.mark.parametrize("network, n_nodes", [(False, 1), (True, N_NODES)], ids=["one-node", "network"])

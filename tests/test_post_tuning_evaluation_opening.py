@@ -17,7 +17,7 @@ pytest.importorskip("tvboptim")
 from tvboptim.experimental.network_dynamics import prepare
 
 from tvbo import SimulationExperiment
-from tvbo.utils import yaml_loader
+from tvbo.specify.sources import yaml_loader
 
 from .test_delay_history_from_opening import (
     DELAY,

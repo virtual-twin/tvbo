@@ -1,6 +1,6 @@
 """CodeSource resolution — a recipe's callable code as a local dir or git repo.
 
-Covers ``register_recipe_code_paths`` / ``_resolve_code_source`` (tvbo.utils): the ``code/`` convention, an explicit local ``path``, a ``git`` source (cloned + cached, with ``ref``/``subdir``), and the ``path``/``git`` mutual-exclusion guard.
+Covers ``register_recipe_code_paths`` / ``resolve_code_source`` (tvbo.specify.sources.code_source): the ``code/`` convention, an explicit local ``path``, a ``git`` source (cloned + cached, with ``ref``/``subdir``), and the ``path``/``git`` mutual-exclusion guard.
 """
 
 import subprocess
@@ -8,11 +8,8 @@ import sys
 
 import pytest
 
-from tvbo.datamodel import pydantic as p
-from tvbo.utils import (
-    _resolve_code_source,
-    register_recipe_code_paths,
-)
+from tvbo.specify.datamodel import pydantic as p
+from tvbo.specify.sources.code_source import register_recipe_code_paths, resolve_code_source
 
 
 def _write_module(path, value):
@@ -72,7 +69,7 @@ def test_git_source_ref_subdir_and_cache(tmp_path, monkeypatch):
         assert inserted and "cache/code_sources" in inserted[0]
         assert _import_fresh("git_mod").VALUE == "from_git"
         # a second resolve reuses the clone (same path, no re-clone)
-        assert str(_resolve_code_source(cs, None)) == inserted[0]
+        assert str(resolve_code_source(cs, None)) == inserted[0]
     finally:
         sys.modules.pop("git_mod", None)
         for e in inserted:
@@ -81,13 +78,13 @@ def test_git_source_ref_subdir_and_cache(tmp_path, monkeypatch):
 
 def test_path_and_git_mutually_exclusive():
     with pytest.raises(ValueError, match="mutually exclusive"):
-        _resolve_code_source(p.CodeSource(path="a", git="b"), None)
+        resolve_code_source(p.CodeSource(path="a", git="b"), None)
 
 
 def test_relative_path_without_source_file_errors():
     """A relative path with no recipe file to anchor to errors, not a silent CWD resolve."""
     with pytest.raises(ValueError, match="needs a recipe file to anchor"):
-        _resolve_code_source(p.CodeSource(path="./recipe"), None)
+        resolve_code_source(p.CodeSource(path="./recipe"), None)
 
 
 def test_absent_code_source_falls_back_to_none(tmp_path):

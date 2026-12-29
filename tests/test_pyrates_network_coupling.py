@@ -102,7 +102,7 @@ def test_an_undelayed_coupling_reads_no_tract_length():
 )
 def test_a_coupling_an_edge_cannot_carry_is_refused(coupling, named):
     with pytest.raises(NotImplementedError, match=named):
-        _experiment(coupling=coupling).to_yaml(format="pyrates")
+        _experiment(coupling=coupling).render("pyrates-yaml")
 
 
 @pytest.mark.parametrize("delay", [0.0, 1.0])
@@ -185,9 +185,7 @@ def test_an_export_writes_the_edges_a_network_holds_as_matrices():
 
     def edges(experiment):
         return sorted(
-            line.split("null")[0]
-            for line in experiment.to_yaml(format="pyrates").splitlines()
-            if line.lstrip().startswith("- [")
+            line.split("null")[0] for line in experiment.render("pyrates-yaml").splitlines() if line.lstrip().startswith("- [")
         )
 
     assert len(edges(stored)) == np.count_nonzero(WEIGHTS)
@@ -195,7 +193,7 @@ def test_an_export_writes_the_edges_a_network_holds_as_matrices():
 
 
 def test_a_graph_runner_exports_with_its_one_coupling():
-    from tvbo.codegen.pyrates import network_operator
+    from tvbo.generate.backends.pyrates.circuit import network_operator
 
     experiment = _experiment()
     coupling = next(iter(experiment.network.coupling.values()))
@@ -234,15 +232,15 @@ def test_an_export_of_matrices_writes_no_delay_where_no_tract_is_stated(lengths,
     from tvbo import Network
 
     network = Network.from_matrix(np.array([[0.0, 1.0], [1.0, 0.0]]), None if lengths is None else np.array(lengths))
-    exported = SimulationExperiment(dynamics=_leaky(), network=network).to_yaml(format="pyrates")
+    exported = SimulationExperiment(dynamics=_leaky(), network=network).render("pyrates-yaml")
     assert {line.split("delay: ")[1].rstrip("}]") for line in exported.splitlines() if "delay: " in line} == delays
 
 
 def test_an_export_before_a_run_carries_the_coupling_the_run_applies():
     experiment = _experiment()
     experiment.network.coupling = {}
-    before = experiment.to_yaml(format="pyrates")
-    assert "coupling_sent" in before and before == experiment.elaborate().to_yaml(format="pyrates")
+    before = experiment.render("pyrates-yaml")
+    assert "coupling_sent" in before and before == experiment.elaborate().render("pyrates-yaml")
 
 
 @pytest.mark.parametrize("named", ["I", "I_"])
@@ -288,7 +286,7 @@ def test_a_coupling_named_for_one_input_feeds_that_input_alone():
 @pytest.mark.parametrize("name", ["summed", "coupling_sent", "c_driven"])
 def test_a_model_that_declares_a_name_the_coupling_takes_is_refused(name):
     with pytest.raises(ValueError, match=f"'Leaky' declares '{name}'"):
-        _experiment(model=_leaky(rhs="-{x} + c + " + name, parameters={name: {"value": 5.0}})).render_code("pyrates-yaml")
+        _experiment(model=_leaky(rhs="-{x} + c + " + name, parameters={name: {"value": 5.0}})).render("pyrates-yaml")
 
 
 def _split_names_run(network):

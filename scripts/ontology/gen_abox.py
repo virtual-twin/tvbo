@@ -1,6 +1,6 @@
 """A-box generator for TVB-O.
 
-Reads YAML records under `tvbo/database/` and emits Turtle with one `owl:NamedIndividual` per database entry, typed by the corresponding LinkML class IRI from the T-box (`ontology/tvb-o-struct.owl`). It supersedes the legacy `tvbo/data/ontology/tvb-o.owl` A-box, in which ~1300 entities were wrongly typed as `owl:Class`.
+Reads YAML records under `tvbo/explore/database/` and emits Turtle with one `owl:NamedIndividual` per database entry, typed by the corresponding LinkML class IRI from the T-box (`ontology/tvb-o-struct.owl`). It supersedes the legacy `tvbo/explore/ontology/data/tvb-o.owl` A-box, in which ~1300 entities were wrongly typed as `owl:Class`.
 
 Output: `ontology/tvb-o-data.ttl` (structural KG) plus `ontology/tvb-o-biology.ttl` (the `tvbo:surrogate_of` grounding links to terms of other vocabularies, such as GO, UBERON, LOINC or SNOMED CT, split out so they can be maintained separately). Every namespace is the one the schema declares for its prefix.
 
@@ -10,7 +10,7 @@ Each model under `models/` emits:
   - one StateVariable individual per `state_variables[*]`
   - groundings as `tvbo:surrogate_of` object-property links on parameter/state-variable
 
-Every other database folder is emitted by `emit_generic_record` from the folder-to-class mapping in `GENERIC_FOLDER_TYPES`, reusing the same nested emitters. Every record is minted at `tvbo:<folder>/<file stem>` (`tvbo.data.registry.record_iri`), one filed in a subfolder (`models/julia/`, `experiments/neuroml/`) too.
+Every other database folder is emitted by `emit_generic_record` from the folder-to-class mapping in `GENERIC_FOLDER_TYPES`, reusing the same nested emitters. Every record is minted at `tvbo:<folder>/<file stem>` (`tvbo.explore.database.record_iri`), one filed in a subfolder (`models/julia/`, `experiments/neuroml/`) too.
 """
 
 from __future__ import annotations
@@ -27,11 +27,11 @@ from _schema import enum_member, owl_generator, phrase, schema_labels
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-from tvbo.data import registry
-from tvbo.datamodel.dialect import expand_curie, schema_namespaces
+from tvbo.explore import database as registry
+from tvbo.specify.datamodel.dialect import expand_curie, schema_namespaces
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-DB = ROOT / "tvbo" / "database"
+DB = ROOT / "tvbo" / "explore" / "database"
 
 TVBO, TVBO_SW, DCTERMS, OBOINOWL, SCHEMA, ATOM = (
     Namespace(schema_namespaces()[prefix]) for prefix in ("tvbo", "tvbo_sw", "dcterms", "oboInOwl", "schema", "atom")
@@ -52,7 +52,7 @@ def safe_local(name: str) -> str:
 
 
 def record_iri(folder: str, path: pathlib.Path) -> URIRef:
-    """The individual of the record *path* files in *folder*, at the IRI :func:`tvbo.data.registry.record_iri` gives it."""
+    """The individual of the record *path* files in *folder*, at the IRI :func:`tvbo.explore.database.record_iri` gives it."""
     return URIRef(expand_curie(registry.record_iri(folder, path)))
 
 
@@ -169,7 +169,7 @@ def emit_derived_variable(g: Graph, parent_iri: URIRef, key: str, dv: dict) -> N
 def emit_interface(g: Graph, tool_iri: URIRef, name: str, interface: dict) -> None:
     """A tool's public name as an individual of `tvbo_sw:SoftwareInterface`, linked from the tool by `tvbo_sw:interfaces`.
 
-    The IRI is the tool's with the name as its fragment (`tvbo.data.registry.interface_iri`), so it keeps resolving once codegen stops using the name; the label is the name as the package spells it, qualified by the tool as a parameter's is by its model, and the name its `skos:notation`. `realises` links the name to the TVBO class it implements by `tvbo_sw:realises`, the schema's own predicate.
+    The IRI is the tool's with the name as its fragment (`tvbo.explore.database.interface_iri`), so it keeps resolving once codegen stops using the name; the label is the name as the package spells it, qualified by the tool as a parameter's is by its model, and the name its `skos:notation`. `realises` links the name to the TVBO class it implements by `tvbo_sw:realises`, the schema's own predicate.
     """
     iri = URIRef(registry.interface_iri(str(tool_iri), name))
     g.add((iri, RDF.type, OWL.NamedIndividual))
@@ -394,7 +394,7 @@ def build_graph() -> Graph:
                 "Generated A-box: one owl:NamedIndividual per YAML database entry. "
                 "Companion to ontology/tvb-o-struct.owl (T-box) and "
                 "ontology/tvb-o-axioms.ttl (axioms). Replaces the legacy "
-                "tvbo/data/ontology/tvb-o.owl A-box."
+                "tvbo/explore/ontology/data/tvb-o.owl A-box."
             ),
         )
     )

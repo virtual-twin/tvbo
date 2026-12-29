@@ -6,7 +6,7 @@
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 
 
 def _two_node_network(directed):

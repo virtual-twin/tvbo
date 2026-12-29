@@ -74,7 +74,7 @@ def _loss_history(experiment: SimulationExperiment) -> np.ndarray:
 def test_a_loss_callable_naming_its_module_is_imported_and_runs(study_module):
     """Not listed under ``functions:``, the callable is imported from its module, and the fit it drives matches the same loss declared as a Function."""
     imported = _experiment(f"callable: {{module: {MODULE}, name: squared_mean}}")
-    assert f"from {MODULE} import squared_mean\n" in imported.render_code("tvboptim")
+    assert f"from {MODULE} import squared_mean\n" in imported.render("tvboptim")
     history = _loss_history(imported)
     assert history.size and np.all(np.isfinite(history)), history
     np.testing.assert_allclose(history, _loss_history(_experiment("function: squared_mean", DECLARED)), rtol=1e-12, atol=0)
@@ -82,14 +82,14 @@ def test_a_loss_callable_naming_its_module_is_imported_and_runs(study_module):
 
 def test_a_loss_callable_listed_under_functions_renders_as_the_function_it_names(study_module):
     """A callable ``functions:`` already lists is imported once, by that entry, and the code is the code of a ``function:`` reference to it."""
-    listed = _experiment(f"callable: {{module: {MODULE}, name: squared_mean}}", LISTED).render_code("tvboptim")
+    listed = _experiment(f"callable: {{module: {MODULE}, name: squared_mean}}", LISTED).render("tvboptim")
     assert listed.count(f"from {MODULE} import squared_mean\n") == 1
-    assert listed == _experiment("function: squared_mean", LISTED).render_code("tvboptim")
+    assert listed == _experiment("function: squared_mean", LISTED).render("tvboptim")
 
 
 def test_a_loss_function_declared_under_functions_imports_nothing():
     """A ``function:`` loss calls the Function the experiment declares, defined in the code and imported from nowhere."""
-    code = _experiment("function: squared_mean", DECLARED).render_code("tvboptim")
+    code = _experiment("function: squared_mean", DECLARED).render("tvboptim")
     assert "def squared_mean(" in code and "import squared_mean" not in code
 
 

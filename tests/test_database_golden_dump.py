@@ -59,8 +59,9 @@ CORPUS = GoldenCorpus(
 
 def _dump(path, class_name: str) -> str:
     """Load one database file as its class, and serialize it back through TVBO's dumper."""
-    from tvbo import datamodel
-    from tvbo.utils import to_yaml, yaml_loader
+    from tvbo.specify import datamodel
+    from tvbo.specify.records import to_yaml
+    from tvbo.specify.sources import yaml_loader
 
     return to_yaml(yaml_loader.load(path, getattr(datamodel, class_name)))
 
@@ -81,8 +82,9 @@ def test_a_dump_reloads_to_itself(path, class_name):
 
     Independent of the frozen corpus: that one catches a *change*, this one catches a dump the loader cannot read back, which would be equally frozen and equally wrong.
     """
-    from tvbo import datamodel
-    from tvbo.utils import to_yaml, yaml_loader
+    from tvbo.specify import datamodel
+    from tvbo.specify.records import to_yaml
+    from tvbo.specify.sources import yaml_loader
 
     once = _dump(path, class_name)
     twice = to_yaml(yaml_loader.loads(once, target_class=getattr(datamodel, class_name)))

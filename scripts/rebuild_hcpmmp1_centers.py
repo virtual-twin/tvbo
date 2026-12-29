@@ -93,14 +93,14 @@ def spelling_variants(entity_name: str) -> list[str]:
     return [f"{hemi}_{stem}_ROI", f"{hemi}.{stem}", f"ctx-{sidelow}-{stem}"]
 
 
-def atlas_dseg_path(name: str = "hcpmmp1") -> Path:
-    """The atlas's ``_dseg.yaml``, found the same way ``Atlas`` finds it (by BIDS entity)."""
-    from tvbo.classes.atlas import atlas_data
+def atlas_dseg_path(name: str = "HCPMMP1") -> Path:
+    """The atlas's one ``_dseg.yaml`` among the curated records."""
+    from tvbo import database_path
 
-    hits = atlas_data.get(atlas=name, suffix="dseg", extension=".yaml", return_type="file")
+    hits = sorted((database_path / "atlases").rglob(f"*_atlas-{name}_*dseg.yaml"))
     if len(hits) != 1:
         raise FileNotFoundError(f"expected exactly one {name} dseg.yaml, found {len(hits)}")
-    return Path(hits[0])
+    return hits[0]
 
 
 def retemplated(path: Path, tpl: str) -> Path:
@@ -200,7 +200,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dlabel", type=Path, required=True)
     ap.add_argument("--surf-dir", type=Path, required=True)
-    ap.add_argument("--atlas", default="hcpmmp1")
+    ap.add_argument("--atlas", default="HCPMMP1")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 

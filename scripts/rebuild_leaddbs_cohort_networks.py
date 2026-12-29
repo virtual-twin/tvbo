@@ -21,10 +21,10 @@ import numpy as np
 from scipy import sparse
 from scipy.stats import spearmanr
 
-from tvbo.data.connectome_build import connectome_from_tractogram, ensure_mrtrix
-from tvbo.data.matrix_io import read_matrix, write_matrix
+from tvbo.specify.methods.network.connectome import connectome_from_tractogram, ensure_mrtrix
+from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
 
-NETWORKS = Path(__file__).resolve().parent.parent / "tvbo" / "database" / "networks"
+NETWORKS = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "networks"
 ARCHIVE = Path.home() / "projects" / "TVB-O" / "_archive"
 TEMPLATEFLOW = Path(os.environ.get("TEMPLATEFLOW_HOME", Path.home() / "Library" / "Caches" / "templateflow"))
 HCPYTHON = Path.home() / "projects" / "ImageProcessing" / "hcpython"

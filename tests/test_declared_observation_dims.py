@@ -10,8 +10,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.data.types import ObservationResult, SimulationResult
-from tvbo.templates.tvboptim.utils import observation_dims
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.run.results.observations import ObservationResult
+from tvbo.run.results.simulation import SimulationResult
 
 LABELS = ["L.LOG", "L.SFG", "R.LOG", "R.SFG"]
 

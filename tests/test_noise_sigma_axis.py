@@ -7,7 +7,7 @@ Resolution is a pure string parser (`noise_axis_param`, mirroring `network_axis_
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import noise_axis_param
+from tvbo.generate.backends.tvboptim.keypaths import noise_axis_param
 
 
 # --- resolver (pure string parse) -------------------------------------------
@@ -114,7 +114,7 @@ def _render(tmp_path, axis, noise=_NOISE):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def _squeeze(code):
@@ -267,7 +267,7 @@ def test_axis_keypath_routes_each_scope_to_its_sub_object(ax, expected):
 
     The grid binding, the warm-started/adiabatic sweep and the branch-analysis restart all need this string, and a scope missing from any one of them is silent: routing `noise.sigma` to `dynamics.sigma` sweeps a same-named model parameter (Generic2dOscillator and Zerlaut both have one) or nothing at all, and the run still completes with a plausible surface.
     """
-    from tvbo.templates.tvboptim.utils import axis_keypath
+    from tvbo.generate.backends.tvboptim.keypaths import axis_keypath
 
     assert axis_keypath(ax) == expected
 
@@ -279,9 +279,9 @@ def test_the_sweep_partials_do_not_respell_the_keypath():
     """
     from pathlib import Path
 
-    import tvbo.templates.tvboptim as _pkg
+    from tvbo.common.templates import lookup
 
-    src = (Path(_pkg.__file__).parent / "tvbo-tvboptim-sweep.py.mako").read_text()
+    src = Path(lookup.get_template("tvbo-tvboptim-sweep.py.mako").filename).read_text()
     assert src.count("axis_keypath(axis)") == 2, "a sweep partial stopped using the shared resolver"
     assert '"dynamics.%s"' not in src, "a sweep partial spells a grid keypath itself"
 
@@ -301,7 +301,7 @@ def test_a_misspelled_scope_is_rejected_rather_than_swept_as_a_model_parameter(t
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
     with pytest.raises(ValueError, match="unknown scope 'nosie'"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_the_dynamics_and_coupling_scopes_still_resolve(tmp_path):
@@ -315,4 +315,4 @@ def test_the_dynamics_and_coupling_scopes_still_resolve(tmp_path):
         p.write_text(spec)
         exp = SimulationExperiment.from_file(str(p))
         exp = exp.elaborate()
-        assert exp.render_code("tvboptim"), parameter
+        assert exp.render("tvboptim"), parameter

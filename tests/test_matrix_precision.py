@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from tvbo.data.matrix_io import read_matrix, write_matrix
+from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
 
 FORMATS = ["dense", "csr", "coo"]
 
@@ -102,7 +102,7 @@ class TestDeclaredOnTheEdge:
     def _write(tmp_path, matrix, **edge_kwargs):
         import h5py
 
-        from tvbo.data.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         meta = {"edges": [{"name": "weight", "format": "dense", **edge_kwargs}]}
         path = tmp_path / "net.h5"
@@ -122,7 +122,7 @@ class TestDeclaredOnTheEdge:
     def test_an_edge_parameter_inherits_the_edge_dtype(self, tmp_path):
         import h5py
 
-        from tvbo.data.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         meta = {"edges": [{"name": "weight", "format": "dense", "dtype": "float32"}]}
         path = tmp_path / "net.h5"
@@ -134,7 +134,7 @@ class TestDeclaredOnTheEdge:
     def test_a_parameter_may_override_the_edge_it_hangs_off(self, tmp_path):
         import h5py
 
-        from tvbo.data.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         meta = {
             "edges": [
@@ -149,7 +149,7 @@ class TestDeclaredOnTheEdge:
             assert f["edges/weight/edge_parameters/probability/data"].dtype == np.float64
 
     def test_the_slot_exists_on_the_generated_class(self):
-        from tvbo.datamodel import Edge
+        from tvbo.specify.datamodel import Edge
 
         assert Edge(label="weight", dtype="float32").dtype == "float32"
         assert Edge(label="weight").dtype is None
@@ -160,7 +160,7 @@ def test_a_result_sidecar_stores_what_its_descriptor_claims(tmp_path):
     import h5py
     import yaml
 
-    from tvbo.data.experiment_result_io import save_sidecar
+    from tvbo.run.results.io import save_sidecar
 
     J_i = np.linspace(0.0, 1.0, 8, dtype=np.float64)
     yaml_path = tmp_path / "exp_1_seed0.yaml"
@@ -175,7 +175,7 @@ def test_a_result_sidecar_stores_what_its_descriptor_claims(tmp_path):
 
 def test_a_phenotype_measure_round_trips(tmp_path):
     """Per-subject scalars: nothing to save by narrowing, and a measure to corrupt."""
-    from tvbo.classes.phenotype import Phenotype
+    from tvbo.specify.datamodel import Phenotype
 
     scores = np.array([0.1, 0.2, 0.30000000000000004, 0.4])
     pheno = Phenotype(dataset_id="cohort", data_file="cohort.h5", subjects=[f"s{i}" for i in range(4)], measures=["iq"])

@@ -162,7 +162,7 @@ def test_the_split_never_pmaps_past_the_devices_present(monkeypatch, devices, wi
     """``device_split`` pmaps over at most the devices present and the items there are, and vectorises the rest of the width."""
     import jax
 
-    from tvbo.templates.tvboptim.callbacks import device_split
+    from tvbo.generate.backends.tvboptim.callbacks import device_split
 
     monkeypatch.setattr(jax, "local_device_count", lambda *args, **kwargs: devices)
     assert device_split(width, items) == split
@@ -170,14 +170,14 @@ def test_the_split_never_pmaps_past_the_devices_present(monkeypatch, devices, wi
 
 def test_the_rendered_search_fixes_no_pmap_width():
     """The emitted population and refinement read their pmap width from the devices at run time, never a literal fixed at render time."""
-    code = SimulationExperiment(**copy.deepcopy(PROBE)).render_code("tvboptim")
+    code = SimulationExperiment(**copy.deepcopy(PROBE)).render("tvboptim")
     assert re.findall(r"\bn_pmap=\d+", code) == []
     assert f"device_split({WIDTH}, len(_pareto_X))" in code
 
 
 def _population_widths(spec):
     """The widths, unquoted, that *spec*'s rendered population split is called with."""
-    code = SimulationExperiment(**spec).render_code("tvboptim")
+    code = SimulationExperiment(**spec).render("tvboptim")
     return [width.strip("'\"") for width in re.findall(r"device_split\(([^,]+), _X\.shape\[0\]\)", code)]
 
 
@@ -198,7 +198,7 @@ def test_a_declared_n_parallel_reaches_the_population_split(monkeypatch, populat
     """The exploration's ``n_parallel`` is what the emitted population split is called with, and on *devices* it spreads the population of four as ``device_split`` rules: a number is the exact width, ``auto`` one individual per device, capped by the population on eight."""
     import jax
 
-    from tvbo.templates.tvboptim.callbacks import device_split
+    from tvbo.generate.backends.tvboptim.callbacks import device_split
 
     assert population_widths[n_parallel] == [str(n_parallel)]
     monkeypatch.setattr(jax, "local_device_count", lambda *args, **kwargs: devices)

@@ -82,7 +82,7 @@ Create the surface Network and link it to the parent:
 
 ```python
 from tvbo import Network
-from tvbo.datamodel import tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
 
 surface_net = Network(nodes=[], edges=[], number_of_nodes=0)
 surface_net.number_of_nodes = len(vertices)

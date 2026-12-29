@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.datamodel import tvbo_datamodel as dm
-from tvbo.datamodel.dialect_tables import SLOT_ALIASES
+from tvbo.specify import datamodel as dm
+from tvbo.specify.datamodel.dialect_tables import SLOT_ALIASES
 
 ROOT = Path(__file__).resolve().parents[1] / "tvbo"
 
@@ -22,28 +22,40 @@ SKIP = ("datamodel/pydantic.py", "datamodel/tvbo_datamodel", "datamodel/dialect"
 ACCESSORS = ("getattr", "slot", "_p")
 
 EXEMPT = {
-    ("adapters/tvb.py", "sim.integrator", "dt"): "a TVB Simulator being imported FROM; its integrator owns `dt`",
-    ("templates/tvboptim/tvbo-tvboptim-experiment.py.mako", "_res", "dt"): "a tvboptim solution object, which owns `dt`",
     (
-        "templates/tvboptim/tvbo-tvboptim-observation.py.mako",
+        "generate/backends/tvb/simulator.py",
+        "sim.integrator",
+        "dt",
+    ): "a TVB Simulator being imported FROM; its integrator owns `dt`",
+    (
+        "generate/backends/tvboptim/tvbo-tvboptim-experiment.py.mako",
+        "_res",
+        "dt",
+    ): "a tvboptim solution object, which owns `dt`",
+    (
+        "generate/backends/tvboptim/tvbo-tvboptim-observation.py.mako",
         "_out",
         "dt",
     ): "what an external-class monitor returned, which owns `dt`",
-    ("templates/tvboptim/tvbo-tvboptim-experiment.py.mako", "sol", "dt"): "a tvboptim solution being trimmed, which owns `dt`",
     (
-        "templates/tvboptim/tvbo-tvboptim-experiment.py.mako",
+        "generate/backends/tvboptim/tvbo-tvboptim-experiment.py.mako",
+        "sol",
+        "dt",
+    ): "a tvboptim solution being trimmed, which owns `dt`",
+    (
+        "generate/backends/tvboptim/tvbo-tvboptim-experiment.py.mako",
         "measured",
         "dt",
     ): "a tvboptim solution being rejoined with its settle, which owns `dt`",
     (
-        "templates/tvboptim/tvbo-tvboptim-observation.py.mako",
+        "generate/backends/tvboptim/tvbo-tvboptim-observation.py.mako",
         "result",
         "dt",
     ): "the tvboptim solution handed to an external-class monitor, which owns `dt`",
 }
 """``(path, object, alias) -> why THAT object is not a TVBO one``, so the alias is its name.
 
-Keyed on the object, not the file: exempting every `dt` read in `adapters/tvb.py` would
+Keyed on the object, not the file: exempting every `dt` read in TVB's adapter would
 also excuse a future one on a genuine TVBO `Integrator`, which is the bug this exists for."""
 
 

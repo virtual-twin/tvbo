@@ -1,18 +1,19 @@
 """The figure code this study ships beside its specs: one transform and one panel the figure grammar has no words for."""
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures.containers import load_layer
+from tvbo.report.figures.registry import register_panel, register_transform
 
 
-@bsplot.register_transform("zscore")
+@register_transform("zscore")
 def zscore(da):
     """Each trace in units of its own standard deviation over time, so traces of different amplitude share one axis."""
     return (da - da.mean("time")) / da.std("time")
 
 
-@bsplot.register_panel("ridgeline")
+@register_panel("ridgeline")
 def ridgeline(fig, ax, ctx):
     """One trace per region, each lifted above the last by the panel's ``offset`` option and named at its left end."""
-    da = bsplot.load_layer(ctx["layers"][0]).squeeze()
+    da = load_layer(ctx["layers"][0]).squeeze()
     offset = float(ctx["opts"].get("offset", 1.0))
     for i, node in enumerate(da["node"].values):
         trace = da.sel(node=node)

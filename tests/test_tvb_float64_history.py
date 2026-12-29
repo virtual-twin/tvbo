@@ -66,7 +66,7 @@ def test_a_float32_run_is_tvb_s_own():
         integrator=sim.integrator,
         monitors=[type(sim.monitors[0])()],
         simulation_length=sim.simulation_length,
-        initial_conditions=sim.initial_conditions,
+        initial_conditions=np.broadcast_to(sim.opening_state, sim.good_history_shape),
     ).configure()
     (_, ours), *_ = sim.run()
     ((_, theirs),) = stock.run()

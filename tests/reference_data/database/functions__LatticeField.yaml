@@ -26,4 +26,4 @@ arguments:
     description: Name of the dimension the nodes run along.
 callable:
   name: lattice_field
-  module: tvbo.analysis.lattice
+  module: tvbo.run.analysis.lattice

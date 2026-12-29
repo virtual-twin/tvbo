@@ -6,10 +6,8 @@ The solver records state variables followed by the auxiliaries that were actuall
 import pytest
 
 from tvbo import Dynamics
-from tvbo.templates.tvboptim.utils import (
-    format_channel_index,
-    resolve_model_output_indices,
-)
+from tvbo.generate.backends.tvboptim.literals import format_channel_index
+from tvbo.specify.elaboration.outputs import resolve_model_output_indices
 
 PENDULUM = """
 name: PendulumSystem

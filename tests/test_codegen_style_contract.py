@@ -2,7 +2,7 @@
 
 TVBO hands users generated code to read, review and attach to papers, so it is held to the same bar as the rest of the package. This module states that bar as an executable contract and checks every backend against it:
 
-* the source parses as the language its :class:`~tvbo.export.registry.ExportFormat` declares — a formatter that cannot read our output means we emitted a broken program, and the user would have hit it later with a worse message;
+* the source parses as the language its :class:`~tvbo.generate.formats.ExportFormat` declares — a formatter that cannot read our output means we emitted a broken program, and the user would have hit it later with a worse message;
 * generated Python is byte-identical to its ``black`` form, so formatting is canonical rather than a matter of which template fragment wrote a line;
 * generated Python is clean under :data:`RUFF_RULES` — the blocking subset CI already applies to TVBO's own source, plus ``F401``/``F841``.
 
@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.export import resolve
+from tvbo.generate.formats import resolve
 
 RUFF_RULES = "E9,F63,F7,F82,F401,F841"
 """Rule selection for generated Python.
@@ -45,7 +45,7 @@ KNOWN_VIOLATIONS: dict[str, tuple[str, ...]] = {}
 """Pairs that parse and are black-clean but still trip lint, mapped to the codes.
 
 Empty, and meant to stay so: every backend meets the contract in full. Emitters gate on
-what the spec needs, and :mod:`tvbo.codegen.prune` removes the imports and pure
+what the spec needs, and :mod:`tvbo.generate.printing.prune` removes the imports and pure
 scaffolding bindings that a finished module turns out not to refer to.
 
 The mapping is kept rather than deleted because it is what makes a violation temporary.
@@ -132,7 +132,7 @@ def _ruff() -> str:
 def _render(name: str, fmt: str) -> str:
     """Render spec *name* for backend *fmt*, skipping when the backend is absent."""
     try:
-        return SimulationExperiment(**SPECS[name]).render_code(format=fmt)
+        return SimulationExperiment(**SPECS[name]).render(format=fmt)
     except ImportError as exc:  # optional backend dependency missing
         pytest.skip(f"{fmt} backend unavailable: {exc}")
 
@@ -154,11 +154,11 @@ def _lint(code: str, ruff: str) -> list[str]:
 def test_generated_source_parses(name, fmt):
     """Every backend emits source its own language can parse.
 
-    ``render_code`` raises :class:`GeneratedSourceError` when it cannot, so simply rendering is the assertion. This is what caught the JAX empty parameter unpack. A pair in :data:`REFUSES` is held to its refusal.
+    ``render`` raises :class:`GeneratedSourceError` when it cannot, so simply rendering is the assertion. This is what caught the JAX empty parameter unpack. A pair in :data:`REFUSES` is held to its refusal.
     """
     if f"{name}.{fmt}" in REFUSES:
         with pytest.raises(NotImplementedError):
-            SimulationExperiment(**SPECS[name]).render_code(format=fmt)
+            SimulationExperiment(**SPECS[name]).render(format=fmt)
         return
     assert _render(name, fmt).strip(), f"{fmt} rendered an empty module"
 
@@ -170,7 +170,7 @@ def test_generated_python_is_black_clean(name, fmt):
 
     code = _render(name, fmt)
     assert code == black.format_str(code, mode=black.FileMode()), (
-        f"{fmt} output is not black-clean; the central format gate in tvbo.export.registry.render should have made it so"
+        f"{fmt} output is not black-clean; the central format gate in tvbo.generate.formats.render should have made it so"
     )
 
 

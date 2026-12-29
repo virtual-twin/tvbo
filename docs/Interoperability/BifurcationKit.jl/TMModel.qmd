@@ -97,7 +97,7 @@ branches:
 cont = Continuation.from_string(po_collocation)
 exp = SimulationExperiment(dynamics=model, continuations=[cont])
 
-print(exp.render_code('bifurcationkit.jl'))
+print(exp.render('bifurcationkit.jl'))
 ```
 
 ```{python}
@@ -108,7 +108,7 @@ result.plot()
 <details>
 <summary>Click to expand: Generated Julia code for collocation method</summary>
 ```{python}
-print(exp.render_code('bifurcationkit.jl'))
+print(exp.render('bifurcationkit.jl'))
 ```
 </details>
 
@@ -186,7 +186,7 @@ branches:
 
 cont_shoot = Continuation.from_string(po_shooting)
 exp_shoot = SimulationExperiment(dynamics=model, continuations=[cont_shoot])
-print(exp_shoot.render_code('bifurcationkit.jl'))
+print(exp_shoot.render('bifurcationkit.jl'))
 result_shoot = exp_shoot.run('bifurcationkit.jl')
 result_shoot.plot()
 ```
@@ -233,7 +233,7 @@ branches:
 
 cont_poinc = Continuation.from_string(po_poincare)
 exp_poinc = SimulationExperiment(dynamics=model, continuations=[cont_poinc])
-print(exp_poinc.render_code('bifurcationkit.jl'))
+print(exp_poinc.render('bifurcationkit.jl'))
 result_poinc = exp_poinc.run('bifurcationkit.jl')
 result_poinc.plot()
 ```

@@ -8,7 +8,7 @@ These pin the null model's actual guarantees (pattern preserved, weight multiset
 import numpy as np
 import pytest
 
-from tvbo.graph_generators import weight_shuffle
+from tvbo.specify.methods.network.generators import weight_shuffle
 
 M = np.array([[0.0, 2.0, 0.0], [3.0, 0.0, 4.0], [0.0, 5.0, 0.0]])
 
@@ -18,7 +18,7 @@ def shuffled(monkeypatch):
     """Bind the source matrix directly, so the null model is tested without I/O."""
 
     def _run(seed=0, matrix=M):
-        monkeypatch.setattr("tvbo.graph_generators.load_matrix", lambda _source: matrix, raising=True)
+        monkeypatch.setattr("tvbo.specify.methods.network.generators.load_matrix", lambda _source: matrix, raising=True)
         return weight_shuffle("irrelevant://source", seed=seed)["weights"]
 
     return _run
@@ -66,7 +66,7 @@ def test_an_unimplemented_preserve_mode_is_rejected(monkeypatch):
 
     `degree` and `weight_distribution` are documented in the generator's parameters but have no implementation; a caller asking for a degree-preserving null must not be handed a binary-mask one.
     """
-    monkeypatch.setattr("tvbo.graph_generators.load_matrix", lambda _s: M, raising=True)
+    monkeypatch.setattr("tvbo.specify.methods.network.generators.load_matrix", lambda _s: M, raising=True)
     with pytest.raises(ValueError, match="not implemented"):
         weight_shuffle("irrelevant://source", preserve="degree", seed=0)
 

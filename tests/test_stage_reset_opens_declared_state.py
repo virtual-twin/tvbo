@@ -6,10 +6,9 @@ The slot promises that a stage declaring it starts "from the model's declared in
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.datamodel import AlgorithmStage, Parameter
+from tvbo.specify.datamodel import AlgorithmStage, Parameter, SimulationExperiment
 
-_EXP = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 _SCHEDULE = ((0.10, 4), (0.05, 4))
 
 

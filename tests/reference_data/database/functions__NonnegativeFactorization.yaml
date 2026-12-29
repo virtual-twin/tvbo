@@ -52,4 +52,4 @@ arguments:
     value: 100
 callable:
   name: nonnegative_factorization
-  module: tvbo.analysis.connectome
+  module: tvbo.run.analysis.connectome

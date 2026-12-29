@@ -2,7 +2,7 @@
 
 `render` writes one file per case into a directory, from whichever tvbo is importable; `compare` reports the cases whose files differ between two such directories. A refactoring commit that claims to change no behaviour is checked by rendering the tree before it and the tree after it and comparing.
 
-A case is a recipe and a format. The recipes are every experiment under `tvbo/database/experiments` and `docs`, every experiment of every study under `tvbo/database/studies`, every curated model alone and wrapped in three synthetic experiments (one node, three nodes, three nodes with tract lengths), and every curated coupling function, integrator and observation model. A render that raises is a case too: its file holds the exception type and message, so a refusal that changes its wording or disappears is reported like any other difference.
+A case is a recipe and a format. The recipes are every experiment under `tvbo/explore/database/experiments` and `docs`, every experiment of every study under `tvbo/explore/database/studies`, every curated model alone and wrapped in three synthetic experiments (one node, three nodes, three nodes with tract lengths), and every curated coupling function, integrator and observation model. A render that raises is a case too: its file holds the exception type and message, so a refusal that changes its wording or disappears is reported like any other difference.
 
 `compare --reworded` counts two refusals as identical when they raise the same exception type, so a commit that only rewords refusals proves it turns no refusal into a render and no render into a refusal.
 
@@ -58,13 +58,13 @@ def _network(lengths: bool) -> dict:
 
 
 def _experiment_formats() -> list[str]:
-    from tvbo.export import registry
+    from tvbo.generate import formats as registry
 
     return sorted(f.key for f in registry.list_formats() if f.renderer is not None and f.key not in SKIPPED_FORMATS)
 
 
 def _document(path: Path) -> dict:
-    from tvbo.utils.yaml_loader import load_as_dict
+    from tvbo.specify.sources.yaml_loader import load_as_dict
 
     return load_as_dict(path)
 
@@ -77,7 +77,7 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
     formats = _experiment_formats()
 
     def experiment_file(path: Path, fmt: str) -> Callable[[], str]:
-        return lambda: SimulationExperiment.from_file(str(path)).render_code(format=fmt)
+        return lambda: SimulationExperiment.from_file(str(path)).render(format=fmt)
 
     for root, kind in ((database_path / "experiments", "experiment"), (tree / "docs", "docs")):
         for path in sorted(root.rglob("*.yaml")):
@@ -88,7 +88,7 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
                 yield recipe, fmt, experiment_file(path, fmt)
 
     def study_experiment(path: Path, experiment_id, fmt: str) -> Callable[[], str]:
-        return lambda: SimulationStudy.from_file(str(path)).get_experiment(experiment_id).render_code(format=fmt)
+        return lambda: SimulationStudy.from_file(str(path)).get_experiment(experiment_id).render(format=fmt)
 
     for path in sorted((database_path / "studies").glob("*.yaml")):
         try:
@@ -101,14 +101,14 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
                 yield f"study/{path.stem}/{experiment_id}", fmt, study_experiment(path, experiment_id, fmt)
 
     def model_alone(path: Path, fmt: str) -> Callable[[], str]:
-        return lambda: Dynamics.from_file(path).render_code(format=fmt)
+        return lambda: Dynamics.from_file(path).render(format=fmt)
 
     def model_wrapped(path: Path, network: dict | None, fmt: str) -> Callable[[], str]:
         def render() -> str:
             recipe = {"dynamics": _document(path)}
             if network is not None:
                 recipe["network"] = network
-            return SimulationExperiment.from_dict(recipe).render_code(format=fmt)
+            return SimulationExperiment.from_dict(recipe).render(format=fmt)
 
         return render
 
@@ -125,7 +125,7 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
     import tvbo
 
     def component(cls, path: Path, fmt: str) -> Callable[[], str]:
-        return lambda: cls.from_file(path).render_code(format=fmt)
+        return lambda: cls.from_file(path).render(format=fmt)
 
     for folder, class_name in (
         ("coupling_functions", "Coupling"),

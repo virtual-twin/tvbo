@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.datamodel import Integrator
+from tvbo.specify.datamodel import Integrator
 
 SPEC = """
 label: A settle between two steps

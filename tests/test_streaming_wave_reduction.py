@@ -19,7 +19,7 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.parse.expression import parse_eq
+from tvbo.specify.equations.expression import parse_eq
 
 from .reducer_harness import OBS_TEMPLATE, reducer_namespace
 
@@ -197,7 +197,8 @@ def test_group_vmap_matches_numpy_group_loop():
 
 from types import SimpleNamespace
 
-from tvbo.datamodel import (
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
     Equation,
@@ -205,7 +206,6 @@ from tvbo.datamodel import (
     Parameter,
     Partition,
 )
-from tvbo.templates.tvboptim.utils import resolve_reduction, streaming_post_eval_plan
 
 
 def _wave_observation(grp_verts, A, period=5.0):
@@ -291,7 +291,7 @@ def test_every_metric_role_must_name_a_derived_variable(role):
 
 def test_the_wave_kind_declares_its_axes():
     """(n_groups, metric) is named at codegen, never guessed from the result's shape."""
-    from tvbo.templates.tvboptim.utils import reduction_dims
+    from tvbo.specify.elaboration.observation_axes import reduction_dims
 
     red = resolve_reduction(
         _wave_observation(np.array([[0, 1, 2, 3], [5, 6, 7, 8]]), np.linspace(0.5, 2.0, 8).reshape(2, 4), period=5.0),

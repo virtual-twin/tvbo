@@ -22,4 +22,4 @@ arguments:
       for the first entry, or `none` to keep every entry.'
 callable:
   name: reduce_along
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics.reductions

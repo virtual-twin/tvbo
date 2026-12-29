@@ -26,7 +26,7 @@ figures:
         label: "mean branch"
         layers:
           - used: {iri: tvbo:exp/<Study>/exp-3, output: delta_omega}
-            transform: up_branch            # a registered @bsplot.register_transform
+            transform: up_branch            # a registered @tvbo.report.figures.register_transform
             mark: line
             encoding: {x: KuramotoInertia.K, y: delta_omega}
             style: {color: "#1f77b4", opts: {label: {name: label, value: up-sweep}}}
@@ -54,7 +54,7 @@ figures:
       a:
         kind: custom
         label: "$\\lambda_1$ against $K$"
-        render: lyapunov_vs_k              # a @bsplot.register_panel callable fn(fig, ax, ctx)
+        render: lyapunov_vs_k              # a @tvbo.report.figures.register_panel callable fn(fig, ax, ctx)
         xlabel: "coupling K"
         opts:                              # the callable's own keywords, passed as ctx["opts"]
           k_max: {name: k_max, value: 650.0}

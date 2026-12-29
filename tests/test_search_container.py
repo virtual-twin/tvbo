@@ -13,7 +13,7 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
-from tvbo.data import dataref
+from tvbo.specify.sources import dataref
 
 pytestmark = pytest.mark.backend_tvboptim
 

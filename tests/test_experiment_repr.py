@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 
 def test_an_experiment_prints_as_a_plain_str(tmp_path):

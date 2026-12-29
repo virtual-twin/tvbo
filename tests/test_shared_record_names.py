@@ -14,8 +14,8 @@ import pytest
 import yaml
 
 from tvbo import Network
-from tvbo.classes.atlas import Atlas
-from tvbo.data import registry
+from tvbo.explore import database as registry
+from tvbo.specify.datamodel import BrainAtlas as Atlas
 
 from .refusals import said
 
@@ -74,9 +74,9 @@ def test_every_renamed_stem_resolves_to_its_new_record_with_a_warning_naming_it(
     """Of every folder the registry resolves; ``coordinate_spaces`` is not one, so its rows record the rename for the ontology alone."""
     wrong = []
     for folder, stems in _table()["renamed"].items():
-        if folder not in registry._IRI_SCOPES:
+        if folder not in registry.IRI_SCOPES:
             continue
-        cls_name = registry._IRI_SCOPES[folder]
+        cls_name = registry.IRI_SCOPES[folder]
         for old, new in stems.items():
             with pytest.warns(FutureWarning, match=f"tvbo:{folder}/{new}"):
                 found = registry.resolve(cls_name, old)
@@ -91,10 +91,10 @@ def test_no_record_is_reached_through_the_table():
         held = {p.stem for p in (registry.DATABASE_ROOT / folder).rglob("*.yaml")}
         assert not held & set(stems), f"{folder}/ still holds records under old stems: {sorted(held & set(stems))}"
         assert set(stems.values()) <= held, f"{folder}/ holds no record of {sorted(set(stems.values()) - held)}"
-        for new in set(stems.values()) if folder in registry._IRI_SCOPES else ():
+        for new in set(stems.values()) if folder in registry.IRI_SCOPES else ():
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
-                assert registry.resolve(registry._IRI_SCOPES[folder], new).stem == new
+                assert registry.resolve(registry.IRI_SCOPES[folder], new).stem == new
 
 
 @pytest.mark.parametrize("old", sorted(_table()["archived"]["networks"]))
@@ -142,7 +142,7 @@ def test_an_ambiguous_network_iri_is_refused_by_network_loading():
 
 
 def test_an_ambiguous_network_iri_is_refused_by_a_generators_source():
-    from tvbo.graph_generators.catalog import load_matrix
+    from tvbo.specify.methods.network.generators.catalog import load_matrix
 
     with pytest.raises(ValueError, match="Several curated networks"):
         load_matrix("tvbo:networks/Lobar")
@@ -167,8 +167,7 @@ def test_a_generator_type_two_records_share_is_refused_and_not_cached(twin_datab
 
 
 def test_neuroml_export_refuses_a_model_name_two_records_share(twin_database):
-    from tvbo.adapters.neuroml import build_lems_context
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     with pytest.raises(ValueError, match="Twin"):
-        build_lems_context(SimpleNamespace(dynamics=Dynamics(name="Twin")))
+        Dynamics(name="Twin").render("neuroml")

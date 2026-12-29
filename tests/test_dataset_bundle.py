@@ -7,10 +7,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import typer
 
-from tvbo.classes.experiment import SimulationExperiment as _SE
-from tvbo.cli import workflow as _wf
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.workflow.kit.files import bundle_dataset, fan_out_subjects
+from tvbo.run.workflow.kit.frozen import _freeze_spec_yaml
+from tvbo.specify.datamodel import SimulationExperiment as _SE
 
 
 def _write_subject(root: Path, subject: str, atlas: str) -> Path:
@@ -32,8 +33,8 @@ def _stub(dataset, observations, source_file=None):
     stub = SimpleNamespace(
         dataset=dataset, observations=observations, _source_file=source_file, RESOLVED_WHERE_READ=_SE.RESOLVED_WHERE_READ
     )
-    stub.dataset_observation_targets = _SE.dataset_observation_targets.fget(stub)
     for name in (
+        "_observations_from",
         "_dataset_bids_root",
         "dataset_subject_ids",
         "subject_selection",
@@ -57,6 +58,7 @@ def _stub(dataset, observations, source_file=None):
         "_sidecar_companions",
     ):
         setattr(stub, name, inspect.getattr_static(_SE, name).__get__(stub))
+    stub.dataset_observation_targets = _SE.dataset_observation_targets.fget(stub)
     return stub
 
 
@@ -107,7 +109,7 @@ def test_subject_subset_scopes_the_bundle(cohort: Path):
 
 def test_the_enumeration_follows_the_query_and_the_subject_list_it_is_asked_with(cohort: Path, monkeypatch):
     """Subjects found under one query, or listed at one time, do not answer for another, and an unchanged question lists the tree once."""
-    from tvbo.data import cohort as cohort_io
+    from tvbo.specify.sources import cohort as cohort_io
 
     listings = []
     list_tree = cohort_io.subject_sidecars
@@ -128,7 +130,7 @@ def test_bundle_dataset_copies_and_returns_relative_root(cohort: Path, tmp_path:
     exp = _fc_experiment(cohort)
     kit = tmp_path / "kit"
     dest = kit / "data" / "dataset"
-    root = _wf._bundle_dataset(exp, kit, kit / "spec" / "exp")
+    root = bundle_dataset(exp, kit, kit / "spec" / "exp")
 
     assert root == "../../data/dataset"  # relative to the frozen spec's directory
     copied = sorted(p.name for p in dest.rglob("*") if p.is_file())
@@ -151,7 +153,7 @@ def test_relative_bids_root_rebases_to_spec_dir(tmp_path: Path):
 
 def test_no_dataset_target_bundles_nothing(tmp_path: Path):
     exp = _stub(SimpleNamespace(bids_root=None, subjects=None), {})  # no dataset-sourced obs
-    assert _wf._bundle_dataset(exp, tmp_path / "kit", tmp_path / "kit" / "spec") is None
+    assert bundle_dataset(exp, tmp_path / "kit", tmp_path / "kit" / "spec") is None
     assert not (tmp_path / "kit" / "data").exists()
 
 
@@ -177,7 +179,7 @@ def test_directory_payload_is_copied_as_tree(tmp_path: Path):
 
     exp = _fc_experiment(root, subjects=["100206"])
     kit = tmp_path / "kit"
-    assert _wf._bundle_dataset(exp, kit, kit / "spec") == "../data/dataset"
+    assert bundle_dataset(exp, kit, kit / "spec") == "../data/dataset"
     assert (kit / "data" / "dataset" / "sub-100206" / f"{stem}.zarr" / "0" / ".zarray").is_file()
 
 
@@ -185,32 +187,32 @@ def test_bundle_dies_on_unresolved_selection(cohort: Path):
     """An over-tight --bundle-select (no subject has the variant) is a hard error, not a silent fallback to the machine-specific bids_root."""
     exp = _fc_experiment(cohort)
     kit = cohort.parent / "kit"
-    with pytest.raises(typer.Exit):
-        _wf._bundle_dataset(exp, kit, kit / "spec", {"atlas": "DoesNotExist"})
+    with pytest.raises(StudyRunError):
+        bundle_dataset(exp, kit, kit / "spec", {"atlas": "DoesNotExist"})
 
 
 def test_experiments_reading_one_dataset_share_its_tree_and_a_conflicting_file_is_refused(cohort: Path, tmp_path: Path):
     """Two experiments of one emission that read the same dataset land in one ``data/<dataset_id>/`` tree, the second copying only what the first did not; a file the emission wrote, found with other content, stops the freeze."""
     kit, written = tmp_path / "kit", set()
     first = _fc_experiment(cohort, subjects=["100206"])
-    assert _wf._bundle_dataset(first, kit, kit / "spec" / "a", written=written) == "../../data/dataset"
-    assert _wf._bundle_dataset(_fc_experiment(cohort), kit, kit / "spec" / "b", written=written) == "../../data/dataset"
+    assert bundle_dataset(first, kit, kit / "spec" / "a", written=written) == "../../data/dataset"
+    assert bundle_dataset(_fc_experiment(cohort), kit, kit / "spec" / "b", written=written) == "../../data/dataset"
     assert sorted(p.name for p in (kit / "data" / "dataset").iterdir()) == ["sub-100206", "sub-100307"]
     payload = next((kit / "data" / "dataset" / "sub-100307").glob("*.h5"))
     payload.write_bytes(b"other content")
-    with pytest.raises(typer.Exit):
-        _wf._bundle_dataset(_fc_experiment(cohort), kit, kit / "spec" / "c", written=written)
+    with pytest.raises(StudyRunError):
+        bundle_dataset(_fc_experiment(cohort), kit, kit / "spec" / "c", written=written)
 
 
 def test_a_file_an_earlier_emission_left_is_refreshed(cohort: Path, tmp_path: Path, monkeypatch):
     """A kit emitted again after its data changed carries the new data: what the earlier emission left is stale, not a clash, and the emission says how much it replaced."""
     kit = tmp_path / "kit"
-    assert _wf._bundle_dataset(_fc_experiment(cohort), kit, kit / "spec") == "../data/dataset"
+    assert bundle_dataset(_fc_experiment(cohort), kit, kit / "spec") == "../data/dataset"
     source = next((cohort / "sub-100307").glob("*atlas-HCPMMP1*.h5"))
     source.write_bytes(b"refitted")
     said: list[str] = []
-    monkeypatch.setattr(_wf._common, "info", said.append)
-    assert _wf._bundle_dataset(_fc_experiment(cohort), kit, kit / "spec") == "../data/dataset"
+    monkeypatch.setattr("tvbo.run.workflow.kit.files.logger.info", said.append)
+    assert bundle_dataset(_fc_experiment(cohort), kit, kit / "spec") == "../data/dataset"
     assert (kit / "data" / "dataset" / "sub-100307" / source.name).read_bytes() == b"refitted"
     assert "1 file(s) copied, 1 of them refreshing a stale file from an earlier emission" in said[-1]
 
@@ -223,18 +225,18 @@ def test_a_freeze_that_fails_leaves_the_experiments_dataset_as_it_was(cohort: Pa
     def refuse(_spec):
         raise RuntimeError("no such workflow slot")
 
-    monkeypatch.setattr(_wf._wf, "workflow_config_from_spec", refuse)
+    monkeypatch.setattr("tvbo.run.workflow.kit.frozen.workflow_config_from_spec", refuse)
     with pytest.raises(RuntimeError, match="no such workflow slot"):
-        _wf._freeze_spec_yaml(experiment, tmp_path / "spec", workflow_spec={"chunk": 2}, dataset_bids_root="../data/dataset")
+        _freeze_spec_yaml(experiment, tmp_path / "spec", workflow_spec={"chunk": 2}, dataset_bids_root="../data/dataset")
     assert experiment.dataset.bids_root == str(cohort)
     assert experiment.dataset.subjects is listed
 
 
 def test_the_frozen_dataset_lists_exactly_the_fan_out():
     """A shared tree may hold other experiments' subjects, so the frozen dataset names its own: the dataset's entries for them, or bare ones for subjects found by discovery."""
-    from tvbo.datamodel import Subject
+    from tvbo.specify.datamodel import Subject
 
     listed = {"01": Subject(subject_id="01", group="patient"), "02": Subject(subject_id="02"), "03": Subject(subject_id="03")}
-    pinned = _wf._fan_out_subjects(listed, ["03", "01"])
+    pinned = fan_out_subjects(listed, ["03", "01"])
     assert list(pinned) == ["03", "01"] and pinned["01"].group == "patient"
-    assert [s.subject_id for s in _wf._fan_out_subjects(None, ["07"]).values()] == ["07"]
+    assert [s.subject_id for s in fan_out_subjects(None, ["07"]).values()] == ["07"]

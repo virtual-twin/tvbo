@@ -6,14 +6,13 @@ have a look at skills folder for context
 
 ### Where to Put Code
 
-1. **General Python Classes/Functions:** Add to `tvbo/` source code (e.g., `tvbo/data/types.py`, `tvbo/utils.py`)
-   - Result classes (`SimulationResult`, `AlgorithmResult`, etc.) → `tvbo/data/types.py`
-   - Utility functions used across modules → `tvbo/utils.py`
-   - Data loading and processing → `tvbo/data/`
+1. **The stage it serves:** the package has one folder per stage, `explore`, `specify`, `generate`, `run`, `report` and `share`, and a stage imports only from the stages before it.
+   - What a class of the datamodel can do → `tvbo/specify/methods/<class>.py`
+   - What a declared value means, read once for every backend → `tvbo/specify/elaboration/`
+   - Reading a file or record a specification names → `tvbo/specify/sources/`
+   - Results and analyses → `tvbo/run/results/`, `tvbo/run/analysis/`
 
-2. **Template Utilities (metadata processing):**
-   - Language-agnostic utilities → `tvbo/templates/` (shared across backends)
-   - Backend-specific utilities → `tvbo/templates/<subfolder>/utils.py` (e.g., `tvbo/templates/tvboptim/utils.py`)
+2. **Backend code:** everything about one simulator, its adapter, helpers and templates → `tvbo/generate/backends/<tool>/`; what several share → `tvbo/generate/printing/`.
 
 3. **Templates (code generation):**
    - Templates generate code by combining YAML metadata with Mako syntax
@@ -27,20 +26,20 @@ Is this code specific to generated output syntax?
 ├── YES → Put in template (.py.mako)
 └── NO → Is this utility for processing YAML metadata?
     ├── YES → Is it backend-specific?
-    │   ├── YES → tvbo/templates/<backend>/utils.py
-    │   └── NO → tvbo/templates/utils.py
-    └── NO → tvbo/ source code (appropriate module)
+    │   ├── YES → tvbo/generate/backends/<tool>/
+    │   └── NO → tvbo/specify/elaboration/
+    └── NO → the folder of its stage
 ```
 
 ### Examples
 
 | Code Type | Location |
 |-----------|----------|
-| `SimulationResult` class | `tvbo/data/types.py` |
-| `safe_name()` for template variable escaping | `tvbo/templates/tvboptim/utils.py` |
-| JAX code printer | `tvbo/export/code.py` |
-| Dynamics model template | `tvbo/templates/tvboptim/tvbo-tvboptim-dfun.py.mako` |
-| Bunch utility class | `tvbo/utils.py` |
+| `SimulationResult` class | `tvbo/run/results/types.py` |
+| `safe_name()` for template variable escaping | `tvbo/generate/printing/template_helpers.py` |
+| JAX code printer | `tvbo/generate/printing/code.py` |
+| Dynamics model template | `tvbo/generate/backends/tvboptim/tvbo-tvboptim-dfun.py.mako` |
+| `Bunch` | `tvbo/specify/pytree.py` |
 
 ## Code Style Principles
 
@@ -138,7 +137,7 @@ result_history.${target_name}.append(state.dynamics.${target_name})
 
 1. **Metadata Objects First:** Information is already well-structured in LinkML metadata objects (`model.parameters`, `coupling.parameters`, etc.). Access attributes directly rather than transforming.
 
-2. **Shared Utilities in `utils.py`:** Common extraction patterns belong in `tvbo/templates/tvboptim/utils.py`. Import and call these functions in template `<%` blocks.
+2. **Shared Utilities in `utils.py`:** Common extraction patterns belong in `tvbo/generate/backends/tvboptim/utils.py`. Import and call these functions in template `<%` blocks.
 
 3. **No Duplicate Logic:** If dfun, cfun, and experiment templates all need the same data (e.g., param names/defaults/shapes), use ONE shared function like `get_param_info()`.
 
@@ -148,7 +147,7 @@ result_history.${target_name}.append(state.dynamics.${target_name})
 
 Example - shared utility:
 ```python
-# tvbo/templates/tvboptim/utils.py
+# tvbo/generate/backends/tvboptim/utils.py
 def get_param_info(parameters):
     """Extract param names, defaults, and shapes from parameters collection."""
     param_names = [p.name for p in parameters.values()]
@@ -160,7 +159,7 @@ def get_param_info(parameters):
 Example - template usage:
 ```mako
 <%
-from tvbo.templates.tvboptim.utils import get_param_info
+from tvbo.generate.backends.tvboptim.literals import get_param_info
 param_names, param_defaults, param_shapes = get_param_info(model.parameters)
 %>
 ```
@@ -189,8 +188,8 @@ L = Sum(1 - corr(x[i], y[i]), (i, 0, N - 1)) / N  # NOT a custom Mean() function
 ## Core Architecture
 
 - **Data Model:** `schema/tvbo_datamodel.yaml` is the LinkML schema source of truth. Use it for correct metadata handling.
-- **Generated Classes:** All major classes are the Pydantic models in `tvbo/datamodel/pydantic.py` (auto-generated from the LinkML schema), with their behaviour mixed in from `tvbo/behaviour/`.
-- **Entry Point:** `tvbo/export/experiment.py` contains `SimulationExperiment`, the main class for running simulations.
+- **Generated Classes:** All major classes are the Pydantic models in `tvbo/specify/datamodel/pydantic.py` (auto-generated from the LinkML schema), with their behaviour mixed in from `tvbo/specify/methods/`.
+- **Entry Point:** `tvbo/generate/formats/experiment.py` contains `SimulationExperiment`, the main class for running simulations.
 
 ## Repository Overview
 
@@ -254,7 +253,7 @@ python -m twine check dist/*        # Verify package metadata
 
 ### Schema Generation (after modifying schema/tvbo_datamodel.yaml)
 ```bash
-make gen-linkml                     # Regenerate tvbo/datamodel/ from LinkML schema
+make gen-linkml                     # Regenerate tvbo/specify/datamodel/ from LinkML schema
 ```
 
 ## Project Layout
@@ -263,26 +262,14 @@ make gen-linkml                     # Regenerate tvbo/datamodel/ from LinkML sch
 tvbo/
 ├── tvbo/                    # Main Python package
 │   ├── __init__.py          # Version (__version__), imports, tempdir setup
-│   ├── knowledge/           # Ontology access, query, simulation primitives
-│   │   ├── simulation/      # Dynamics, Coupling, Integrator classes
-│   │   │   └── localdynamics.py  # Core Dynamics class (~2000 LOC)
-│   │   └── ontology.py      # OWL ontology access
-│   ├── datamodel/           # AUTO-GENERATED from LinkML (do not edit manually)
-│   │   └── pydantic.py          # Pydantic models
-│   ├── export/              # Code generation & export
-│   │   ├── experiment.py    # SimulationExperiment class (~1900 LOC)
-│   │   └── templater.py     # Mako template handling
-│   ├── templates/           # Mako code generation templates
-│   │   └── autodiff/        # JAX templates (primary backend)
-│   ├── api/                 # FastAPI server (optional [api] extra)
-│   ├── data/                # Data loading utilities
-│   ├── database/            # YAML knowledge base (shipped with package)
-│   │   ├── models/          # Neural mass model definitions (*.yaml)
-│   │   ├── studies/         # Complete simulation experiment specs
-│   │   ├── coupling_functions/  # Coupling function definitions
-│   │   ├── integrators/     # Numerical integrator definitions
-│   │   └── networks/, atlases/  # Connectome and atlas data
-│   └── plot/, analysis/, parse/, utils/
+│   ├── explore/             # Curated records (database/), ontology, bibliography, platform
+│   ├── specify/             # datamodel/ (generated, do not edit), methods/ (one file per class), equations, elaboration, units, sources
+│   ├── generate/            # printing/, formats/ and backends/<tool>/ with each tool's adapter and templates
+│   ├── run/                 # runtimes, results, analysis, studies and cluster workflows
+│   ├── report/              # figures, plots, the study report and its checks
+│   ├── share/               # BIDS, openMINDS, FHIR and the study manifest
+│   ├── common/              # logging, machine, precision, pytrees
+│   └── api/, cli/, skills/  # interfaces over all stages
 ├── schema/                  # LinkML schema source
 │   └── tvbo_datamodel.yaml  # Master schema (edit this, run make gen-linkml)
 ├── tests/                   # Pytest test suite
@@ -334,18 +321,18 @@ result = exp.run()
 result.plot()
 
 # Generate code
-print(exp.render_code("jax"))
+print(exp.render("jax"))
 ```
 
 ## Important Conventions
 
-1. **YAML Model Files:** Located in `tvbo/database/models/`. Each file defines a `Dynamics` with `name`, `parameters`, `state_variables`, each with `equation.rhs`.
+1. **YAML Model Files:** Located in `tvbo/explore/database/models/`. Each file defines a `Dynamics` with `name`, `parameters`, `state_variables`, each with `equation.rhs`.
 
-2. **LinkML Schema:** `schema/tvbo_datamodel.yaml` is the source of truth for data model. After changes, run `make gen-linkml` to regenerate `tvbo/datamodel/`.
+2. **LinkML Schema:** `schema/tvbo_datamodel.yaml` is the source of truth for data model. After changes, run `make gen-linkml` to regenerate `tvbo/specify/datamodel/`.
 
-3. **Templates:** Code generation uses Mako templates in `tvbo/templates/`. The primary backend is `autodiff/` (JAX).
+3. **Templates:** Code generation uses Mako templates in `tvbo/generate/backends/`. The primary backend is `autodiff/` (JAX).
 
-4. **Tests:** Parametrized tests in `test_model_loading.py` load every YAML model in `tvbo/database/models/`. Add new models there and they'll be tested automatically.
+4. **Tests:** Parametrized tests in `test_model_loading.py` load every YAML model in `tvbo/explore/database/models/`. Add new models there and they'll be tested automatically.
 
 5. **Version:** Defined in `tvbo/__init__.py` as `__version__`. Hatch reads this via `[tool.hatch.version] path = "tvbo/__init__.py"`.
 
@@ -353,7 +340,7 @@ print(exp.render_code("jax"))
 
 - **Flake8 recursion error:** Occasionally occurs with sympy in venv; safe to ignore as it doesn't affect CI (sympy is in site-packages, not project code).
 - **Some tests fail on dev branch:** ~10 tests currently fail due to ongoing development. Focus on `tests/functional/` and `test_model_loading.py` for core validation.
-- **Optional extras:** `[tvb]` extra requires TVB packages. `[knowledge]` requires manual git install of neurommsig-knowledge.
+- **Optional extras:** `[tvb]` extra requires TVB packages.
 
 ## Validation Checklist
 
@@ -368,8 +355,8 @@ Before submitting changes (always activate the venv first: `source .venv/bin/act
 
 | Extension | Purpose | Location |
 |-----------|---------|----------|
-| `.yaml` | Model/experiment definitions | `tvbo/database/` |
-| `.py.mako` | Code generation templates | `tvbo/templates/` |
+| `.yaml` | Model/experiment definitions | `tvbo/explore/database/` |
+| `.py.mako` | Code generation templates | `tvbo/generate/backends/` |
 | `.owl` | OWL ontology (read-only) | accessed via owlready2 |
 | `.qmd` | Quarto documentation | `docs/` |
 

@@ -70,7 +70,7 @@ def experiment():
 
 def _code(experiment):
     """The rendered module with whitespace removed, so the formatter's wrapping cannot break a match."""
-    return "".join(experiment.render_code("tvboptim").split())
+    return "".join(experiment.render("tvboptim").split())
 
 
 def test_the_tuning_reads_the_cells_seed(experiment):

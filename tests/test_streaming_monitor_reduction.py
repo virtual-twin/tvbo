@@ -17,9 +17,10 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.classes.observation import Observation as CuratedObservation
-from tvbo.data.types import Bunch
-from tvbo.datamodel import (
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.stream_periods import assert_measured_window_is_stable, assert_transient_on_sample_grid
+from tvbo.specify.datamodel import (
     DerivedParameter,
     DerivedVariable,
     Dynamics,
@@ -28,14 +29,9 @@ from tvbo.datamodel import (
     Observation,
     StateVariable,
 )
-from tvbo.templates.tvboptim.utils import (
-    _assert_transient_on_sample_grid,
-    assert_measured_window_is_stable,
-    observation_dims,
-    reduction_dims,
-    resolve_reduction,
-    streaming_post_eval_plan,
-)
+from tvbo.specify.datamodel import Observation as CuratedObservation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
+from tvbo.specify.pytree import Bunch
 
 from .reducer_harness import OBS_TEMPLATE, reducer_namespace
 
@@ -418,13 +414,13 @@ def test_the_refusal_names_the_consumer_that_will_emit(kind):
     Checked against the guard rather than through a resolved observation because building a partitioned one needs a produced gather table, and what is under test is which consumer the message names — telling a modeller their wave detector is misaligned as a "monitor" sends them looking through an observation they do not have.
     """
     with pytest.raises(ValueError, match=f"{kind} samples"):
-        _assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=110.0), "obs", 25, kind)
+        assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=110.0), "obs", 25, kind)
 
 
 def test_an_aligned_settle_passes_whatever_the_consumer():
     """The guard is silent where the settle spans whole samples, so it cannot be what refuses a valid recipe."""
     for kind in ("monitor", "wave"):
-        _assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=100.0), "obs", 25, kind)
+        assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=100.0), "obs", 25, kind)
 
 
 def test_an_optimization_that_re_times_the_scan_is_refused():

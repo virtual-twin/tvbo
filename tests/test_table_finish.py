@@ -11,8 +11,8 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 from matplotlib.table import Table
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
 
 STRATEGIES = ["exploration", "random", "guided"]
 
@@ -20,8 +20,8 @@ STRATEGIES = ["exploration", "random", "guided"]
 @pytest.fixture
 def study(tmp_path):
     """A study holding one analysis container with two statistics along ``strategy``."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {"observation__mean": ("strategy", [0.842, 1.141, 0.753]), "observation__best": ("strategy", [0.767, 0.761, 0.698])},
@@ -58,7 +58,7 @@ def _figure(height=60.0, **table):
 
 def _cells(study, height=60.0, **table):
     """The cells of one rendered table panel of *height* mm."""
-    fig = bsplot.render(_figure(height, **table), str(study), str(study / "out.png"))
+    fig = render(_figure(height, **table), str(study), str(study / "out.png"))
     (table,) = [c for ax in fig.axes for c in ax.get_children() if isinstance(c, Table)]
     return table.get_celld(), fig
 
@@ -108,7 +108,7 @@ def _beside_a_line(height):
 
 def test_the_heading_row_holds_its_headings_once_the_layout_has_placed_the_panel(study):
     """The heading row is sized to the panel the layout leaves each time the figure is drawn, so every heading keeps its margin of one line of its type inside its cell, measured on the draw that sized it."""
-    fig = bsplot.render(_beside_a_line(35.0), str(study), str(study / "out.png"))
+    fig = render(_beside_a_line(35.0), str(study), str(study / "out.png"))
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     (cells,) = [c.get_celld() for ax in fig.axes for c in ax.get_children() if isinstance(c, Table)]
@@ -122,7 +122,7 @@ def test_the_heading_row_holds_its_headings_once_the_layout_has_placed_the_panel
 def test_headings_taller_than_the_laid_out_panel_are_refused(study):
     """The refusal judges the height the layout gives the panel, not the height it had when the table was drawn."""
     with pytest.raises(ValueError, match="no room for the body rows"):
-        bsplot.render(_beside_a_line(25.0), str(study), str(study / "out.png"))
+        render(_beside_a_line(25.0), str(study), str(study / "out.png"))
 
 
 def test_the_table_text_takes_its_declared_scale(study):
@@ -146,7 +146,7 @@ def test_a_row_label_width_outside_the_panel_is_refused(study):
     """The label column is a share of the panel, so a width of the whole panel or more leaves no room for the columns."""
     figure = _figure(row_label_width=1.0)
     with pytest.raises(ValueError, match="row_label_width"):
-        bsplot.render(figure, str(study), str(study / "out.png"))
+        render(figure, str(study), str(study / "out.png"))
 
 
 def test_unset_the_row_labels_stand_left_of_the_panel(study):

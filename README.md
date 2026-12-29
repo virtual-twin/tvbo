@@ -79,7 +79,7 @@ study = SimulationStudy.from_file("docs/examples/first-simulation/study.yaml")
 The specification compiles to readable code for each backend. [More on generating](https://virtual-twin.github.io/tvbo/3-generate/).
 
 ```python
-print(study.get_experiment(1).render_code("tvboptim"))
+print(study.get_experiment(1).render("tvboptim"))
 ```
 
 The model's right-hand side, as the tvboptim backend receives it:
@@ -260,7 +260,7 @@ Incoming states: $V$; Conduction delays enabled; Symmetry: directed.
 Push an experiment to [tvbo.charite.de](https://tvbo.charite.de), privately, to named colleagues or to the public gallery, and load it back from Python (`pip install tvbo[api]`). [More on sharing](https://virtual-twin.github.io/tvbo/6-share/).
 
 ```python
-from tvbo.platform import TVBOPlatform
+from tvbo.explore.platform import TVBOPlatform
 
 platform = TVBOPlatform("https://tvbo.charite.de", api_key="<your API key>")
 platform.push_experiment(study.get_experiment(1), visibility="shared")

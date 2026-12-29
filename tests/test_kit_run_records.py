@@ -14,9 +14,8 @@ import pytest
 import yaml
 
 from tests.test_workflow_gather import AXES, FANNED, OMEGAS, STEM, _tvbo
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.classes.study import SimulationStudy
-from tvbo.data.provenance import read_records
+from tvbo.run.provenance import read_records
+from tvbo.specify.datamodel import SimulationExperiment, SimulationStudy
 
 pytest.importorskip("tvboptim")
 
@@ -107,7 +106,7 @@ def test_the_runs_a_kit_holds_are_exported_once_it_is_written_anew_under_another
 @pytest.mark.parametrize(("text", "name"), [(STUDY, "Sweep2026"), (FANNED, "Lone")], ids=["study", "experiment"])
 def test_a_kit_states_the_name_a_run_of_its_document_is_recorded_under(tmp_path, engine, text, name):
     """The study's own, or for an experiment in a file of its own that file's; a kit that states none keeps the name its runs had, that of the frozen file."""
-    from tvbo.run.study import study_id
+    from tvbo.run.study.recording import study_id
 
     if engine == "slurm":
         text = text.replace("workflow: [Kuramoto.omega]", "chunk: 2")
@@ -141,9 +140,9 @@ def test_a_nextflow_task_records_the_kit_it_runs_in(tmp_path, monkeypatch):
 
 
 def test_a_kit_run_names_the_results_it_read_from_the_kit(tmp_path):
-    from tvbo.data.provenance import input_containers
-    from tvbo.datamodel import DataRef
-    from tvbo.run.study import provenance_root
+    from tvbo.run.provenance import input_containers
+    from tvbo.run.study.recording import provenance_root
+    from tvbo.specify.datamodel import DataRef
 
     kit = _emitted(tmp_path, "nextflow")
     read = kit / "derivatives" / "tvbo" / "exp-7_result.h5"

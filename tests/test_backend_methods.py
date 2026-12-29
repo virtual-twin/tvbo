@@ -6,12 +6,11 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.tvboptim import SOLVER_MAP
-from tvbo.classes.software import Backend
-from tvbo.datamodel import Exploration
-from tvbo.run.workflow import plan
-from tvbo.semantics import refuse_unoffered_method
-from tvbo.utils import INTEGRATION_METHODS
+from tvbo.generate.backends.tvboptim.adapter import SOLVER_MAP
+from tvbo.run.workflow.planner import plan
+from tvbo.specify.datamodel import Backend, Exploration
+from tvbo.specify.elaboration.features import refuse_unoffered_method
+from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
 
 def _decay(method=None, **scheme) -> SimulationExperiment:
@@ -72,6 +71,14 @@ def test_a_method_set_after_the_experiment_was_built_is_the_one_that_runs(backen
     )
 
 
+@pytest.mark.parametrize("backend", ["jax", "tvb", "python"])
+def test_a_run_goes_by_the_solver_it_asks_for_and_leaves_the_experiment_as_declared(backend):
+    declared = _decay("Heun")
+    ran = declared.run(backend, solver="Euler")
+    np.testing.assert_allclose(np.asarray(ran.integration.data).ravel()[-10:], 0.95 ** np.arange(1, 11), rtol=1e-6)
+    assert (declared.integration.method, ran.source.integration.method) == ("Heun", "Euler")
+
+
 def test_an_alias_runs_the_backend_it_names():
     aliased, named = (_decay().run(name).integration.data for name in ("numpy", "python"))
     np.testing.assert_array_equal(aliased, named)
@@ -88,13 +95,13 @@ def test_pyrates_takes_its_own_solver_by_name_and_in_place_of_the_method():
 
 
 @pytest.mark.parametrize(
-    "asked, said", [({}, "the method this experiment declares"), ({"solver": "Dopri5"}, "the solver this run asks for")]
+    "declared, asked", [("Dopri5", {}), ("Heun", {"solver": "Dopri5"})], ids=["declared", "asked for by the run"]
 )
-def test_pyrates_steps_by_no_adaptive_method_but_its_own(asked, said):
+def test_pyrates_steps_by_no_adaptive_method_but_its_own(declared, asked):
     with pytest.raises(
-        NotImplementedError, match=f"integrates by Euler, Heun, RungeKutta4thOrder, scipy, and not by Dopri5, {said}"
+        NotImplementedError, match="integrates by Euler, Heun, RungeKutta4thOrder, scipy, and not by Dopri5, the method"
     ):
-        _decay("Dopri5").run("pyrates", **asked)
+        _decay(declared).run("pyrates", **asked)
 
 
 def test_a_kit_is_refused_when_it_is_planned():

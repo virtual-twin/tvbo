@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.semantics import DeviatingCouplingWarning, elaborate
-from tvbo.utils import network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.elaboration.elaborate import DeviatingCouplingWarning, elaborate
 
-DELAYED = Path(__file__).resolve().parents[1] / "tvbo/database/experiments/Delay_Speed_Synchronization.yaml"
+DELAYED = Path(__file__).resolve().parents[1] / "tvbo/explore/database/experiments/Delay_Speed_Synchronization.yaml"
 FLAGGED = """
 label: Two coupled leaks
 dynamics:
@@ -98,7 +98,7 @@ def test_a_single_node_of_a_model_of_several_unflagged_states_transmits_nothing(
 
 
 def test_an_isolated_node_of_a_model_that_flags_several_states_is_not_asked_which_one_its_input_reads():
-    from tvbo.semantics.coupling import wiring
+    from tvbo.specify.elaboration.coupling import wiring
 
     model = FLAGGED.replace('{rhs: "-y"}, initial_value: 0.0', '{rhs: "-y"}, initial_value: 0.0, coupling_variable: true')
     alone = model.replace("number_of_nodes: 2", "number_of_nodes: 1").replace(
@@ -132,7 +132,7 @@ def test_a_coupling_no_input_of_the_model_reads_is_not_refused_for_its_states():
 
 
 def test_the_registry_renders_the_elaborated_record_of_an_experiment_it_is_handed():
-    from tvbo import export
+    from tvbo.generate import formats as export
 
     experiment = _flagged()
     assert export.render(experiment, "jax") == experiment.render("jax")

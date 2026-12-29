@@ -17,8 +17,9 @@ from tvboptim.optim.callbacks import MultiCallback, SavingLossCallback, SavingPa
 from tvboptim.optim.optax import OptaxOptimizer
 from tvboptim.types.parameter import Parameter
 
-from tvbo.data.types import ExperimentResult, OptimizationResult
-from tvbo.templates.tvboptim.callbacks import WallTimeCallback
+from tvbo.generate.backends.tvboptim.callbacks import WallTimeCallback
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import OptimizationResult
 
 
 def _loss(state):
@@ -94,23 +95,23 @@ def test_a_fit_that_ran_out_its_steps_writes_no_stop(tmp_path):
 
 
 def test_the_generated_fit_records_wall_time_and_passes_a_declared_budget():
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
-    exp = SimulationExperiment.from_file("tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml")
+    exp = SimulationExperiment.from_file("tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml")
     stage = exp.optimizations["fc_fitting"].stages[0]
     stage.wall_time_budget = 900.0
     exp.optimizations["fc_fitting"].stages = [stage]
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "WallTimeCallback(" in code
     assert "wall_time_budget=900.0" in code
 
 
 def test_a_callers_own_callback_keeps_the_budget(tmp_path):
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     path = tmp_path / "rww_generated.py"
     path.write_text(
-        SimulationExperiment.from_file("tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml").render_code("tvboptim")
+        SimulationExperiment.from_file("tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml").render("tvboptim")
     )
     spec = importlib.util.spec_from_file_location("rww_generated", path)
     generated = importlib.util.module_from_spec(spec)
@@ -129,9 +130,9 @@ def test_a_callers_own_callback_keeps_the_budget(tmp_path):
 
 
 def test_a_budget_on_a_fit_refining_an_exploration_front_is_refused_at_load():
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
-    exp = SimulationExperiment.from_file("tvbo/database/experiments/Hopf_Pareto_ParallelOpt.yaml")
+    exp = SimulationExperiment.from_file("tvbo/explore/database/experiments/Hopf_Pareto_ParallelOpt.yaml")
     exp.optimizations["refine"].wall_time_budget = 60.0
     with pytest.raises(
         ValueError, match=r"optimization 'refine' refines the front of exploration 'ga_presearch'.*wall_time_budget"

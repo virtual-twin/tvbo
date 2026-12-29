@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import typer
 
-from tvbo import export as _export
+from tvbo.generate import formats as _export
 
 
 def formats(
@@ -13,7 +13,7 @@ def formats(
     """List every registered I/O format (key, extension, media type, importer)."""
     rows = _export.list_format_dicts()
     if json:
-        from . import _common
+        from tvbo.cli import _common
 
         _common.emit_json(rows)
         return

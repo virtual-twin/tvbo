@@ -71,16 +71,16 @@ def _gap(a, b):
 
 def test_tvb_refuses_per_stage_where_it_changes_the_system():
     with pytest.raises(NotImplementedError, match="TVB's simulator computes it once per step"):
-        _experiment("Heun", "per_stage").render_code(format="tvb")
+        _experiment("Heun", "per_stage").render(format="tvb")
 
 
 def test_tvb_renders_per_stage_where_a_single_stage_makes_it_per_step():
-    assert "def define_simulation" in _experiment("Euler", "per_stage").render_code(format="tvb")
+    assert "def define_simulation" in _experiment("Euler", "per_stage").render(format="tvb")
 
 
 @pytest.mark.parametrize(("evaluation", "restaged"), [("per_step", False), ("per_stage", True)])
 def test_jax_reevaluates_the_coupling_at_each_stage_under_per_stage(evaluation, restaged):
-    code = _experiment("RungeKutta4thOrder", evaluation).render_code(format="jax")
+    code = _experiment("RungeKutta4thOrder", evaluation).render(format="jax")
 
     assert all((f"cX{k} = jax.vmap(cfun" in code) is restaged for k in (1, 2, 3))
     stages = {1: "t + 0.5 * dt", 2: "t + 0.5 * dt", 3: "t + 1.0 * dt"}
@@ -89,7 +89,7 @@ def test_jax_reevaluates_the_coupling_at_each_stage_under_per_stage(evaluation, 
 
 def test_jax_refuses_per_stage_over_a_delayed_coupling():
     with pytest.raises(NotImplementedError, match="reads the delayed coupling Linear off its history buffer"):
-        _experiment("Heun", "per_stage", delayed=True).render_code(format="jax")
+        _experiment("Heun", "per_stage", delayed=True).render(format="jax")
 
 
 @pytest.mark.backend_jax
@@ -203,8 +203,8 @@ def test_an_adaptive_step_differentiates_in_both_modes():
     import jax
     import jax.numpy as jnp
 
-    from tvbo.classes.solver_wrappers import adaptive_solver
-    from tvbo.utils.jax_precision import enable_x64
+    from tvbo.common.precision import enable_x64
+    from tvbo.generate.backends.tvboptim.solver_wrappers import adaptive_solver
 
     solver = adaptive_solver("Dopri5", abs_tol=1e-10, rel_tol=1e-10)()
 

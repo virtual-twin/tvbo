@@ -7,8 +7,8 @@ import json
 
 import yaml
 
-from tvbo.cli.figures import figure_origins
-from tvbo.utils.yaml_loader import IncludedMapping, include_origin, load_as_dict
+from tvbo.report.figures.origins import figure_origins
+from tvbo.specify.sources.yaml_loader import IncludedMapping, include_origin, load_as_dict
 
 
 def _study(tmp_path):

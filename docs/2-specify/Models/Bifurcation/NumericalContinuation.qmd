@@ -64,7 +64,7 @@ Each backend monitors **test functions** along the branch:
 | Period-doubling (`PD`)   | Floquet $\mu = -1$ | period of a limit cycle doubles |
 | Torus / Neimark-Sacker (`TR`) | Floquet $|\mu| = 1$, $\mu \neq \pm 1$ | quasiperiodic torus emerges |
 
-These appear as **labelled markers** on every `BifurcationResult.plot()` output in this tutorial. The `BIF_STYLES` registry in `tvbo/analysis/bifurcation.py` defines the marker shape and colour for each type, *consistently across all backends*.
+These appear as **labelled markers** on every `BifurcationResult.plot()` output in this tutorial. `tvbo.report.plot.bifurcation` draws each type with one marker and one colour, *consistently across all backends*.
 
 ## Branch switching
 
@@ -100,7 +100,7 @@ TVBO's `SimulationExperiment.run(backend)` selects between them at runtime
 
 ## Two-parameter continuation
 
-Once a codim-1 bifurcation point is located, it can be *itself* continued in a second parameter, tracing out a curve of fold or Hopf points in $(a_1, a_2)$ space. This is the gateway to **codim-2** bifurcations (cusps `CP`, Bautin `GH`, Bogdanov-Takens `BT`, zero-Hopf `ZH`, double-Hopf `HH`), each of which appears as a labelled point in `BIF_STYLES`. Two-parameter continuation is supported by all three TVBO backends but its YAML syntax is left as a follow-up topic.
+Once a codim-1 bifurcation point is located, it can be *itself* continued in a second parameter, tracing out a curve of fold or Hopf points in $(a_1, a_2)$ space. This is the gateway to **codim-2** bifurcations (cusps `CP`, Bautin `GH`, Bogdanov-Takens `BT`, zero-Hopf `ZH`, double-Hopf `HH`), each of which appears as a labelled point. Two-parameter continuation is supported by all three TVBO backends but its YAML syntax is left as a follow-up topic.
 
 ## Reading the bifurcation diagram
 
@@ -108,7 +108,7 @@ Every plot in this tutorial follows the same conventions:
 
 * **Solid line**: stable branch (real part of all eigenvalues $< 0$).
 * **Dashed line**: unstable branch.
-* **Marker**: labelled bifurcation point (see `BIF_STYLES`).
+* **Marker**: labelled bifurcation point (the legend names it).
 * **Tube / wireframe**: limit cycle in 3-D, with `min`-`max` envelope.
 
 These are produced *uniformly* across all backends because TVBO normalises the result into a single `BifurcationResult` data class before plotting.

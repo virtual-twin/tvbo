@@ -15,7 +15,7 @@ def test_a_description_is_one_well_formed_julia_string():
         "state_variables": {"x": {"equation": {"rhs": "-a*x + y"}, "initial_value": 0.0, "description": DESCRIPTION}},
         "derived_variables": {"y": {"equation": {"rhs": "2*a"}, "description": DESCRIPTION}},
     }
-    code = SimulationExperiment(dynamics=dynamics, integration={"duration": 1.0, "step_size": 0.1}).render_code(
+    code = SimulationExperiment(dynamics=dynamics, integration={"duration": 1.0, "step_size": 0.1}).render(
         format="modelingtoolkit"
     )
     literals = re.findall(r'description="((?:[^"\\$]|\\.)*)"', code)

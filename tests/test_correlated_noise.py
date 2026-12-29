@@ -9,7 +9,7 @@ The mechanism is a solver wrapper (tvbo's concrete implementation against tvbopt
 import numpy as np
 import pytest
 
-from tvbo.classes.correlated_noise import (
+from tvbo.generate.backends.tvboptim.correlated_noise import (
     CorrelatedNoiseSolver,
     covariance_factor,
     noise_mixer,

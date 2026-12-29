@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 @pytest.fixture(scope="module")
 def code():
     exp = SimulationExperiment.from_db("EI_Tuning_FIC_EIB_Optimization")
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def _call(code: str, rule: str, *, occurrence: int) -> str:

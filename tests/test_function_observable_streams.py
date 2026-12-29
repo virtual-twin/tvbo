@@ -90,14 +90,14 @@ def _sweep_body(code: str) -> str:
 
 @pytest.mark.parametrize("observation", sorted(STREAMED))
 def test_a_streamed_observation_is_folded_in_the_sweep(observation):
-    assert "reduce=_stream_reduction(" in _sweep_body(_experiment(observation).render_code("tvboptim"))
+    assert "reduce=_stream_reduction(" in _sweep_body(_experiment(observation).render("tvboptim"))
 
 
 def test_a_scoring_function_whose_output_axes_nothing_states_is_refused():
     experiment = _experiment("mean")
     experiment.functions["spread"].output_dims = None
     with pytest.raises(ValueError, match=r"'sweep' scores its cells by 'spread'.*`output_dims: \{\}` for one number"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 def test_the_axes_of_a_scoring_function_follow_from_its_equation():
@@ -111,9 +111,21 @@ def test_the_axes_of_a_scoring_function_follow_from_its_equation():
     assert scores.dims[1:] == ("variable", "node")
 
 
+def test_a_scoring_function_declares_what_its_equation_does_not_tell():
+    """The observation comes from a callable whose axes nothing states, so `1 - data` has none that can be followed."""
+    opaque = "  m: {source: [x], pipeline: [{callable: {name: max, module: jax.numpy}}]}"
+    spec = SPEC.replace('source_code: "jnp.max(data) - jnp.min(data)"', "equation: {rhs: 1 - data}")
+    spec = spec.replace("{observations}", opaque).replace("{function}", "spread").replace("{extra}", "")
+    experiment = SimulationExperiment.from_string(spec)
+    assert experiment.run("tvboptim").explorations["sweep"].results.dims == ("Ramp.k",)
+    experiment.functions["spread"].output_dims = None
+    with pytest.raises(ValueError, match="scores its cells by 'spread'"):
+        experiment.render("tvboptim")
+
+
 @pytest.mark.parametrize("observation", sorted(STREAMED))
 def test_a_set_the_base_run_cannot_stream_keeps_the_materialise_path(observation):
-    assert "reduce=" not in _sweep_body(_experiment(observation, folded=False).render_code("tvboptim"))
+    assert "reduce=" not in _sweep_body(_experiment(observation, folded=False).render("tvboptim"))
 
 
 @pytest.mark.parametrize("function", ["spread", "same"])
@@ -129,7 +141,7 @@ def test_the_function_sees_the_same_value_either_way(observation, function):
 
 
 def test_a_scoring_argument_is_a_literal_an_output_or_a_runtime_input():
-    from tvbo.templates.tvboptim.utils import parse_observable_args
+    from tvbo.generate.backends.tvboptim.explorations import parse_observable_args
 
     extra = "".join(
         f"\n        {name}: {spec}"

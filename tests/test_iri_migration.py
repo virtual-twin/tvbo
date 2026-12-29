@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.data.iri_migration import migrate_text
+from tvbo.specify.sources.iri_migration import migrate_text
 
 pytestmark = pytest.mark.backend_core
 
@@ -88,7 +88,7 @@ def test_an_iri_spelled_with_escapes_is_reported_not_claimed_as_rewritten():
 
 
 def test_a_hidden_directory_is_not_searched(tmp_path: Path):
-    from tvbo.data.iri_migration import spec_files
+    from tvbo.specify.sources.iri_migration import spec_files
 
     (tmp_path / ".venv" / "lib").mkdir(parents=True)
     (tmp_path / ".venv" / "lib" / "record.yaml").write_text("iri: tvbo:JansenRit\n")

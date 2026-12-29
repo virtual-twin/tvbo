@@ -10,8 +10,7 @@ from tests.functional.simulation_backends_shared import (
     COUPLED_MODEL_IDS,
     _assert_timeseries,
 )
-from tvbo.classes.dynamics import Dynamics
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
 _JULIA_MODE_UNSUPPORTED = {
     "ReducedSetHindmarshRose": "mode-axis model: nd/mtk backends have no mode-axis state layout yet",

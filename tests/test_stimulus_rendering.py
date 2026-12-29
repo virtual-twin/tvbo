@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 import sympy
 
-from tvbo import datamodel as tvbo_schema
+from tvbo.specify import datamodel as tvbo_schema
 
 pytestmark = pytest.mark.backend_tvb
 
@@ -48,7 +48,7 @@ EXPECTED = np.where(
 
 
 def _stimulus(**equation):
-    from tvbo.classes.perturbation import Stimulus
+    from tvbo.specify.datamodel import Stimulus
 
     return Stimulus(
         label="Pulse",
@@ -61,13 +61,13 @@ def _stimulus(**equation):
 def _evaluate(stimulus) -> np.ndarray:
     """Render for TVB, execute the module, and let TVB evaluate its own equation."""
     namespace: dict = {}
-    exec(stimulus.render_code(format="tvb"), namespace)  # noqa: S102
+    exec(stimulus.render(format="tvb"), namespace)  # noqa: S102
     return np.asarray(namespace["PulseEquation"]().evaluate(VAR), dtype=float)
 
 
 def _default_of(stimulus) -> str:
     """The equation string the rendered TVB class carries."""
-    code = stimulus.render_code(format="tvb")
+    code = stimulus.render(format="tvb")
     return next(line for line in code.splitlines() if "default=" in line).split('"')[1]
 
 
@@ -102,12 +102,12 @@ def test_an_authored_pycode_wins_over_an_equation_tvbo_cannot_parse():
     The right-hand side here is deliberately unparseable, because that is the only situation `pycode` exists for. Written with a *parseable* `rhs` — as this test first was — it passes whether or not the escape hatch works, which is how a template that parsed unconditionally shipped green: it raised on exactly the equations `pycode` was there to rescue.
     """
     stimulus = _stimulus(rhs="some_undeclared_thing(var, ??)", pycode="where(var > 5, 1.0, 0.0)")
-    assert 'default="where(var > 5, 1.0, 0.0)"' in stimulus.render_code(format="tvb")
+    assert 'default="where(var > 5, 1.0, 0.0)"' in stimulus.render(format="tvb")
 
 
 def test_an_ontology_equation_states_a_branch_as_a_where_call():
     """The one parser reads it, so an equation of the ontology is read like one of a record."""
-    from tvbo.classes.equation import sympify_value
+    from tvbo.specify.sources.ontology_text import sympify_value
 
     class _OntologyEquation:
         has_function = has_parameter = has_state_variable = []
@@ -138,7 +138,7 @@ def test_the_emitted_class_name_is_always_importable(label, expected):
     stimulus = _stimulus(rhs="amplitude")
     stimulus.label = label
 
-    rendered = stimulus.render_code(format="tvb")
+    rendered = stimulus.render(format="tvb")
     namespace: dict = {}
     exec(rendered, namespace)  # noqa: S102
 

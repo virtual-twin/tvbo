@@ -62,7 +62,7 @@ Let's create and run a simple experiment to demonstrate the output format.
 #| label: setup
 #| code-fold: true
 from tvbo import Dynamics
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 import tempfile
 import os
 ```

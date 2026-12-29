@@ -9,7 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.utils.template_home import use_writable_template_home
+from tvbo.common.template_home import use_writable_template_home
 
 HELD = "tpl-fsaverage/tpl-fsaverage_hemi-L_den-164k_pial.surf.gii"
 LISTED = "tpl-fsaverage/tpl-fsaverage_hemi-L_den-41k_pial.surf.gii"

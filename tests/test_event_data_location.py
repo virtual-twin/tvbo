@@ -70,7 +70,7 @@ def test_an_absolute_data_location_is_left_alone(waveform):
 @pytest.mark.parametrize("interpolation", ["linear", "cubic"])
 def test_the_declared_interpolation_reaches_the_generated_input(waveform, interpolation):
     """The regression: every rendering said `jnp.interp` whatever the recipe declared."""
-    code = _experiment(waveform, interpolation=interpolation).render_code("tvboptim")
+    code = _experiment(waveform, interpolation=interpolation).render("tvboptim")
     assert "class driveInput(DataInput):" in code
     assert f'interpolation="{interpolation}"' in code
     assert "jnp.interp(" not in code
@@ -90,12 +90,12 @@ def test_the_interpolation_kind_is_not_a_live_parameter(waveform):
 
 def test_an_unsupported_interpolation_is_refused(waveform):
     with pytest.raises(ValueError, match="interpolation"):
-        _experiment(waveform, interpolation="quintic").render_code("tvboptim")
+        _experiment(waveform, interpolation="quintic").render("tvboptim")
 
 
 def test_a_declared_amplitude_scales_the_drive(waveform):
     """`amplitude` is the one knob a waveform has, and it is a live leaf rather than a number baked into the samples."""
-    code = _experiment(waveform, parameters={"amplitude": {"value": 0.4}}).render_code("tvboptim")
+    code = _experiment(waveform, parameters={"amplitude": {"value": 0.4}}).render("tvboptim")
     assert "amplitude=0.4" in code
 
     quiet = _experiment(waveform, parameters={"amplitude": {"value": 0.4}}).run("tvboptim")
@@ -106,7 +106,7 @@ def test_a_declared_amplitude_scales_the_drive(waveform):
 def test_a_parameter_the_waveform_cannot_evaluate_is_refused(waveform):
     """A data-driven stimulus has no equation to bind a symbol to, so accepting one would mean ignoring it."""
     with pytest.raises(ValueError, match="frequency"):
-        _experiment(waveform, parameters={"frequency": {"value": 10.0}}).render_code("tvboptim")
+        _experiment(waveform, parameters={"frequency": {"value": 10.0}}).render("tvboptim")
 
 
 def test_a_data_driven_stimulus_drives_only_its_targeted_nodes(waveform):

@@ -257,7 +257,7 @@ network:
   - name: weight
     callable:
       name: normalized_graph_laplacian
-      module: tvbo.classes.network
+      module: tvbo.specify.methods.network.transforms
   bids_dir: ../networks/bids/dk_average
   structural_measures:
   - streamlineCount
