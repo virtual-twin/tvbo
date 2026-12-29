@@ -8,6 +8,7 @@ from tvbo.generate.backends.tvboptim.axes import ANALYSIS_OUTPUTS
 from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
 from tvbo.generate.backends.tvboptim.literals import set_literal
 from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.linear_response import LINEAR_RESPONSE_TYPES
 from tvbo.specify.elaboration.observation_axes import observation_closure
 from tvbo.specify.elaboration.pipeline import observations_by_name
 from tvbo.specify.elaboration.values import to_numeric
@@ -135,10 +136,6 @@ def symbol_code(ctx: dict, expression) -> str:
 def symbol_rows(ctx: dict, matrix) -> list[str]:
     """The rows of the symbolic *matrix*, each as an emitted list."""
     return [f"[{', '.join(symbol_code(ctx, entry) for entry in row)}]" for row in matrix.tolist()]
-
-
-LINEAR_RESPONSE_TYPES = frozenset({"covariance", "psd", "fisher", "stability"})
-"""The analysis types evaluated on the model linearised at its operating point."""
 
 
 def linear_responses(experiment: Any, names: Iterable[str]) -> list[str]:

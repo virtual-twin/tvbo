@@ -169,7 +169,7 @@ QUANTITY_READER = """  - name: scored
 targets:
   - id: T
     label: The number the kit's analysis reads
-    tier: core
+    claim: {statement: the number is read}
     quantities:
       - {name: q, published: {used: {experiment: 1, output: integration__trajectory}, provenance: released_array, locus: Source Data}}
 """
@@ -182,7 +182,7 @@ def test_an_analysis_reading_a_quantity_waits_for_what_its_published_side_reads(
 
 
 def test_the_frozen_study_holds_the_targets_its_analyses_read_and_no_other(tmp_path):
-    unread = "  - {id: U, tier: core, quantities: [{name: u, published: {value: 1.0, provenance: printed, locus: Methods}}]}\n"
+    unread = "  - {id: U, claim: {statement: nothing reads it}, quantities: [{name: u, published: {value: 1.0, provenance: printed, locus: Methods}}]}\n"
     frozen = _emit_kit(tmp_path, "KitLines", STUDY + QUANTITY_READER + unread, STATS) / STUDY_SPEC
     assert [t.id for t in SimulationStudy.from_file(str(frozen)).targets] == ["T"]
 

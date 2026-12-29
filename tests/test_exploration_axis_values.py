@@ -198,8 +198,8 @@ def test_pyrates_refuses_an_axis_whose_points_a_reference_holds():
 @pytest.mark.parametrize(
     ("reference", "extent"),
     [
-        ({"experiment": 7, "output": "fit"}, "output `fit` of exp 7"),
-        ({"cohort": "young", "output": "fit"}, "output `fit` of cohort young"),
+        ({"experiment": 7, "output": "fit"}, "output `fit` of Experiment 7"),
+        ({"cohort": "young", "output": "fit"}, "output `fit` of the cohort young"),
         ({"iri": "fits.h5"}, "the values of fits.h5"),
     ],
 )

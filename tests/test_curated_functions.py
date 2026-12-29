@@ -32,6 +32,7 @@ def rng():
 SOFTWARE_BASED = [
     "ArrayDifference",
     "AtOptimum",
+    "BootstrapWeights",
     "BranchByStability",
     "ChiSquareQuantile",
     "ConcordanceCorrelation",
@@ -72,7 +73,7 @@ SOFTWARE_BASED = [
     "TwoSampleKS",
     "ZeroCrossing",
 ]
-"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_mesh_gradient.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py``, ``tests/test_hierarchical_clustering.py``, ``tests/test_curated_fcd_functions.py``, ``tests/test_curated_comparison.py``, ``tests/test_curated_curves.py``, ``tests/test_curated_reduce.py`` and ``tests/test_curated_series_modality_minima.py`` check what they compute."""
+"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_bootstrap_weights.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_mesh_gradient.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py``, ``tests/test_hierarchical_clustering.py``, ``tests/test_curated_fcd_functions.py``, ``tests/test_curated_comparison.py``, ``tests/test_curated_curves.py``, ``tests/test_curated_reduce.py`` and ``tests/test_curated_series_modality_minima.py`` check what they compute."""
 
 
 def test_every_curated_function_resolves_by_iri():

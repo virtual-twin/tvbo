@@ -16,7 +16,11 @@ def dims_and_values(value):
 
 
 EXPRESSION_NAMESPACES = {
-    "jax": lambda: {"jnp": __import__("jax.numpy", fromlist=["numpy"]), "jsp": __import__("jax.scipy", fromlist=["scipy"])},
+    "jax": lambda: {
+        "jax": __import__("jax"),
+        "jnp": __import__("jax.numpy", fromlist=["numpy"]),
+        "jsp": __import__("jax.scipy", fromlist=["scipy"]),
+    },
     "numpy": lambda: {"np": __import__("numpy"), "numpy": __import__("numpy")},
 }
 """Backend name -> the module bindings its printer's output expects at call time.
@@ -64,13 +68,13 @@ def lowered(
     return ns["_analysis"], src, expr
 
 
-def parsed(rhs: str, symbols, literals=None):
-    """The expression *rhs* parsed against tvbo's array functions, ``pi`` and one symbol per name of *symbols*, each name of *literals* standing for its value."""
+def parsed(rhs: str, symbols, literals=None, **options):
+    """The expression *rhs* parsed against tvbo's array functions, ``pi`` and one symbol per name of *symbols*, each name of *literals* standing for its value; *options* go to the parser."""
     import sympy as sp
 
     from tvbo.specify.equations.expression import parse_eq
 
-    return parse_eq(rhs, local_dict={"pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})})
+    return parse_eq(rhs, local_dict={"pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})}, **options)
 
 
 def declared_coordinates(where: str, coords, values: Mapping) -> dict:

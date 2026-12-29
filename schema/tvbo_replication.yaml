@@ -1,0 +1,362 @@
+id: https://w3id.org/tvbo/schema/replication
+name: tvbo_replication
+title: TVB-O Replication Schema
+description: "How a study states what it replicates and how the replication is judged: the claims of the published study, the tests that decide each of them, the divergences between the setup the paper describes and the one that was run, and the flaws found in the original. A replication argues from three premises, and each has its class: that the paper makes the claim (`Claim`), that the tests decide it (`ClaimTest`), and that the setup is the described one, up to the declared `Divergence` entries. The verdict follows from the tests and is never written into a study. The first sentence of a class description is its definition: every report of a replication prints it, so it is written for a reader who does not know the schema. The shared slots and classes used here (`label`, `description`, `DataRef`, `ComparisonOperator`) resolve in the merged schema, because this file is generated only as part of tvbo_datamodel.yaml, which imports it."
+
+license: https://creativecommons.org/licenses/by/4.0/
+prefixes:
+  linkml: https://w3id.org/linkml/
+  tvbo: https://w3id.org/tvbo/
+  prov: http://www.w3.org/ns/prov#
+
+default_prefix: tvbo
+default_range: string
+
+imports:
+  - linkml:types
+  - common
+
+enums:
+
+  ReplicationKind:
+    description: >-
+      What the reproduced side of a replication target is. It decides how a deviation between the published and the reproduced number is read.
+    permissible_values:
+      measured: { description: "A pipeline output: a simulation result, a fitted parameter or a statistic computed from data. Only these test the replication." }
+      closed_form: { description: "The paper's own analytic expression evaluated, running no pipeline." }
+      configured: { description: "An input this study set rather than derived, such as a setting a twin set chose among the readings of a source conflict. A deviation is a register entry, not a disagreement." }
+      degenerate: { description: "A pair that cannot carry a relative deviation, because the paper published zero or the two sides measure different things." }
+
+  PublishedProvenance:
+    description: >-
+      Where the published side of a replication target comes from, which bounds how far a deviation may be read.
+    permissible_values:
+      printed: { description: "Printed in the paper's text, a table or a caption, exact to its printed digits." }
+      axis_read: { description: "Read off a plotted axis, to no better than the axis allows." }
+      rederived: { description: "Recomputed by this study from what the paper states." }
+      bound: { description: "A bound the paper states (\"up to\", \"approximately\"), not a claimed result." }
+      released_array: { description: "Computed from the authors' released arrays, such as a Source Data workbook converted into a result container." }
+      not_in_paper: { description: "A constant that lives only in the released code; the locus names its file and line." }
+
+  ReadingReduction:
+    description: >-
+      How a replication target reduces the array a reference resolves to into one number. Every reduction ignores NaN.
+    permissible_values:
+      max: { description: "Largest value." }
+      min: { description: "Smallest value." }
+      mean: { description: "Arithmetic mean." }
+      median: { description: "Median." }
+      std: { description: "Sample standard deviation (ddof 1)." }
+      iqr: { description: "Interquartile range: the 75th minus the 25th percentile, linearly interpolated." }
+
+  RunVariation:
+    description: "What a second run of the same recipe changes in a reproduced number."
+    permissible_values:
+      nothing: { description: "Nothing: it is computed without chance." }
+      draws: { description: "Its random draws." }
+      machine: { description: "The time and memory the machine takes." }
+
+  DeclaredTargetStatus:
+    description: >-
+      Why a replication target is declared as not tested instead of being scored. Its `reason` is stated. A target that is in scope and has no run yet declares nothing: it scores as not tested until its containers exist.
+    permissible_values:
+      out: { description: "Out of scope: excluded by a decision the reason states, such as a target that tests nothing another target does not." }
+      blocked: { description: "In scope, and waits for something outside the study that the reason names: access to data, an answer from the authors, a framework capability another party owns." }
+
+  DivergenceBetween:
+    description: "Which two descriptions of the setup a divergence lies between."
+    permissible_values:
+      paper_and_code: {description: "The paper and the code its authors published describe different things."}
+      paper_unclear: {description: "The paper is silent, admits several readings or contradicts itself, so the replication had to choose."}
+      ours_and_paper: {description: "The replication departs from the paper by its own choice, or uses a substitute for an input it cannot obtain."}
+
+  DivergencePlace:
+    description: "The part of the setup a divergence concerns."
+    permissible_values:
+      data: {description: "An input: a connectome, a recording, a cohort, a parcellation."}
+      equations: {description: "The form of the model, its coupling or its noise."}
+      parameters: {description: "The value of a parameter or an initial condition."}
+      numerics: {description: "The integration: scheme, step, duration, transient, random seeds."}
+      analysis: {description: "What is computed from a simulation or a recording: a filter, a statistic, a measure of fit."}
+
+  DivergenceEffect:
+    description: "What a divergence changes in the results."
+    permissible_values:
+      none: {description: "No reported number changes."}
+      number: {description: "A reported number changes and every verdict stays."}
+      verdict: {description: "The verdict on a claim changes."}
+      unknown: {description: "It was not or cannot be determined, for a reason the entry states."}
+
+  Verdict:
+    description: "What a replication concludes about a claim. It is derived from the claim's tests and never written into a study."
+    permissible_values:
+      replicated: {description: "Every test of the claim passes."}
+      not_replicated: {description: "At least one test of the claim fails."}
+      inconclusive: {description: "The tests ran and do not settle the claim: one is not decided, or an open divergence could change the verdict."}
+      not_tested: {description: "What the claim needs was not run, for a reason the study states."}
+
+  Premise:
+    description: "A statement the conclusion of a replication rests on, and which an objection to the conclusion attacks. In the formulas, H(X, S) says that the claim X holds in the setup S, S_p is the setup the publication describes, S_r the one that was run, and T_i says that the test i of the claim passes."
+    permissible_values:
+      reading: {description: "The publication asserts the claim as it was read, for the setup it describes. In symbols: H(X, S_p) is asserted."}
+      test: {description: "The claim holds in the setup that was run exactly if every one of its tests passes. In symbols: H(X, S_r) if and only if T_1 and ... and T_n."}
+      setup: {description: "The claim holds in the setup that was run exactly if it holds in the one the publication describes, up to the declared divergences. In symbols: H(X, S_r) if and only if H(X, S_p)."}
+
+  ObjectionOutcome:
+    description: "How an objection to a premise of the replication ends."
+    permissible_values:
+      answered: {description: "The premise stands."}
+      limit: {description: "The objection is right, and the verdict holds with the restriction it states."}
+      open: {description: "Only evidence that does not exist yet settles it."}
+
+classes:
+
+  Setup:
+    class_uri: tvbo:Setup
+    description: "The model, the data and the analysis a result comes from, with the settings of each. A replication compares two: the one the publication describes and the one that was run."
+
+  Claim:
+    class_uri: tvbo:Claim
+    description: "A proposition that a publication asserts and that could turn out false. It is the publication's and not the reader's: `quote` carries its words, and `statement` is the reading of them that is tested, set beside the quote so that the reading itself can be questioned."
+    attributes:
+      statement:
+        required: true
+        description: "The claim as one sentence in the study's own words, as strong as the publication's sentence and with its restrictions."
+      quote:
+        description: "The publication's own words, verbatim."
+      locus:
+        description: "Where the claim is read, as a citation gives it: the pages, then the figures or tables, separated by commas (`pp. 280-281, Figs. 7 and 8`)."
+      source:
+        description: "Citekey of the publication that makes the claim; unset, the publication the study replicates."
+      central:
+        range: boolean
+        description: "True for a claim of the title or the abstract. A report's summary counts these."
+
+  Criterion:
+    class_uri: tvbo:Criterion
+    description: "A condition on a measured value: how the value has to relate to a bound, and where that bound comes from. The relation is `op`, of which `eq` compares counts and flags only, the bound is `bound` and its origin `basis`."
+    attributes:
+      op:
+        range: ComparisonOperator
+        required: true
+        description: "How the value is compared with `bound`."
+      bound:
+        range: ScalarValue
+        required: true
+        description: "A number, or an expression over quantity names in the grammar of `ClaimTest.value`, evaluated on the same side as the value."
+      basis:
+        description: "Where the bound comes from: the claim's own words, a direction (then the bound is zero), a measured uncertainty, or a choice of the study with its reason."
+
+  ClaimTest:
+    class_uri: tvbo:ClaimTest
+    description: >-
+      A measured value and one or more criteria on it, chosen so that every criterion holds if the claim holds in the setup that was run and at least one is violated if it does not. The test passes when every criterion holds, fails when one is violated and is not decided otherwise. With `lower` and `upper` a criterion holds or is violated only where the whole interval between them lies on one side of its bound; without them the value is compared as an exact number, for a result without chance. `value`, `lower` and `upper` are numbers or expressions over the study's quantity names in a fixed grammar: numbers, names, `+ - * / ** %`, unary minus, `abs`, `min`, `max`, `sqrt`, `log`, `log10`, `exp`, and `published(<name>)`, in at most 2000 characters; anything else is refused before a run. A bare name stands for the quantity's reproduced side, and a test without an interval that names no `published(<name>)` is evaluated a second time with every name on its published side, wherever all of them have one, so a criterion the publication's own numbers violate shows as mis-stated. A test does not decide where a reading is NaN or infinite. The `label` may name a quantity's value with a format field, `{name}` or `{name:.0f}`, whose spec must format a number; braces around anything that is not a quantity name stay as written, so a LaTeX label passes.
+    slots:
+      - label
+    attributes:
+      value:
+        required: true
+        description: "The measured value: a quantity name or an expression over quantity names (`abs(rho - published(rho))`)."
+      lower:
+        description: "Lower confidence bound of `value`, one-sided at 95 % where the claim states a direction. Stated together with `upper`."
+      upper:
+        description: "Upper confidence bound of `value`. Stated together with `lower`."
+      criteria:
+        range: Criterion
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The conditions on the value, every one of which must hold for the test to pass."
+      rationale:
+        description: "Why the test decides the claim: what would be measured if the claim were false."
+
+  ReplicationTarget:
+    class_uri: tvbo:ReplicationTarget
+    description: >-
+      A claim of a published study that is to be replicated, together with the tests that decide it. The claim is replicated when every test passes, and not replicated when one fails. It is not tested where what it needs was not run, for which the target states a `reason`. It is inconclusive where the tests ran and do not settle it: a test is not decided, or the target names a divergence that is `open` and whose effect reaches a `verdict`, so that the tests hold for the setup that was run and which setup the claim describes is not settled. Every quantity with a published and a reproduced side is compared as well, which is reported beside the verdict and never changes it.
+    slots:
+      - label
+      - description
+    attributes:
+      id:
+        key: true
+        description: "The target's identifier within the study (`T7`), which prose never uses without the claim."
+      claim:
+        range: Claim
+        inlined: true
+        required: true
+        description: "What the published study asserts."
+      theme:
+        description: "The topic of the claim, as the heading a report groups it under. A target that `elaborates` another has the theme of that one and states none."
+      elaborates:
+        description: "Identifier of the target whose claim this one details or supports, which a report lists it below. That target elaborates none itself, so claims nest one level deep."
+      figures:
+        multivalued: true
+        description: "The published figure panels or tables that show the claim (`2a`, `S1c`, `Table S5`), which a report joins its figures on."
+      key_parameters:
+        description: "The settings the publication states for this result, copied verbatim."
+      divergences:
+        multivalued: true
+        description: "Identifiers of the study's `divergences` that bear on the claim."
+      kind:
+        range: ReplicationKind
+        ifabsent: string(measured)
+        description: "What the reproduced side of every quantity of the target is."
+      status:
+        range: DeclaredTargetStatus
+        description: "An outcome declared instead of testing the claim; needs a `reason`."
+      reason:
+        description: "Why the claim is not tested, in one sentence. Stated by a target without tests and by one that declares a `status`."
+      quantities:
+        range: TargetQuantity
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The named numbers of the target. One with both a `published` and a `reproduced` side is a replication pair."
+      tests:
+        range: ClaimTest
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The tests that decide the claim, every one of which must pass for it to be replicated."
+
+  TargetQuantity:
+    class_uri: tvbo:TargetQuantity
+    description: >-
+      One named number of a replication target: what the paper publishes for it, what this study reproduces it from, or both. With both it is a row of the replication pairs; with a reproduced side alone it is a reading a criterion tests.
+    slots:
+      - description
+    attributes:
+      name:
+        key: true
+        range: string
+        description: >-
+          The quantity's name, unique within the study: the ``quantity`` of its replication pair and the symbol a criterion names it by.
+      unit:
+        range: string
+        description: >-
+          The unit both sides are in.
+      published:
+        range: PublishedValue
+        inlined: true
+        description: >-
+          The number the paper publishes.
+      reproduced:
+        range: TargetReading
+        inlined: true
+        description: >-
+          Where this study's number is read.
+      join_sound:
+        range: boolean
+        ifabsent: "true"
+        description: >-
+          False where the two sides are not established to denote the same object.
+      varies_with:
+        range: RunVariation
+        description: "What a second run changes in the reproduced number, stated where the recipe does not tell it: `draws` for a number a random search left in a table, `nothing` for one whose source declares random numbers this number does not depend on. Unset, it is read from the analyses and experiments the number comes from."
+
+  TargetReading:
+    class_uri: tvbo:TargetReading
+    description: >-
+      One number read from a result container: the array a reference resolves to, reduced to a single value by ``reduce``, or taken as it is when it holds exactly one value.
+    attributes:
+      used:
+        range: DataRef
+        inlined: true
+        slot_uri: prov:used
+        description: >-
+          The array the number is read from.
+      reduce:
+        range: ReadingReduction
+        description: >-
+          How the array is reduced to one number; absent, the array must hold exactly one value, or name in `over` the dimension of its runs.
+      over:
+        description: "The dimension whose entries are repeated runs that differ in their random draws alone. The number is then the mean over it, and the runs give the range a printed value is compared with. Excludes `reduce`."
+
+  PublishedValue:
+    class_uri: tvbo:PublishedValue
+    is_a: TargetReading
+    description: >-
+      The published side of a replication target: either a literal ``value`` printed in the paper, or a reading (``used`` and ``reduce``) of a container holding the authors' released data, never a spreadsheet read. Either way it states its ``provenance`` and its ``locus``.
+    attributes:
+      value:
+        range: float
+        description: >-
+          The number as the paper prints it. Mutually exclusive with ``used``.
+      runs:
+        range: integer
+        description: "How many runs the printed number averages, or how many participants where it is a mean over those; 1 for a single run. Unset for a number without chance."
+      uncertainty:
+        range: float
+        description: "How far the printed number may lie from the one its authors computed: the reading error of a number read off a figure. Unset, half a unit of the last digit of a printed `value`."
+      provenance:
+        range: PublishedProvenance
+        required: true
+        description: >-
+          Where the number comes from.
+      locus:
+        range: string
+        description: >-
+          Where it is printed or released (``Fig. 6 caption``, ``Source Data 4n``, a file and line of the released code).
+
+  Divergence:
+    class_uri: tvbo:Divergence
+    description: "A place where the setup that was run and the one the publication describes differ, or where the described one cannot be settled from the publication. It is an objection to the premise that the two agree, and it ends as every objection does, in an `outcome`."
+    slots:
+      - label
+    attributes:
+      id:
+        key: true
+        description: "The divergence's identifier within the study (`D3`), which prose never uses without its label."
+      between:
+        range: DivergenceBetween
+        required: true
+        description: "Which two descriptions differ."
+      where:
+        range: DivergencePlace
+        required: true
+        description: "Which part of the setup is concerned."
+      paper:
+        description: "What the publication says, with its place."
+      code:
+        description: "What the published code does, with file and line; unset where no code is published."
+      ours:
+        description: "What the study runs."
+      effect:
+        range: DivergenceEffect
+        required: true
+        description: "What it changes in the results."
+      outcome:
+        range: ObjectionOutcome
+        description: "How the objection ends."
+      evidence:
+        description: "How the effect is known: the run or the comparison that shows it."
+
+  ReportText:
+    class_uri: tvbo:ReportText
+    description: "A text of a study's report that only its author can write, under the name the outline of the report gives it."
+    attributes:
+      name:
+        key: true
+        range: string
+        description: "The `anchor` of the outline's `prose` block the text fills."
+      text:
+        range: string
+        required: true
+        description: "The text, in Markdown with citations by key."
+
+  OriginalFinding:
+    class_uri: tvbo:OriginalFinding
+    description: "A flaw of the replicated publication that is no divergence: an invalid method, an error in a figure, a table or the text, or a conclusion its evidence does not carry. It does not bear on whether a claim is replicated and is reported apart from the verdicts."
+    slots:
+      - label
+      - description
+    attributes:
+      id:
+        key: true
+        description: "The finding's identifier within the study (`F2`), which prose never uses without its label."
+      locus:
+        description: "Where the flaw stands in the publication, written as the `locus` of a claim is."
+      targets:
+        multivalued: true
+        description: "Identifiers of the study's targets whose claim it concerns."

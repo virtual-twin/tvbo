@@ -210,10 +210,16 @@ The Generic 2-Dimensional Oscillator (G2D) is a phenomenological, coupled, nonli
 $$\dot{V} = d \tau \left(I \gamma - V^{3} f + V^{2} e + V g + V c_{local} + W \alpha + c_{glob} \gamma\right) \tag{1}$$
 $$\dot{W} = \frac{d}{\tau} \left(V^{2} c + V b - W \beta + a\right) \tag{2}$$
 
+| State | Meaning | Initial value | Role |
+|:--------|:-------------------------------------------|------------:|:-----------------|
+| $V$ | V_G2D is the first state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with membrane potentials and sodium activation (FitzHugh, 1961) | 0.1 | coupling, recorded |
+| $W$ | W_G2D is the second state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with accommodation and refractoriness and considered to represent potassium activation, sodium inactivation, or both (FitzHugh, 1961) | 0.1 | recorded |
+
+**Table.** States. Generic2dOscillator.
+
+
 | Symbol | Kind | Meaning | Value |
-|:--------|:-------------------------|:-------------------------------------------|--------:|
-| $V$ | state (coupling, recorded) | V_G2D is the first state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with membrane potentials and sodium activation (FitzHugh, 1961) | 0.1 |
-| $W$ | state (recorded) | W_G2D is the second state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with accommodation and refractoriness and considered to represent potassium activation, sodium inactivation, or both (FitzHugh, 1961) | 0.1 |
+|:--------|:---------|:-------------------------------------------|--------:|
 | $I$ | parameter | Baseline shift of the cubic nullcline | 0 |
 | $a$ | parameter | Vertical shift of the configurable nullcline | 2 |
 | $\alpha$ | parameter | Constant parameter to scale the rate of feedback from the slow variable to the fast variable. | 1 |
@@ -229,25 +235,15 @@ $$\dot{W} = \frac{d}{\tau} \left(V^{2} c + V b - W \beta + a\right) \tag{2}$$
 | $b$ | coupling | Shifts the base of the connection strength while maintaining the absolute difference between different values. | 0 |
 | $a$ | coupling | Linear scaling factor of the coupled (delayed) input. | 0.05 |
 
-**Table.** Symbols of the Generic2dOscillator, including those its coupling introduces.
-
+**Table.** Parameters, including those of the coupling. Generic2dOscillator.
 
 **Coupling: c\_glob**
 
 $$c_{glob} = a \sum_{j=0}^{n_{nodes} - 1} {w}_{i,j} V_{j}{\left(t - {\tau}_{i,j} \right)} + b \tag{3}$$
 
-Each source node contributes its own state unmodified; there is no pre-synaptic transformation.
-
-**Post-synaptic:**
-
-$$c_{\text{post}} = a gx + b \tag{4}$$
-
-Incoming states: $V$; Conduction delays enabled; Symmetry: directed.
-
-
 ### Experiment 1: A whole-brain simulation
 
-87 nodes, Heun at $\Delta t$ = 0.1 ms, run for 800 ms, the first 300 ms discarded.
+*Run.* 87 nodes, coupling $b$ = 0, coupling $a$ = 0.05, conduction speed 3 mm/ms, Heun at $\Delta t$ = 0.1 ms, measured for 800 ms, after 300 ms that are left out.
 
 </details>
 

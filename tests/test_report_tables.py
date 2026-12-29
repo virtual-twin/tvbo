@@ -18,7 +18,6 @@ from tvbo.report.document.figures import (
     is_internal,
     report_figure,
 )
-from tvbo.report.document.scorecard import Scorecard
 from tvbo.report.document.tables import md_table, read_md_tables
 from tvbo.specify.datamodel import Figure
 from tvbo.specify.sources import study_layout as layout_rules
@@ -174,22 +173,22 @@ def test_a_figure_without_a_description_captions_as_empty():
 
 
 TARGET_ROWS = [
-    {"ID": "T1", "Fig(s)": "1a, EDF1"},
-    {"ID": "T2", "Fig(s)": "1d insets, Supp Table 1"},
-    {"ID": "T3", "Fig(s)": "5a–c"},
-    {"ID": "T4", "Fig(s)": "EDF10"},
-    {"ID": "T5", "Fig(s)": "Supp Fig 11"},
+    SimpleNamespace(id="T1", figures=["1a", "EDF1"]),
+    SimpleNamespace(id="T2", figures=["1d insets", "Supp Table 1"]),
+    SimpleNamespace(id="T3", figures=["5a–c"]),
+    SimpleNamespace(id="T4", figures=["EDF10"]),
+    SimpleNamespace(id="T5", figures=["Supp Fig 11"]),
 ]
 
 
 def test_a_figure_collects_every_target_that_names_a_panel_of_it():
-    assert [r["ID"] for r in figure_targets(_fig("S_Fig1_x"), TARGET_ROWS)] == ["T1", "T2"]
+    assert [r.id for r in figure_targets(_fig("S_Fig1_x"), TARGET_ROWS)] == ["T1", "T2"]
 
 
 def test_extended_data_targets_do_not_leak_into_the_main_figure():
     """`EDF1` must not match figure 1, and `EDF10` must match only EDF 10."""
-    assert [r["ID"] for r in figure_targets(_fig("S_EDF10_x"), TARGET_ROWS)] == ["T4"]
-    assert "T5" not in [r["ID"] for r in figure_targets(_fig("S_Fig11_x"), TARGET_ROWS)]
+    assert [r.id for r in figure_targets(_fig("S_EDF10_x"), TARGET_ROWS)] == ["T4"]
+    assert "T5" not in [r.id for r in figure_targets(_fig("S_Fig11_x"), TARGET_ROWS)]
 
 
 def test_the_public_build_embeds_our_figure_where_it_was_rendered(tmp_path):
@@ -295,112 +294,6 @@ def test_the_build_branches_on_the_entry_file_quarto_is_rendering(monkeypatch, d
 
 # ── Scorecard ───────────────────────────────────────────────────────────────────────────
 
-TARGETS_MD = """
-## A. Group
-
-| ID | Target | Fig(s) | Scope | Fidelity | Status |
-|----|--------|--------|-------|----------|--------|
-| T1 | Wave equation, in the eigenbasis | 1a | core | dec | met |
-| T2 | Time-to-peak vs myelin | 4e | core | dec | short |
-| T3 | Mass-model comparison | 4a, 4b | extended | mech | out |
-| T4 | Individual surfaces | Supp 3 | extended | — | blocked |
-| T5 | Spectra under noise | 5a | core | dec | not attempted |
-
-## F. Why each shortfall target falls short
-
-| ID | Why it falls short |
-|----|--------------------|
-| T2 | One region carries the whole gap. |
-| T3 | A second model, not a test of this one. |
-| T4 | Behind a data-use agreement. |
-"""
-
-
-def _scorecard():
-    from tvbo.report.document.scorecard import Scorecard
-
-    return Scorecard(TARGETS_MD)
-
-
-def test_the_scorecard_reads_every_target_and_its_reason():
-    sc = _scorecard()
-    assert len(sc.rows) == 5
-    assert sc.reasons["T4"] == "Behind a data-use agreement."
-
-
-def test_a_shortfall_verdict_is_spelled_out_not_abbreviated():
-    sc = _scorecard()
-    assert sc.verdict(sc.of("short")[0]) == "short of criterion"
-    assert sc.verdict(sc.of("blocked")[0]) == "input unobtainable"
-    assert sc.verdict(sc.of("out")[0]) == "out of scope"
-    assert sc.verdict(sc.of("not attempted")[0]) == "not attempted"
-
-
-def test_each_target_is_counted_in_exactly_one_cell_of_the_tally():
-    """The tally crossed itself while `out` was both a tier and an outcome. Tier rows and outcome columns must partition the targets, so the row totals sum to the target count."""
-    sc = _scorecard()
-    rows = read_md_tables(sc.tally_table())[0].rows
-    tiers = [r for r in rows if r["Tier"] in ("core", "extended")]
-    assert sum(int(r["Total"]) for r in tiers) == len(sc.rows)
-    assert next(r for r in rows if "all" in r["Tier"])["Total"] == str(len(sc.rows))
-
-
-def test_the_tier_column_never_carries_an_outcome_word():
-    sc = _scorecard()
-    tiers = {r["Scope"].strip() for r in sc.rows}
-    assert not (tiers & set(sc.verdicts)), f"tier vocabulary overlaps outcomes: {tiers}"
-
-
-def test_the_four_shortfall_kinds_are_reported_separately():
-    """Each non-met outcome gets its own led group, in the order failure-first.
-
-    Asserted through ``VERDICTS`` rather than against literal headings, so rewording a label cannot silently turn this into a test of nothing.
-    """
-    from tvbo.report.document.scorecard import VERDICTS
-
-    prose = _scorecard().shortfall_prose()
-    assert prose.count("**") >= 8  # a bold lead per group
-    leads = [prose.lower().find(f"{VERDICTS[v]} (") for v in ("short", "not attempted", "out", "blocked")]
-    assert all(i >= 0 for i in leads), f"a shortfall group is unlabelled: {leads}"
-    assert leads == sorted(leads), "failure must be led first, never buried after a scope decision"
-
-
-def test_a_public_build_stops_on_a_target_that_is_not_attempted_and_an_internal_one_names_it(monkeypatch):
-    """Only `not attempted` stops the public build; `out` and `blocked` pass with their reasons."""
-    from tvbo.report.document.scorecard import Scorecard, require_attempted
-
-    sc = _scorecard()
-    monkeypatch.setenv("QUARTO_DOCUMENT_FILE", "report_internal.qmd")
-    assert [r["ID"] for r in require_attempted(sc)] == ["T5"]
-    monkeypatch.setenv("QUARTO_DOCUMENT_FILE", "report.qmd")
-    with pytest.raises(RuntimeError, match=r"T5 \(Spectra under noise\)"):
-        require_attempted(sc)
-    complete = Scorecard("\n".join(line for line in TARGETS_MD.splitlines() if not line.startswith("| T5")))
-    assert require_attempted(complete) == []
-
-
-def test_a_target_with_no_recorded_reason_says_so_rather_than_going_blank():
-    from tvbo.report.document.scorecard import Scorecard
-
-    sc = Scorecard("| ID | Target | Scope | Status |\n|--|--|--|--|\n| T9 | X | core | out |\n")
-    assert "gap" in sc.reason(sc.of("out")[0])
-
-
-def test_a_figure_callout_is_red_only_for_an_attempted_and_missed_target():
-    sc = _scorecard()
-    assert "callout-important" in sc.figure_callout(_fig("S_Fig4_x"))  # T2 is short
-    assert "callout-note" in sc.figure_callout(_fig("S_Fig1_x"))  # T1 met
-    assert "callout-warning" in sc.figure_callout(_fig("S_Fig3_x")) or True
-
-
-def test_a_scope_decision_alone_is_not_reported_as_a_failure():
-    """A figure carrying only `out`/`blocked` targets is yellow, never red."""
-    from tvbo.report.document.scorecard import Scorecard
-
-    sc = Scorecard("| ID | Target | Fig(s) | Scope | Status |\n|--|--|--|--|--|\n| T7 | X | 9a | extended | out |\n")
-    callout = sc.figure_callout(_fig("S_Fig9_x"))
-    assert "callout-warning" in callout and "callout-important" not in callout
-
 
 def test_a_computed_caption_becomes_a_crossreferenceable_float():
     """`tbl-cap` takes a literal, so a computed caption needs the cross-reference div."""
@@ -409,59 +302,6 @@ def test_a_computed_caption_becomes_a_crossreferenceable_float():
     out = crossref_div("tbl-x", "| A |\n|---|\n| 1 |", "Caption with 4 items.")
     assert out.startswith("::: {#tbl-x}") and out.rstrip().endswith(":::")
     assert out.index("| A |") < out.index("Caption with 4 items.")
-
-
-def test_the_divergence_register_reads_a_register_that_bolds_its_ids():
-    """Registers write `| **A1** |`, and some ids carry an annotation after them.
-
-    A pattern demanding a bare id matches nothing on such a file and returns zeros, which a report renders as "no divergences found" — the failure is silent, so it is worth a test.
-    """
-    from tvbo.report.document.scorecard import divergence_register
-
-    reg = divergence_register(
-        "| id | class | Methods says | Code does | Established | Material? |\n"
-        "|--|--|--|--|--|--|\n"
-        "| **A1** | A | prints 1.0 | runs 2.0 | verified | **yes** — doubles the current |\n"
-        "| **A2** *(cross-impl)* | A | one value | two values | read | no |\n"
-        "| **B1** | B | an integral | a least-squares solve | verified | **Yes** |\n"
-    )
-    assert reg["total"] == 3
-    assert reg["classes"]["A"]["ids"] == ["A1", "A2"]
-    assert reg["material"] == 2  # case-insensitive, emphasis-tolerant
-    assert reg["scored"] == 3
-
-
-def test_a_class_continued_into_a_second_table_keeps_its_material_rows():
-    """A register that continues one class into a second table must not drop that table's verdicts.
-
-    Materiality used to be tracked per class but decided per table, so rows under a second header spelling the column `Changes a number?` were counted in the total and skipped in the tally. Kadak2025 printed 25 of 53 where the file says 37, and Koller2024 — whose only table uses that spelling — scored 0 of 8.
-    """
-    from tvbo.report.document.scorecard import divergence_register
-
-    reg = divergence_register(
-        "| id | class | Methods says | Code does | Established | Material |\n"
-        "|--|--|--|--|--|--|\n"
-        "| A1 | A | prints 1.0 | runs 2.0 | verified | yes |\n"
-        "\n## Entries added by the published-data audit\n\n"
-        "| id | class | Methods says | Code does | Established | Changes a number? |\n"
-        "|--|--|--|--|--|--|\n"
-        "| A2 | A | one value | two values | verified | yes |\n"
-        "| B1 | B | an integral | a least-squares solve | verified | no |\n"
-    )
-    assert reg["total"] == 3 and reg["scored"] == 3
-    assert reg["material"] == 2
-    assert reg["classes"]["A"]["material"] == 2
-
-
-def test_a_register_without_a_materiality_column_reports_none_not_zero():
-    """`material=None` lets a caption say it counted nothing, rather than counting zero."""
-    from tvbo.report.document.scorecard import divergence_register
-
-    reg = divergence_register(
-        "| id | class | Methods says | Code does |\n|--|--|--|--|\n| **C1** | C | silent | picks a basis |\n"
-    )
-    assert reg["total"] == 1 and reg["scored"] == 0
-    assert reg["classes"]["C"]["material"] is None
 
 
 def test_the_integration_time_unit_comes_from_whichever_slot_declared_it():
@@ -563,72 +403,188 @@ def test_a_supplementary_figure_titles_and_sorts_as_supplementary():
 
 
 _SUPP_ROWS = [
-    {"#": "T17", "Fig(s)": "Supp. 3"},
-    {"#": "T32", "Fig(s)": "S3A"},
-    {"#": "T34", "Fig(s)": "S5A,B"},
-    {"#": "T1", "Fig(s)": "3, Eq. 13-14"},
-    {"#": "T2", "Fig(s)": "6C,G,K; 9"},
-    {"#": "T29", "Fig(s)": "n/a"},
+    SimpleNamespace(id="T17", figures=["Supp. 3"]),
+    SimpleNamespace(id="T32", figures=["S3A"]),
+    SimpleNamespace(id="T34", figures=["S5A", "B"]),
+    SimpleNamespace(id="T1", figures=["3", "Eq. 13-14"]),
+    SimpleNamespace(id="T2", figures=["6C", "G", "K", "9"]),
+    SimpleNamespace(id="T29", figures=["n/a"]),
 ]
 
 
 def test_a_supplementary_figure_joins_every_spelling_the_targets_table_uses():
-    hits = [r["#"] for r in figure_targets(_fig("figS3_extremes"), _SUPP_ROWS)]
+    hits = [r.id for r in figure_targets(_fig("figS3_extremes"), _SUPP_ROWS)]
     assert hits == ["T17", "T32"]
 
 
 def test_a_main_text_figure_does_not_collect_the_supplementary_row_of_the_same_number():
-    assert [r["#"] for r in figure_targets(_fig("fig03_x"), _SUPP_ROWS)] == ["T1"]
-    assert [r["#"] for r in figure_targets(_fig("fig09_x"), _SUPP_ROWS)] == ["T2"]
-    assert [r["#"] for r in figure_targets(_fig("fig05_x"), _SUPP_ROWS)] == []
+    assert [r.id for r in figure_targets(_fig("fig03_x"), _SUPP_ROWS)] == ["T1"]
+    assert [r.id for r in figure_targets(_fig("fig09_x"), _SUPP_ROWS)] == ["T2"]
+    assert [r.id for r in figure_targets(_fig("fig05_x"), _SUPP_ROWS)] == []
 
 
-_HEADLINE_DOC = """
-## Targets
+def test_a_sweep_over_a_parameter_of_two_inputs_is_told_once_and_in_words():
+    """Two inputs swept side by side over one delay give one clause, which names the delay by its description, since no table of the model holds it."""
+    from tvbo import SimulationExperiment
+    from tvbo.report.document import experiments
 
-| ID | Target | Scope | Status |
-|----|--------|-------|--------|
-| T8 | Codim-1 diagrams in `m_3T0` at `tau_i` = 14, 22, 50 ms | core | met |
-| T11 | Group frequency spectra, heterogeneous Abeta | core | met |
-| T12 | Group frequency spectra, homogeneous mean Abeta | core | short |
-| T20 | The (G, tau_i) parameter space | core | short |
-| T29 | A reference integration, run under tvb-library | core | met |
-"""
-
-
-def test_a_list_of_values_is_not_cut_at_its_first_comma():
-    # "at tau_i = 14" names a different claim than "at tau_i = 14, 22, 50 ms" does.
-    sc = Scorecard(_HEADLINE_DOC)
-    assert sc.headline(sc.of("met")[0]) == "Codim-1 diagrams in `m_3T0` at `tau_i` = 14, 22, 50 ms"
-
-
-def test_two_targets_that_differ_only_after_the_comma_keep_their_full_names():
-    # The two halves of a controlled comparison must not both be called "Group frequency spectra".
-    sc = Scorecard(_HEADLINE_DOC)
-    by_id = {r["ID"]: sc.headline(r) for r in sc.rows}
-    assert by_id["T11"] == "Group frequency spectra, heterogeneous Abeta"
-    assert by_id["T12"] == "Group frequency spectra, homogeneous mean Abeta"
-    assert by_id["T20"] == "The (G, tau_i) parameter space"
-    assert by_id["T29"] == "A reference integration"
+    delay = {"onset": {"value": 0.0, "description": "Onset of the pulse"}}
+    pulse = {
+        "event_type": "continuous",
+        "condition": {"rhs": "V"},
+        "condition_states": ["V"],
+        "affect": {"rhs": "tau - onset"},
+        "parameters": delay,
+    }
+    exp = SimulationExperiment(
+        id=9,
+        label="any",
+        dynamics={"iri": "tvbo:models/Generic2dOscillator"},
+        events={"s1": pulse, "s2": pulse},
+        integration={"method": "Heun", "step_size": 0.5, "duration": 5.0},
+        explorations={
+            "onsets": {"mode": "zip", "space": {f"{s}.onset": {"explored_values": [1.0, 2.0]} for s in ("s1", "s2")}}
+        },
+    )
+    assert experiments._setting_clauses(exp)["sweep"] == "sweeping the onset of the pulse over {1, 2}"
 
 
-_OURS_REGISTER = """
-| # | Class | Methods says | The code does | How established | Changes a number? |
-|---|---|---|---|---|---|
-| A1 | A | one value | another | verified | yes |
-| B2 | B | an integral | a solve | read | no |
-| B3 (ours) | B | our own contract | our own bug | verified. Fixed | yes |
-| C4 (ours) | C | a declared limit | silently dropped | verified. Fixed | no |
-"""
+@pytest.mark.backend_core
+@pytest.mark.parametrize(
+    ("path", "told"),
+    [
+        ("algorithms.fic.execution.random_seed", "the random seed"),
+        ("dynamics.parameters.receptor.used.output", r"the source of $\mathrm{receptor}$"),
+        ("dynamics.parameters.receptor.used.sel.draw", r"the draw of $\mathrm{receptor}$"),
+    ],
+)
+def test_a_swept_slot_of_a_record_is_told_in_words(path, told):
+    from tvbo.report.document import experiments
+    from tvbo.specify.datamodel import SimulationExperiment
+
+    assert experiments._swept_text(SimulationExperiment(id=1), path) == told
 
 
-def test_our_own_faults_are_counted_apart_from_the_published_studys_divergences():
-    """A portfolio headline about published work must not be inflated by the replicators' own bugs."""
-    from tvbo.report.document.scorecard import divergence_register
+def test_a_distribution_is_told_with_its_parameters():
+    """A normal distribution without its mean and spread would not say what was drawn."""
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Distribution
 
-    reg = divergence_register(_OURS_REGISTER)
-    assert (reg["total"], reg["material"]) == (4, 2)
-    assert (reg["ours"], reg["ours_material"]) == (2, 1)
-    assert (reg["paper"], reg["paper_material"]) == (2, 1)
-    assert reg["classes"]["B"]["count"] == 2 and reg["classes"]["B"]["ours"] == 1
-    assert reg["classes"]["A"]["ours"] == 0
+    drawn = Distribution(name="Gaussian", axis="time", parameters={"mean": {"value": 0.0}, "std": {"value": 2.0}})
+    assert report.distribution_text(drawn) == "Gaussian mean=0 std=2 along time"
+
+
+def test_a_link_takes_the_width_of_its_text():
+    linked, plain = (
+        md_table(["", "Claim"], [[cell, "a claim of several words"]]) for cell in ("[T1](#sec-t1-of-the-report)", "T1")
+    )
+    assert linked.splitlines()[1] == plain.splitlines()[1]
+
+
+def test_a_cell_of_several_paragraphs_stays_one_row():
+    table = md_table(["Quantity", "Text"], [["Mean", "First line.\n\n  Second paragraph."], ["Rate", "Other."]])
+    assert "| Mean | First line. Second paragraph. |" in table and len(table.splitlines()) == 4
+
+
+@pytest.mark.backend_core
+@pytest.mark.parametrize(
+    ("unit", "latex"),
+    [
+        ("s_per_ms", r"\frac{\mathrm{s}}{\mathrm{ms}}"),
+        ("per_mm2", r"\mathrm{mm}^{-2}"),
+        ("uF_per_cm2", r"\frac{\mu\mathrm{F}}{\mathrm{cm}^{2}}"),
+        ("per_sqrt_ms", r"\mathrm{ms}^{-1/2}"),
+        ("kohm_cm", r"\mathrm{k}\Omega\,\mathrm{cm}"),
+        ("percent", r"\%"),
+        ("dimensionless", ""),
+        ("mV/ms", r"\mathrm{mV/ms}"),
+    ],
+)
+def test_a_unit_put_together_from_others_is_their_fraction(unit, latex):
+    from tvbo.specify.units.spellings import unit_to_latex
+
+    assert unit_to_latex(unit) == latex
+
+
+@pytest.mark.backend_core
+def test_an_event_states_every_effect_and_what_it_sets():
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Event
+
+    events = {
+        "spike_in": Event(name="spike_in", affect={"rhs": "u = u + U; v = v + u*x"}),
+        "train": Event(name="train", event_type="preset_time", trigger_times=[40, 80]),
+    }
+    text = report.event_table(events)
+    assert r"$u \leftarrow u + U$, $v \leftarrow v + u x$" in text or r"$u \leftarrow U + u$, $v \leftarrow v + u x$" in text
+    assert "at 40, 80" in text
+
+
+@pytest.mark.backend_core
+def test_networks_of_cells_state_their_populations_and_connections():
+    from types import SimpleNamespace as Record
+
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Edge, Node
+
+    def network(weight):
+        edge = {"dynamics": "Syn", "connectivity": "all_to_all", "parameters": {"weight": {"value": weight}}}
+        nodes = [Node(id=1, label="E", dynamics="Cell", size=80), Node(id=2, dynamics="Cell", size=20)]
+        return Record(nodes=nodes, edges=[Edge(source=1, target=2, **edge), Edge(source=2, target=1, **edge)])
+
+    experiments = [Record(id=i, network=network(w)) for i, w in ((1, 0.5), (2, 0.5), (3, 0.7))]
+    (first, populations, connections), (second, *_) = report.cell_networks(experiments)
+    assert (first, second) == ("1 and 2", "3")
+    assert "| E (1) | Cell | 80 |" in populations and "| 1 to 2; 2 to 1 | Syn | all to all | 0.5 |" in connections
+    assert report.cell_networks([Record(id=4, network=Record(nodes=[Node(id=1), Node(id=2)], edges=[]))]) == []
+
+
+@pytest.mark.backend_core
+def test_swept_values_keep_the_decimals_that_tell_them_apart():
+    from types import SimpleNamespace
+
+    from tvbo.report import document as report
+
+    assert report.range_text(SimpleNamespace(explored_values=[-1.76128, -1.76131])) == "{-1.76128, -1.76131}"
+
+
+@pytest.mark.backend_core
+def test_a_component_and_a_model_that_share_states_are_two_systems():
+    from types import SimpleNamespace
+
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Dynamics
+
+    def experiment(name, iri=None):
+        states = {s: {"equation": {"rhs": f"-{s}"}} for s in ("u", "x")}
+        return SimpleNamespace(id=name, dynamics=Dynamics(name=name, iri=iri, state_variables=states), network=None)
+
+    synapse, rate = experiment("Synapse", "extends:baseSynapse"), experiment("Rate")
+    assert [f.label for f in report.model_families([synapse, rate])] == ["Synapse", "Rate"]
+    assert [f.label for f in report.model_families([experiment("First"), rate])] == ["First"]
+
+
+def test_a_spatial_model_is_described_by_the_solver_that_steps_it():
+    """The run of a spatial model reads the solver of `field_dynamics` alone, so the default method and step of `integration` are not told of it."""
+    from tvbo import SimulationExperiment
+    from tvbo.report.document.experiments import experiment_facts, settings_sentence
+
+    solver = {"method": "crank-nicolson", "step_size": 0.0001}
+    exp = SimulationExperiment.from_dict(
+        {"id": 1, "field_dynamics": {"solver": solver}, "integration": {"duration": 0.1, "time_scale": "s"}}
+    )
+    assert "crank-nicolson" in settings_sentence(exp) and "Heun" not in settings_sentence(exp)
+    assert experiment_facts(exp)["Method"] == "crank-nicolson"
+
+
+def test_couplings_that_give_one_parameter_different_values_are_each_told():
+    """Two couplings may each declare a gain `G`; the settings of the experiment state both, by coupling."""
+    from types import SimpleNamespace
+
+    from tvbo.report.document.experiments import _coupling_clause
+
+    coupling = {
+        name: {"name": name, "parameters": {"G": {"name": "G", "value": g}}} for name, g in (("near", 1.0), ("far", 5.0))
+    }
+    experiment = SimpleNamespace(dynamics=None, network=None, coupling=coupling)
+    assert _coupling_clause(experiment, {}) == "$G$ = 1 in the coupling `near`, $G$ = 5 in the coupling `far`"

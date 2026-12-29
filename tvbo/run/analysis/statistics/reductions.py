@@ -100,3 +100,19 @@ def table_to_array(table, fields: list, value: str):
         )
     cube = table.set_index(list(fields))[value].astype(float).sort_index().to_xarray()
     return cube.assign_coords({f: cube[f].astype(str) for f in fields if cube[f].dtype == object})
+
+
+def bootstrap_weights(n_runs: int, dim: str, resamples: int = 2000, seed: int = 0):
+    """The weight of every run in each of *resamples* bootstrap samples: how often the run is drawn when *n_runs* runs are drawn from the *n_runs* there are with replacement, over their number.
+
+    A mean over the runs becomes its bootstrap distribution when it is written as the sum of the values times these weights along *dim*, and so does every number computed from such a mean, whose percentiles over ``resample`` are its confidence bounds. The draws depend on *seed* and *n_runs* only, so quantities of one set of runs are resampled together. Fewer than two runs are refused.
+
+    Returns:
+        The weights over ``resample`` and *dim*, without labels, since every run is drawn alike; each row sums to 1.
+    """
+    import xarray as xr
+
+    if n_runs < 2:
+        raise ValueError(f"the spread between runs needs two of them, got n_runs={n_runs}.")
+    counts = np.random.default_rng(seed).multinomial(n_runs, np.full(n_runs, 1 / n_runs), size=resamples)
+    return xr.DataArray(counts / n_runs, dims=["resample", dim])

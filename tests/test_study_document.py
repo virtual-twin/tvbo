@@ -357,3 +357,8 @@ def test_a_run_returns_every_nested_result_at_every_depth(tmp_path, monkeypatch)
     (tmp_path / "study.yaml").write_text("citekey: Outer\ntitle: Outer\nstudies:\n  - !include mid/study.yaml\n")
     result = SimulationStudy.from_file(str(tmp_path / "study.yaml")).run()
     assert list(result.studies["Mid"].studies) == ["Inner"]
+
+
+def test_a_block_of_a_report_is_refused_in_a_document():
+    with pytest.raises(ValueError, match="a prose block belongs to the outline of a report"):
+        study_document._block(None, SimpleNamespace(kind="prose"), 1)

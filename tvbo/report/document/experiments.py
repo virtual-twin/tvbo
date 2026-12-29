@@ -3,14 +3,24 @@
 import re
 from typing import NamedTuple
 
-from tvbo.report.document.equations import source_text
+from tvbo.report.document.equations import coupling_of, source_text
+from tvbo.report.document.models import experiment_models
 from tvbo.report.document.tables import table_or_prose
 from tvbo.report.document.values import (
+    capital,
+    clause,
+    display_symbol,
+    format_number,
     id_text,
+    listed,
+    meaning,
     name_items,
+    plural,
     present,
     range_text,
     reference_text,
+    sentence,
+    setting_text,
     source_name,
     speed_text,
     symbol_latex,
@@ -18,18 +28,37 @@ from tvbo.report.document.values import (
     told_by_span,
     value_text,
 )
+from tvbo.specify.elaboration.connections import connections_delayed
+from tvbo.specify.elaboration.nodes import node_dynamics_name
+from tvbo.specify.elaboration.noise import noise_processes, noise_sigmas
 from tvbo.specify.records import as_list, slot_of
+
+_SAMPLING_PHRASES = {
+    "period": lambda value, unit: f"one sample per {time_text(float(value), unit)}",
+    "downsample": lambda value, unit: f"downsampled to one sample per {time_text(float(value), unit)}",
+    "aggregation": lambda value, unit: f"{value} over time",
+    "modality": lambda value, unit: f"as a {value} signal",
+}
+
+
+class _ObservationRow(NamedTuple):
+    """What the recipe says about one observation, as text; `read` is the model expression a primary one reads, and `sampling` stays ``(label, value)`` pairs so that the table can drop those every observation shares."""
+
+    label: str
+    source: str
+    read: str
+    sampling: tuple[tuple[str, str], ...]
+    steps: str
+    description: str
 
 
 def study_sweeps(experiments):
-    """Every parameter any of these experiments sweeps, mapped to its range.
+    """The parameters that every one of *experiments* sweeps, mapped to the range the last gives them.
 
-    A parameter one experiment sweeps is not well described by the single value another happens to hold it at, so the symbol table shows the range instead.
+    Such a parameter never holds the model's value, so the symbol table shows the range. One that only some of them sweep keeps its value there, and the settings of those experiments give the range.
     """
-    merged = {}
-    for exp in experiments:
-        merged.update({k: v for k, v in sweep_axes(exp).items() if v})
-    return merged
+    ranges = [{k: v for k, v in sweep_axes(exp).items() if v} for exp in experiments]
+    return {k: v for k, v in ranges[-1].items() if all(k in r for r in ranges)} if ranges else {}
 
 
 def _axis_range(axis):
@@ -62,17 +91,8 @@ def sweep_axes(experiment):
 
     ``explorations`` is keyed by name, so iterate the values: iterating the mapping walks the keys, and a string has no slots, which is the other half of why this was empty.
     """
-    from tvbo.run.cells import slots_written
-
-    def swept(path):
-        match slots_written(experiment, path):
-            case [("dynamics", "parameters", name, "value")]:
-                return name
-            case _:
-                return path
-
     return {
-        swept(str(slot_of(axis, "parameter", None) or name)): _axis_range(axis)
+        _axis_name(experiment, name, axis): _axis_range(axis)
         for exploration in as_list(slot_of(experiment, "explorations", None))
         for name, axis in name_items(slot_of(exploration, "space", None))
     }
@@ -130,6 +150,13 @@ def _run_frame(experiment):
     return net, integ, _integration_unit(integ), nodes
 
 
+def _stepping(experiment) -> tuple:
+    """``(method, step size)`` the run of an experiment steps by, None for one it does not state: those of the solver of its spatial model (``field_dynamics``), whose run reads no other, else those of its ``integration``."""
+    field = slot_of(experiment, "field_dynamics", None)
+    solver = slot_of(experiment, "integration") if field is None else slot_of(field, "solver")
+    return slot_of(solver, "method", None), slot_of(solver, "step_size", None)
+
+
 def experiment_facts(experiment, shared_parameters=(), told=None):
     """Ordered ``{column: cell}`` of everything an experiment can differ from its siblings in.
 
@@ -144,10 +171,16 @@ def experiment_facts(experiment, shared_parameters=(), told=None):
     facts = {"Exp": str(slot_of(experiment, "id", "")), "Fig": reference_text(experiment)}
     facts["Nodes"] = "" if nodes is None else str(nodes)
     facts["Delays"] = _delay_text(net, unit)
-    facts["Method"] = str(slot_of(integ, "method", "") or "")
-    facts["$\\Delta t$"] = time_text(slot_of(integ, "step_size", None), unit)
-    facts["Duration"] = time_text(slot_of(integ, "duration", None), unit)
-    facts["Transient"] = time_text(slot_of(integ, "transient_time", None), unit)
+    continued = bool(as_list(slot_of(experiment, "continuations", None)))
+    method, step = _stepping(experiment)
+    facts["Method"] = "continuation" if continued else str(method or "")
+    times = {
+        "$\\Delta t$": step,
+        "Duration": slot_of(integ, "duration", None),
+        "Transient": slot_of(integ, "transient_time", None),
+    }
+    for column, time in times.items():
+        facts[column] = "" if continued else time_text(time, unit)
 
     params = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", {})))
     for name in sorted(shared_parameters):
@@ -199,32 +232,16 @@ def experiment_title(experiment):
     return stripped or label or "simulation"
 
 
-def settings_sentence(experiment):
-    """The factual half of an experiment's paragraph, composed from what it declares.
+def settings_sentence(experiment, shared=None):
+    """The factual half of an experiment's paragraph, composed from what it declares, less what *shared* (:func:`shared_settings`) already states for it.
 
-    Solver, step, duration, transient, network size and swept range are stated here so a recipe's authored ``description:`` never has to restate them — the numbers a description repeats are the numbers that go stale when the recipe changes. What the description says about *why* an experiment exists is left untouched.
+    Solver, step, duration, transient, network size and swept range are stated here so a recipe's authored ``description:`` never has to restate them — the numbers a description repeats are the numbers that go stale when the recipe changes. What the description says about *why* an experiment exists is left untouched. A shared setting the experiment lacks is told as absent, but for a count of nodes it does not declare and a coupling whose parameters its sweep moves or its model repeats.
     """
-    _, integ, unit, nodes = _run_frame(experiment)
-    clauses = []
-    if nodes:
-        clauses.append(f"{nodes} node" + ("s" if int(nodes) != 1 else ""))
-    if slot_of(integ, "method", None):
-        step = time_text(slot_of(integ, "step_size", None), unit)
-        clauses.append(f"{slot_of(integ, 'method')} at $\\Delta t$ = {step}" if step else str(slot_of(integ, "method")))
-    if slot_of(integ, "duration", None) is not None:
-        clauses.append(f"run for {time_text(slot_of(integ, 'duration'), unit)}")
-    if slot_of(integ, "transient_time", None):
-        clauses.append(f"the first {time_text(slot_of(integ, 'transient_time'), unit)} discarded")
-    swept = sweep_axes(experiment)
-    if swept:
-        clauses.append(
-            "sweeping "
-            + ", ".join(f"${symbol_latex(a.split('.')[-1])}$" + (f" over {r}" if r else "") for a, r in swept.items())
-        )
-    if not clauses:
-        return ""
-    sentence = ", ".join(clauses) + "."
-    return sentence[:1].upper() + sentence[1:]
+    shared = shared or {}
+    own = _setting_clauses(experiment)
+    untold = {"nodes"} | ({"coupling"} if _run_frame(experiment)[3] != 1 and coupling_of([experiment]) else set())
+    missing = [f"no {key}" for key in shared if key not in own and key not in untold]
+    return sentence(", ".join([told for key, told in own.items() if shared.get(key) != told] + missing))
 
 
 _SAMPLING_SLOTS = (
@@ -266,63 +283,280 @@ def pipeline_text(pipeline):
 
 
 def _observation_row(name, obs, observed_names):
-    """One observation's cells, primary or derived — the two differ only in *Source*.
-
-    Sampling arrives as ``(label, value)`` pairs rather than joined text so the table can drop the ones every observation shares.
-    """
+    """The row of one observation, primary or derived from those in *observed_names*."""
     names = [str(slot_of(s, "name", None) or s) for s in as_list(slot_of(obs, "source", None) or None)]
     derived = any(n in observed_names for n in names)
-    sampling = tuple(
-        (label, str(slot_of(obs, attr))) for attr, label in _SAMPLING_SLOTS if slot_of(obs, attr, None) is not None
-    )
-    return (
-        str(slot_of(obs, "label", None) or name),
-        ", ".join(names) if derived else source_text(names),
-        sampling,
-        pipeline_text(slot_of(obs, "pipeline", [])),
-        str(slot_of(obs, "description", "") or ""),
+    source = ", ".join(names) if derived else source_text(names)
+    return _ObservationRow(
+        label=str(slot_of(obs, "label", None) or name),
+        source=source,
+        read="" if derived or "`" in source else source,
+        sampling=tuple(
+            (label, str(slot_of(obs, attr))) for attr, label in _SAMPLING_SLOTS if slot_of(obs, attr, None) is not None
+        ),
+        steps=pipeline_text(slot_of(obs, "pipeline", [])),
+        description=str(slot_of(obs, "description", "") or "").strip(),
     )
 
 
 class Observations(NamedTuple):
-    """What a study records: the grid, the settings it shares, and its long-form notes."""
+    """What a study records: the table and the settings all its rows share."""
 
     table: str
     shared: str
-    notes: str
 
 
-def observation_table(experiments):
-    """Everything the study records, as one table plus the prose the table cannot hold.
+def observation_table(experiments, known=()):
+    """Everything the study records, one row per way of obtaining it: ``Quantity | Experiments | How it is obtained``.
 
-    Primary and derived observations share a column set — a derived one names source observations where a primary one names a state expression — so they merge into one table rather than two half-empty ones. Identical observations collapse onto a single row listing the experiments that declare them, which is where the real duplication sits: a ten-experiment study usually records the same two things ten times.
-
-    Three things keep the grid dense, measured across the studies that have the widest ones (Deco2014's 29 observations, Schirner2023's 34):
-
-    - **Shared settings are lifted out.** A sampling setting every observation agrees on is stated once instead of per row. The one that matters is ``time_unit``: a study declares its clock once, so the same value repeated on every one of those 63 rows said nothing that the line above the table could not.
-    - **Sampling and pipeline are one column.** Each was under half full and they are complementary: both answer *how the raw state becomes the reported quantity*.
-      Apart they left a 34 %-empty grid; merged, ``Reduction`` fills 66–91 %.
-    - **Descriptions become prose.** They are paragraphs — the Balloon–Windkessel note runs to four lines — in a column filled by 12 % of Schirner2023's rows. As a cell they widen the table for everyone; below it they read as text.
+    Primary and derived observations share the table. Observations obtained the same way in the same experiments share a row, so a quantity recorded in four frequency bands is described once. A row reads as the recipe describes it, with the expression a primary observation reads and its sampling; one without a description names its source and the steps of its pipeline. A sampling setting every observation agrees on is told once, in `shared`. What the experiments *known*, described elsewhere, record as well is left out.
     """
-    rows = {}
-    for exp in experiments:
+    declared: dict[tuple, list[str]] = {}
+    told = set()
+    for exp in [*known, *experiments]:
         observations = slot_of(exp, "observations", None) or {}
-        observed = set(dict(name_items(observations)))
+        observed, unit = set(dict(name_items(observations))), _run_frame(exp)[2]
         for name, obs in name_items(observations):
-            cells = _observation_row(name, obs, observed)
-            rows.setdefault(cells, []).append(str(slot_of(exp, "id", "")))
-    if not rows:
-        return Observations("", "", "")
+            recorded = (_observation_row(name, obs, observed), unit)
+            if any(exp is other for other in known):
+                told.add(recorded)
+            elif recorded not in told:
+                declared.setdefault(recorded, []).append(str(slot_of(exp, "id", "")))
+    if not declared:
+        return Observations("", "")
 
-    per_row = [dict(cells[2]) for cells in rows]
-    shared = {k: v for k, v in per_row[0].items() if all(r.get(k) == v for r in per_row)}
+    samplings = [dict(row.sampling) for row, _ in declared]
+    shared = {k: v for k, v in samplings[0].items() if all(sampling.get(k) == v for sampling in samplings)}
 
-    def _reduction(cells):
-        return "; ".join(part for part in (", ".join(f"{k}={v}" for k, v in cells[2] if k not in shared), cells[3]) if part)
+    def obtained(row, unit):
+        unit = dict(row.sampling).get("scale", unit)
+        sampling = [
+            _SAMPLING_PHRASES[k](v, unit) if k in _SAMPLING_PHRASES else f"{k} = {v}"
+            for k, v in row.sampling
+            if k not in shared
+        ]
+        if not row.description:
+            return "; ".join(filter(None, [row.source, *sampling, row.steps]))
+        facts = "; ".join([*([f"from {row.read}"] if row.read else []), *sampling])
+        return f"{row.description} ({capital(facts)}.)" if facts else row.description
 
+    rows: dict[tuple[str, str], list[str]] = {}
+    for (row, unit), ids in declared.items():
+        rows.setdefault((id_text(ids), obtained(row, unit)), []).append(row.label)
     table = table_or_prose(
-        ["Observation", "Experiments", "Source", "Reduction"],
-        [[cells[0], id_text(ids), cells[1], _reduction(cells)] for cells, ids in rows.items()],
+        ["Quantity", "Experiments", "How it is obtained"],
+        [[_joined_labels(labels), ids, text] for (ids, text), labels in rows.items()],
+        col_cap=110,
     )
-    notes = "\n\n".join(f"**{cells[0]}.** {cells[4]}" for cells in rows if cells[4])
-    return Observations(table, ", ".join(f"{k} = {v}" for k, v in shared.items()), notes)
+    return Observations(table, ", ".join(f"{k} = {v}" for k, v in shared.items()))
+
+
+def _joined_labels(labels):
+    """*labels* as one text, those that differ only after their last comma told once: ``Similarity, delta band`` and ``Similarity, theta band`` as ``Similarity: delta band, theta band``."""
+    heads: dict[str, list[str]] = {}
+    for label in dict.fromkeys(labels):
+        head, _, tail = label.rpartition(", ")
+        heads.setdefault(head, []).append(tail)
+    return "; ".join(
+        f"{head}: {', '.join(tails)}"
+        if head and len(tails) > 1
+        else "; ".join(f"{head}, {tail}" if head else tail for tail in tails)
+        for head, tails in heads.items()
+    )
+
+
+def _axis_name(experiment, name, axis) -> str:
+    """What the *axis* that an exploration of *experiment* keys *name* is called: the bare name of a parameter of the model, however its path spells it, else its path."""
+    from tvbo.run.cells import slots_written
+
+    path = str(slot_of(axis, "parameter", None) or name)
+    match slots_written(experiment, path):
+        case [("dynamics", "parameters", parameter, "value")]:
+            return parameter
+        case _:
+            return path
+
+
+def _swept_text(experiment, path):
+    """What the axis *path* of *experiment* moves, as a sentence names it: an execution setting by its words, the result a parameter is read from, or the entry of it, by that parameter, a parameter of an external input by its description, which no table of the model holds, or by its name and the input's, any other parameter by its symbol, and another slot of a record with what it belongs to."""
+    from tvbo.run.cells import slots_written
+
+    match next(iter(slots_written(experiment, path)), tuple(path.split("."))):
+        case ("execution", *_, name) | (*_, "execution", name):
+            return f"the {name.replace('_', ' ')}"
+        case (*_, "parameters", name, "used", "output"):
+            return f"the source of ${symbol_latex(name)}$"
+        case (*_, "parameters", name, "used", "sel", axis):
+            return f"the {axis.replace('_', ' ')} of ${symbol_latex(name)}$"
+        case ("events", event, "parameters", name, "value"):
+            events = dict(name_items(slot_of(experiment, "events", None)))
+            meant = meaning(dict(name_items(slot_of(events[event], "parameters", None)))[name])
+            called = slot_of(events[event], "label", None) or event
+            return f"the {clause(meant)}" if meant else f'the {name.replace("_", " ")} of the input "{called}"'
+        case ("dynamics", "parameters", name, "value"):
+            parameters = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", None)))
+            return f"${display_symbol(parameters.get(name), name)}$"
+        case (*_, "state_variables", name, leaf):
+            return f"the {leaf.replace('_', ' ')} of ${symbol_latex(name)}$"
+        case (*_, "parameters", name, "value") | (*_, "parameters", name):
+            return f"${symbol_latex(name)}$"
+        case (_, _, *_, owner, leaf):
+            return f"the {leaf.replace('_', ' ')} of `{owner}`"
+        case (*_, name):
+            return f"${symbol_latex(name)}$"
+
+
+def _sweep_clause(experiment) -> str:
+    """What the explorations of *experiment* sweep and over which values; axes that move together (``mode: zip``) are told as one, with their source once where they read the same, and one that several explorations sweep by the ranges they give."""
+
+    def over(names, extent):
+        return names + (f" over {extent}" if extent else "")
+
+    told = []
+    for exploration in as_list(slot_of(experiment, "explorations", None)):
+        axes = [(_axis_name(experiment, name, axis), axis) for name, axis in name_items(slot_of(exploration, "space", None))]
+        named = list(dict.fromkeys((_swept_text(experiment, name), _axis_range(axis)) for name, axis in axes))
+        if str(slot_of(exploration, "mode", None)) != "zip" or len(named) < 2:
+            told += [over(*axis) for axis in named]
+            continue
+        sources = {source_name(values) if present(values := slot_of(axis, "values", None)) else None for _, axis in axes}
+        if len(sources) == 1 and None not in sources:
+            told.append(over(f"{listed([name for name, _ in named])} together", f"the values of {sources.pop()}"))
+        else:
+            told.append(f"{listed([over(*axis) for axis in named])} together")
+    ranged = {clause.split(" over ")[0] for clause in told if " over " in clause}
+    told = [clause for clause in dict.fromkeys(told) if clause not in ranged]
+    return "sweeping " + ", ".join(told) if told else ""
+
+
+def _noise_clause(experiment, noise) -> str:
+    """The noise the models at the nodes of *experiment* are driven by, its own or the integration-level *noise*, empty where none is."""
+    nodes = as_list(slot_of(slot_of(experiment, "network"), "nodes", None))
+    placed = {node_dynamics_name(node, None) for node in nodes}
+    single = slot_of(experiment, "dynamics") is not None
+    symbols, amplitudes, kinds = [], [], []
+    for model in experiment_models(experiment):
+        if not single and str(slot_of(model, "name", "")) not in placed:
+            continue
+        states = dict(name_items(slot_of(model, "state_variables", None)))
+        driving = noise if single else _noise_reaching(noise, states)
+        sigmas = {name: sigma for name, sigma in noise_sigmas(model, driving).items() if sigma}
+        symbols += [f"${display_symbol(states[name], name)}$" for name in sigmas]
+        amplitudes += [format_number(sigma) for sigma in sigmas.values()]
+        kinds += [_noise_kind(process) for name, process in noise_processes(model, driving).items() if name in sigmas]
+    if not symbols:
+        return ""
+    kind, amplitude, driven = (" and ".join(dict.fromkeys(entries)) for entries in (kinds, amplitudes, symbols))
+    return f"{kind} of amplitude {amplitude} in {driven}"
+
+
+def _noise_kind(process) -> str:
+    """What sets the noise *process* apart: whether its entries are correlated, whether it grows with the state, and the process it runs, left out where it declares one of its own."""
+    declared = [slot_of(process, slot) for slot in ("distribution", "function", "pycode")]
+    own = any(declared) or slot_of(slot_of(process, "equation"), "rhs")
+    time = getattr(process, "correlation_time", None)
+    entries = "independent" if slot_of(process, "covariance") is None else "correlated"
+    growing = "multiplicative" if slot_of(process, "additive") is False else ""
+    kind = "" if own else "Ornstein-Uhlenbeck" if time else "Gaussian"
+    lasting = f"(correlation time {format_number(time)})" if time else ""
+    return " ".join(filter(None, [entries, growing, kind, "noise", lasting]))
+
+
+def _noise_reaching(noise, states):
+    """The integration-level *noise* as it reaches one model of a network of several, whose state variables are *states*: with those of its ``targets`` the model has, None where it has none of them."""
+    targets = list(slot_of(noise, "targets", None) or ())
+    reached = [name for name in targets if name in states]
+    if not targets:
+        return noise
+    return noise.model_copy(update={"targets": reached}) if reached else None
+
+
+def _coupling_clause(experiment, swept) -> str:
+    """The parameters of the couplings of *experiment* that no sweep moves, less those that repeat one of the model; one that shares only its name with the model's is told as the coupling's, and one that several couplings give different values with the coupling of each."""
+    from tvbo.run.cells import slots_written
+
+    own = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", None)))
+    paths = [path for axis in swept for path in slots_written(experiment, axis) or [tuple(axis.split("."))]]
+    moved = {
+        path[path.index("parameters") + 1] if "parameters" in path[:-1] else path[-1]
+        for path in paths
+        if path[0] != "dynamics"
+    }
+    stated: dict[str, dict[str, str]] = {}
+    for coupling in coupling_of([experiment]):
+        for name, p in name_items(slot_of(coupling, "parameters", None)):
+            if name in moved or (name in own and value_text(own[name]) == value_text(p)):
+                continue
+            setting = setting_text(p, name)
+            told = f"coupling {setting}" if name in own else setting
+            stated.setdefault(name, {}).setdefault(told, str(slot_of(coupling, "label") or slot_of(coupling, "name")))
+    return ", ".join(
+        f"{told} in the coupling `{coupling}`" if len(settings) > 1 else told
+        for settings in stated.values()
+        for told, coupling in settings.items()
+    )
+
+
+def _delay_clause(network, unit) -> str:
+    """The delays of the connections of *network*, or the conduction speed that gives them; empty where its coupling is not delayed or it carries none (`Network.delay_source`)."""
+    source = getattr(network, "delay_source", None)
+    if not callable(source) or source() is None or not connections_delayed(network):
+        return ""
+    delays = _delay_text(network, unit)
+    if network.delay_declaration() is not None:
+        return f"delays from {delays}"
+    return f"delays of {delays}" if source() == "edges" else f"conduction speed {delays}" if delays not in ("", "none") else ""
+
+
+def _setting_clauses(experiment) -> dict[str, str]:
+    """The clauses that say how an experiment is run, by what each states."""
+    net, integ, unit, nodes = _run_frame(experiment)
+    swept = sweep_axes(experiment)
+    clauses = {}
+    if nodes:
+        clauses["nodes"] = plural(int(nodes), "node")
+    if nodes != 1:
+        connections = {"coupling": _coupling_clause(experiment, swept), "delays": _delay_clause(net, unit)}
+        clauses.update({key: clause for key, clause in connections.items() if clause})
+    continued = [
+        f"${symbol_latex(str(name))}$"
+        for continuation in as_list(slot_of(experiment, "continuations", None))
+        for name, _ in name_items(slot_of(continuation, "free_parameters", None))
+    ]
+    if continued:
+        program = slot_of(slot_of(experiment, "execution"), "backend", None)
+        clauses["solver"] = f"numerical continuation in {', '.join(dict.fromkeys(continued))}" + (
+            f" with {program}" if program else ""
+        )
+        return clauses
+    method, step = _stepping(experiment)
+    if method:
+        at = time_text(step, unit)
+        clauses["solver"] = f"{method} at $\\Delta t$ = {at}" if at else str(method)
+    if noise := _noise_clause(experiment, slot_of(integ, "noise", None)):
+        clauses["noise"] = noise
+    if slot_of(integ, "duration", None) is not None:
+        clauses["duration"] = f"measured for {time_text(slot_of(integ, 'duration'), unit)}"
+    if slot_of(integ, "transient_time", None):
+        clauses["transient"] = f"after {time_text(slot_of(integ, 'transient_time'), unit)} that are left out"
+    if sweep := _sweep_clause(experiment):
+        clauses["sweep"] = sweep
+    return clauses
+
+
+def shared_settings(experiments) -> dict[str, str]:
+    """The clause most of *experiments* are run by, for each setting more than half of them state alike: what a report states once, so an experiment names only where it differs (:func:`settings_sentence`)."""
+    from collections import Counter
+
+    clauses = [_setting_clauses(exp) for exp in experiments]
+    shared = {}
+    for key in dict.fromkeys(k for c in clauses for k in c if k != "sweep"):
+        clause, count = Counter(c.get(key) for c in clauses).most_common(1)[0]
+        if clause is not None and len(clauses) > 1 and 2 * count > len(clauses):
+            shared[key] = clause
+    return shared
+
+
+def shared_settings_sentence(shared) -> str:
+    """The sentence that states *shared* (:func:`shared_settings`) once for every experiment, empty where nothing is shared."""
+    return f"Unless an experiment says otherwise: {', '.join(shared.values())}." if shared else ""

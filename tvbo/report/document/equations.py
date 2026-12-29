@@ -22,7 +22,7 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
         mul_symbol: Passed through to the printer.
         reorder: Print the terms in SymPy's canonical order rather than as written.
     """
-    from sympy import Derivative, Eq, Float, Integer, Symbol, evaluate
+    from sympy import Derivative, Eq, Float, Integer, Mul, Symbol, evaluate
     from sympy.core.function import AppliedUndef
 
     from tvbo.specify.equations.latex import latex
@@ -33,12 +33,19 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
         eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})
     if not reorder:
         eq = as_written(eq)
+    factors = {factor for product in eq.atoms(Mul) for factor in product.args if factor.is_Symbol} - set(symbol_names or {})
+    if mul_symbol is None and any(latex(factor).startswith(r"\mathrm") for factor in factors):
+        settings["mul_symbol"] = "dot"
+
+    def printed(part):
+        return latex(part, **settings)
+
     if derivative_notation == "dot" and isinstance(eq, Eq) and isinstance(eq.lhs, Derivative):
         deriv = eq.lhs
         state = Symbol(deriv.expr.func.__name__) if isinstance(deriv.expr, AppliedUndef) else deriv.expr
-        lhs = derivative_latex(latex(state, **settings), time_order(deriv))
-        return f"{lhs} = {latex(eq.rhs, **settings)}"
-    return latex(eq, **settings)
+        lhs = derivative_latex(printed(state), time_order(deriv))
+        return f"{lhs} = {printed(eq.rhs)}"
+    return printed(eq)
 
 
 PRINTING = {"long_frac_ratio": 2}
@@ -86,7 +93,7 @@ def derivative_latex(base, order):
     dots = {1: "dot", 2: "ddot", 3: "dddot"}.get(order)
     if not dots:
         return f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
-    symbol = re.fullmatch(r"\{?(\\?[A-Za-z]+)\}?(_\{.*\}|_\w)?", base)
+    symbol = re.fullmatch(r"\{?(\\?[A-Za-z]+|\\mathrm\{[A-Za-z]+\})\}?(_\{.*\}|_\w)?", base)
     return f"\\{dots}{{{symbol[1]}}}{symbol[2] or ''}" if symbol else f"\\{dots}{{{base}}}"
 
 
@@ -261,8 +268,8 @@ def targets(event) -> str:
     if not nodes:
         return ""
     weights = slot_of(event, "weights", None)
-    listed = ", ".join(str(n) for n in nodes)
-    return f"nodes {listed} with weights {', '.join(format_number(w) for w in weights)}" if weights else f"nodes {listed}"
+    named = f"nodes {', '.join(map(str, nodes))}"
+    return f"{named} with weights {', '.join(format_number(w) for w in weights)}" if weights else named
 
 
 def event_equations(events, stimuli, derivative_notation="dot", scope=None, reorder=False) -> str:
