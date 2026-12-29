@@ -19,7 +19,8 @@ Order (mirrors a typical "Model" methods sub-section):
 </%doc>
 <%
 import re
-from sympy import latex, Symbol
+from sympy import Symbol
+from tvbo.specify.equations.latex import latex
 from tvbo.explore.bibliography import get_citation
 from tvbo.report import document as report
 from tvbo.specify.records import slot_of
@@ -28,7 +29,7 @@ derivative_notation = context.get('derivative_notation', 'd')
 mul_symbol = context.get('mul_symbol', None)
 reorder = context.get('reorder', False)
 
-# Display overrides passed to every sympy.latex call, so equations use the source's own notation (``w_plus`` as ``w_+``).
+# Display overrides passed to every `latex` call, so equations use the source's own notation (``w_plus`` as ``w_+``).
 symbol_names = {}
 
 def latex_equation(eq):

@@ -14,9 +14,10 @@ It is a service object rather than a set of methods on `Dynamics` because a scop
 
 from __future__ import annotations
 
-from sympy import Derivative, Eq, Function, Symbol, latex
+from sympy import Derivative, Eq, Function, Symbol
 
 from tvbo.specify.equations.expression import parse_eq, states_an_expression
+from tvbo.specify.equations.latex import latex
 from tvbo.specify.equations.symbols import assumptions_of, symbol_in
 
 
@@ -167,7 +168,7 @@ class SymbolicSystem:
     def symbol_map(self):
         """Display-symbol overrides for report rendering: ``{identifier Symbol: LaTeX str}``.
 
-        For each element that declares a ``symbol`` (e.g. ``w_+`` for the identifier ``w_plus``, or ``S^{(E)}`` for ``S_e``), map its identifier Symbol to the LaTeX of that override, so ``sympy.latex(expr, symbol_names=model.symbol_map())`` renders the source's own notation. Elements without an override are omitted (they render from their identifier). Fully sympy-native: the override is itself rendered through ``sympy.latex(Symbol(...))``, inheriting Greek/sub/superscript handling.
+        For each element that declares a ``symbol`` (e.g. ``w_+`` for the identifier ``w_plus``, or ``S^{(E)}`` for ``S_e``), map its identifier Symbol to the LaTeX of that override, so ``latex(expr, symbol_names=model.symbol_map())`` renders the source's own notation. Elements without an override are omitted (they render from their identifier). The override is itself rendered through [`latex`](latex.qmd#tvbo.specify.equations.latex.latex), inheriting Greek/sub/superscript handling.
 
         Keyed by the canonical collection keys (the identifiers used in the equations), over the same element collections as [`scope`](#tvbo.specify.equations.system.SymbolicSystem.scope).
         """
