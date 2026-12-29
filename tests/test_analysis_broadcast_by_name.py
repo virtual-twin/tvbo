@@ -295,6 +295,7 @@ def test_a_combination_that_leaves_its_order_open_is_not_read_by_position(rhs):
         ("argmax(a * b, time)", lambda a, b: (a * b).argmax("time")),
         ("mean(a + b, node)", lambda a, b: (a + b).mean("node")),
         ("ravel(a * mean(b, time))", lambda a, b: (a * b.mean("time")).transpose("time", "node").values.ravel()),
+        ("max(take(ravel(a), round(0 * b * a) + 1))", lambda a, b: a.values.ravel()[1]),
     ],
 )
 def test_a_combination_is_read_where_its_order_is_told_or_does_not_matter(rhs, reference):

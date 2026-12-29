@@ -89,10 +89,10 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
         return len({axes for _, axes in widest}) != 1 or any(part in open_orders for part, _ in widest)
 
     def refuse_position(node, args):
-        """Refuse *node* where it reads by position one of its operands *args* whose order is open."""
+        """Refuse *node* where it reads by position an operand whose order is open: its first, or either of a matrix product whose two share no axis name."""
         names = [set(axis_names(axes_of(arg) or ())) for arg in args]
         apart = node.func.__name__ == "matmul" and names[0].isdisjoint(names[1])
-        read = next((at for at, arg in enumerate(args) if arg in open_orders), None)
+        read = next((at for at in range(2 if apart else 1) if args[at] in open_orders), None)
         if read is not None and (apart or by_position(node, axes_of)):
             raise ValueError(
                 f"`{node}` reads `{node.args[read]}` by position, but the arrays combined there do not tell the order of its axes {sorted(names[read])}. Name the axis the function acts on where it takes one, or give the combination a step of its own that states its axes with `dims:`."
