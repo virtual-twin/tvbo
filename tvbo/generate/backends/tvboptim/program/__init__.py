@@ -54,6 +54,7 @@ _TOPICS = (
     fits.operating_point,
     functions.declared_functions,
     functions.objective,
+    functions.loss_solve,
     fits.fit_stages,
     fits.fitted_delays,
     fits.fit_settings,

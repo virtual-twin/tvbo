@@ -1,4 +1,4 @@
-"""What a fit's loss calls: the function, and the observations its arguments name."""
+"""The observations a program computes, in the order it needs them, and what a loss or a scoring function is called with by position."""
 
 import inspect
 from collections.abc import Mapping
@@ -7,7 +7,8 @@ from typing import Any
 from tvbo.common.ordering import in_reading_order
 from tvbo.generate.backends.tvboptim.equations import obs_has_all_args, refuse_unbound_stage_arguments
 from tvbo.generate.backends.tvboptim.explorations import parse_observable_args
-from tvbo.specify.elaboration.pipeline import functions_by_name, is_network_observation, spells_literal
+from tvbo.specify.elaboration.optimization import loss_callee, parse_loss_arguments
+from tvbo.specify.elaboration.pipeline import functions_by_name, is_network_observation
 from tvbo.specify.records import keyed_items, slot_of
 
 
@@ -52,116 +53,6 @@ def toposort_observations(obs_names: list[str], derived_obs_dict: dict[str, Any]
     )
 
 
-def parse_loss_arguments(loss_call: Any) -> tuple[list[dict], set[str]]:
-    """Parse loss function call arguments.
-
-    Returns:
-        (parsed_args, obs_refs) where:
-        - parsed_args: list of dicts with 'name', 'type', and type-specific keys
-        - obs_refs: set of observation names referenced
-    """
-    loss_args = getattr(loss_call, "arguments", None) or {}  # keyed by name
-    parsed_args = []
-    obs_refs = set()
-
-    for arg_name, arg in loss_args.items():
-        arg_value = getattr(arg, "value", None)
-
-        if not arg_name:
-            continue
-
-        if arg_value is not None:
-            if spells_literal(arg_value):
-                parsed_args.append({"name": arg_name, "type": "constant", "value": arg_value})
-                continue
-            val_str = str(arg_value)
-
-            # Parse observation references
-            if val_str.startswith("observations."):
-                parts = val_str.split(".", 2)
-                obs_name = parts[1] if len(parts) > 1 else None
-                output_key = parts[2] if len(parts) > 2 else None
-                if obs_name:
-                    obs_refs.add(obs_name)
-                    parsed_args.append(
-                        {
-                            "name": arg_name,
-                            "type": "observation",
-                            "obs_name": obs_name,
-                            "output_key": output_key,
-                        }
-                    )
-            elif "." in val_str:
-                # Old-style obs_name.key
-                obs_name, output_key = val_str.split(".", 1)
-                obs_refs.add(obs_name)
-                parsed_args.append(
-                    {
-                        "name": arg_name,
-                        "type": "observation",
-                        "obs_name": obs_name,
-                        "output_key": output_key,
-                    }
-                )
-            else:
-                # Just observation name
-                obs_refs.add(val_str)
-                parsed_args.append(
-                    {
-                        "name": arg_name,
-                        "type": "observation",
-                        "obs_name": val_str,
-                        "output_key": None,
-                    }
-                )
-        else:
-            # No value = runtime input
-            parsed_args.append(
-                {
-                    "name": arg_name,
-                    "type": "runtime",
-                    "kwarg_name": arg_name,
-                }
-            )
-
-    return parsed_args, obs_refs
-
-
-def parse_loss_function(opt: Any) -> dict | None:
-    """Parse optimization loss function specification.
-
-    Returns dict with: opt_name, func_name, module (the module ``func_name`` is imported from, ``None`` for a declared function), args, obs_refs, agg_over, agg_type or None if no loss defined.
-    """
-    from tvbo.specify.elaboration.optimization import loss_callee
-
-    loss_call = getattr(opt, "loss", None)
-    if not loss_call:
-        return None
-
-    func_name, module = loss_callee(loss_call)
-
-    # Parse aggregate specification
-    aggregate = getattr(loss_call, "aggregate", None)
-    agg_over = None
-    agg_type = None
-    if aggregate:
-        agg_over = str(getattr(aggregate, "over", "")).split(".")[-1] or None
-        agg_type = str(getattr(aggregate, "type", "mean")).split(".")[-1]
-
-    # Parse arguments
-    parsed_args, obs_refs = parse_loss_arguments(loss_call)
-
-    return {
-        "opt_name": getattr(opt, "name", None) or "loss",
-        "func_name": func_name,
-        "module": module,
-        "args": parsed_args,
-        "obs_refs": obs_refs,
-        "agg_over": agg_over,
-        "agg_type": agg_type,
-    }
-
-
 def is_simple_callable(function: Any) -> bool:
     """Whether *function* only names a callable, which the generated script then imports under the function's name: no ``apply_on_dimension``, equation or source code asks for a definition around it. Argument defaults in the recipe are documentation there, not code to generate."""
     return bool(function.callable) and not (function.apply_on_dimension or function.equation or function.source_code)
@@ -202,8 +93,6 @@ def refuse_misbound_arguments(experiment: Any) -> None:
     Raises:
         ValueError: Naming the optimization or exploration, the function with its parameters, and the first argument that is no positional parameter or is declared at another position than its parameter's.
     """
-    from tvbo.specify.elaboration.optimization import loss_callee
-
     functions = functions_by_name(experiment)
     calls = [
         (f"optimization {name!r}: its loss", fit.loss, parse_loss_arguments(fit.loss)[0])

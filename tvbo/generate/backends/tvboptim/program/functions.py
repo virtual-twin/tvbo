@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.literals import observed_code
-from tvbo.generate.backends.tvboptim.losses import is_simple_callable, parse_loss_function
+from tvbo.generate.backends.tvboptim.losses import is_simple_callable
 from tvbo.specify.elaboration.observation_axes import laid_functions
+from tvbo.specify.elaboration.optimization import fit_losses, loss_observations
+from tvbo.specify.elaboration.outputs import loss_derived_variables
 
 
-def declared_functions(experiment, optim_list, observation_axes) -> dict[str, Any]:
+def declared_functions(experiment, observation_axes) -> dict[str, Any]:
     """The experiment's functions as the program has them: ``imported_functions``, each a module, a name in it and the name the program gives it, and ``defined_functions``, each with the axes its equation is laid on where a pipeline step calls a copy of it.
 
     One that only names a callable is imported under its own name, one that also states an equation or an axis is defined around the callable. A loss that names its module is imported too, unless the experiment declares a function of that name.
@@ -26,7 +28,7 @@ def declared_functions(experiment, optim_list, observation_axes) -> dict[str, An
             into[call.module, called] = given
         if not call or not is_simple_callable(function):
             defined.append((function, None))
-    losses = [loss for fit in optim_list if (loss := parse_loss_function(fit))]
+    losses = fit_losses(experiment)
     for loss in losses:
         if loss["module"] and loss["func_name"] not in functions:
             imported[loss["module"], loss["func_name"]] = loss["func_name"]
@@ -67,4 +69,13 @@ def objective(loss_functions, network_observation_names, dataset_reconcile_indic
         "loss_call": f"jax.vmap({function})({arguments})" if over else f"{function}({arguments})",
         "loss_over": statistic if over else None,
         "runtime_kwargs_needed": handed,
+    }
+
+
+def loss_solve(experiment, loss_functions, state_names, recorded_variable_names) -> dict[str, Any]:
+    """What the solve inside the fit's loss observes and records: ``loss_observations``, the observations the loss reads, by itself or through one it reads, and ``loss_variable_names``, the states and the derived variables those read (:func:`loss_derived_variables`), the head of what a run records. The names are None where they are all a run records or no fit declares a loss, and the loss then solves as the fit's own runs do."""
+    recorded = [*state_names, *loss_derived_variables(experiment, recorded_variable_names[len(state_names) :])]
+    return {
+        "loss_observations": sorted(loss_observations(experiment)),
+        "loss_variable_names": recorded if loss_functions and recorded != recorded_variable_names else None,
     }
