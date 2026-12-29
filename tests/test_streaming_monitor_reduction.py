@@ -84,14 +84,14 @@ def test_period_and_step_size_give_the_emission_stride():
     red = resolve_reduction(_observer(period=720.0), _Exp(step_size=1.0))
     assert red["kind"] == "monitor"
     assert red["period_steps"] == 720
-    assert reduction_dims(red) == ("time", "node")
+    assert reduction_dims(red) == ("time", "variable", "node")
 
 
 def test_an_observer_without_a_period_still_folds_to_one_value_per_node():
     red = resolve_reduction(_observer(), _Exp())
     assert red["kind"] == "recurrence"
     assert red["period_steps"] is None
-    assert reduction_dims(red) == ("node",)
+    assert reduction_dims(red) == ("variable", "node")
 
 
 def test_a_period_on_a_finer_grid_scales_with_the_step_size():
@@ -149,7 +149,7 @@ def test_post_eval_plan_aligns_the_block_to_the_emission_period():
     plan = streaming_post_eval_plan(exp)
     assert plan["names"] == ["obs"]
     assert plan["period_in_steps"] == 720
-    assert observation_dims(exp) == {"obs": ("time", "node")}
+    assert observation_dims(exp) == {"obs": ("time", "variable", "node")}
 
 
 def test_reduce_streaming_on_an_observer_keeps_the_observer_not_the_pipeline_resolver():

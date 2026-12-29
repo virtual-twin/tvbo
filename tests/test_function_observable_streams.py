@@ -32,14 +32,17 @@ integration: {method: euler, step_size: 1.0, duration: 50.0, unit: ms}
 functions:
   spread:
     source_code: "jnp.max(data) - jnp.min(data)"
+    output_dims: {}
     arguments:
       data: {description: "The observation's values."}
   same:
     source_code: "data * 1.0"
+    output_dims: {of: data}
     arguments:
       data: {description: "The observation's values."}
   scaled:
     source_code: "data * jnp.asarray(alpha)"
+    output_dims: {of: data}
     arguments:
       data: {description: "The observation's values."}
       alpha: {description: "A literal factor, a number or a list."}
@@ -88,6 +91,24 @@ def _sweep_body(code: str) -> str:
 @pytest.mark.parametrize("observation", sorted(STREAMED))
 def test_a_streamed_observation_is_folded_in_the_sweep(observation):
     assert "reduce=_stream_reduction(" in _sweep_body(_experiment(observation).render_code("tvboptim"))
+
+
+def test_a_scoring_function_whose_output_axes_nothing_states_is_refused():
+    experiment = _experiment("mean")
+    experiment.functions["spread"].output_dims = None
+    with pytest.raises(ValueError, match=r"'sweep' scores its cells by 'spread'.*`output_dims: \{\}` for one number"):
+        experiment.render_code("tvboptim")
+
+
+def test_the_axes_of_a_scoring_function_follow_from_its_equation():
+    experiment = _experiment("mean", function="scaled", extra="\n        alpha: {value: 2.0}")
+    experiment.functions["scaled"] = {
+        "name": "scaled",
+        "equation": {"rhs": "alpha * data"},
+        "arguments": {"data": {}, "alpha": {}},
+    }
+    scores = SimulationExperiment.from_string(experiment.to_yaml()).run("tvboptim").explorations["sweep"].results
+    assert scores.dims[1:] == ("variable", "node")
 
 
 @pytest.mark.parametrize("observation", sorted(STREAMED))

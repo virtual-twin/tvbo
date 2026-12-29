@@ -20,11 +20,9 @@ import pytest
 from tvbo.templates.tvboptim.utils import (
     analysis_settings,
     emission_time_period,
-    emission_times,
     get_observation_dependencies,
     get_transitive_observations_from_algo,
     set_literal,
-    streaming_time_periods,
 )
 
 # ── 1. generated code is the same bytes under every hash seed ──────────────────────────────
@@ -103,16 +101,6 @@ def test_generated_code_does_not_depend_on_the_hash_seed():
 )
 def test_only_a_time_axis_has_an_emission_period(red, period):
     assert emission_time_period(red) == period
-    assert (emission_times(red, 3, 0.5) is None) is (period is None)
-
-
-def test_the_stamping_table_leaves_a_wave_unstamped():
-    obs_list = [
-        {"name": "waves", "reduction": {"kind": "wave", "period_steps": 5}},
-        {"name": "raw"},
-        {"name": "bold", "reduction": {"kind": "convolution", "ds_steps": 5, "tr_stride": 100}},
-    ]
-    assert streaming_time_periods(obs_list) == {"waves": None, "bold": 500}
 
 
 _STREAMED = """
@@ -172,7 +160,7 @@ observations:
 
 
 def test_the_generated_module_stamps_only_the_windowed_monitor():
-    """The emitted table and `_stream_axes` give the wave and the running mean no times, and the 10 ms monitor its window ends."""
+    """The wave reports neither a variable nor times, the running mean its variable, and the 10 ms monitor both."""
     pytest.importorskip("tvboptim")
     import jax.numpy as jnp
 
@@ -182,10 +170,15 @@ def test_the_generated_module_stamps_only_the_windowed_monitor():
     code = SimulationExperiment.from_string(_STREAMED).render_code("tvboptim")
     # dont_inherit: this file's future import would turn the module's annotations into strings.
     exec(compile(code, "<streamed>", "exec", dont_inherit=True), namespace)
-    assert namespace["_STREAMING_PERIODS"] == {"waves": None, "total": 10, "mean_x": None}
-    axes = namespace["_stream_axes"]({"waves": jnp.zeros((2, 3)), "total": jnp.zeros((5, 4)), "mean_x": jnp.zeros(4)})
-    assert set(axes) == {"total"}
-    np.testing.assert_allclose(axes["total"], [10.0, 20.0, 30.0, 40.0, 50.0])
+    observed = {
+        name: namespace["_folded_observation"](name, value, 1.0)
+        for name, value in {"waves": jnp.zeros((2, 3)), "total": jnp.zeros((5, 4)), "mean_x": jnp.zeros(4)}.items()
+    }
+    assert observed["waves"].shape == (2, 3)
+    assert observed["mean_x"].ts is None and observed["mean_x"].ys.shape == (1, 4)
+    assert observed["total"].ys.shape == (5, 1, 4)
+    assert observed["total"].variable_names == observed["mean_x"].variable_names == ("x",)
+    np.testing.assert_allclose(observed["total"].ts, [10.0, 20.0, 30.0, 40.0, 50.0])
 
 
 def test_a_streamed_wave_and_recurrence_carry_no_time_while_a_windowed_monitor_keeps_its_times():

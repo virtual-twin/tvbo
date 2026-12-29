@@ -97,6 +97,31 @@ def test_a_single_node_of_a_model_of_several_unflagged_states_transmits_nothing(
     assert not elaborate(experiment).network.coupling["c"].incoming_states
 
 
+def test_an_isolated_node_of_a_model_that_flags_several_states_is_not_asked_which_one_its_input_reads():
+    from tvbo.semantics.coupling import wiring
+
+    model = FLAGGED.replace('{rhs: "-y"}, initial_value: 0.0', '{rhs: "-y"}, initial_value: 0.0, coupling_variable: true')
+    alone = model.replace("number_of_nodes: 2", "number_of_nodes: 1").replace(
+        "  edges: [{source: 0, target: 1, weight: 1.0}, {source: 1, target: 0, weight: 1.0}]\n", ""
+    )
+    assert list(elaborate(SimulationExperiment.from_string(model)).network.coupling["c"].incoming_states) == ["x", "y"]
+    isolated = elaborate(SimulationExperiment.from_string(alone))
+    assert isolated.dynamics.coupling_inputs["c"].state == "x"
+    assert set(wiring(isolated.dynamics, isolated.network.coupling)) == {"c"}
+
+
+def test_an_isolated_node_reads_the_row_its_input_names():
+    spec = FLAGGED.replace("{c: {name: c}}", "{c: {name: c, state: y}}").replace(
+        '{rhs: "-y"}, initial_value: 0.0', '{rhs: "-y"}, initial_value: 0.0, coupling_variable: true'
+    )
+    spec = spec.replace("number_of_nodes: 2", "number_of_nodes: 1").replace(
+        "  edges: [{source: 0, target: 1, weight: 1.0}, {source: 1, target: 0, weight: 1.0}]\n", ""
+    )
+    isolated = elaborate(SimulationExperiment.from_string(spec))
+    assert isolated.dynamics.coupling_inputs["c"].state == "y"
+    assert list(isolated.network.coupling["c"].incoming_states) == ["x", "y"]
+
+
 def test_a_coupling_no_input_of_the_model_reads_is_not_refused_for_its_states():
     experiment = SimulationExperiment.from_string(
         FLAGGED.replace(", coupling_variable: true", "")

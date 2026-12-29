@@ -124,3 +124,33 @@ def test_a_text_constant_stays_text(bundle):
     load = namespace["_load_constant"]
     assert [str(label) for label in np.asarray(load(bundle, "group")).astype(str)] == ["left", "right"]
     assert isinstance(load(bundle, "area"), jnp.ndarray)
+
+
+@pytest.mark.parametrize("period, dims, last", [(None, (), 1274.0), (10.0, ("time",), 1275.0)])
+def test_an_observer_that_reads_out_one_number_over_all_nodes_has_no_node_axis(period, dims, last):
+    """The sum of 1 to 50, less the first step where the observer folds the whole run."""
+    pytest.importorskip("tvboptim")
+    from tvbo import SimulationExperiment
+
+    spec = {
+        "dynamics": {"name": "Ramp", "state_variables": {"x": {"equation": {"rhs": "1.0"}, "initial_value": 0.0}}},
+        "network": {"number_of_nodes": 2},
+        "integration": {"method": "euler", "step_size": 1.0, "duration": 50.0},
+        "observations": {
+            "total": {
+                "source": ["x"],
+                "reduce": "streaming",
+                "dynamics": {
+                    "name": "Sum",
+                    "system_type": "discrete",
+                    "state_variables": {"acc": {"equation": {"rhs": "acc + x"}, "initial_value": 0.0}},
+                    "derived_variables": {"out": {"record": True, "equation": {"rhs": "mean(acc)"}}},
+                },
+            }
+        },
+    }
+    if period:
+        spec["observations"]["total"]["period"] = period
+    total = SimulationExperiment.from_dict(spec).run("tvboptim").observations["total"]
+    assert tuple(getattr(total, "dims", ())) == dims
+    assert float(np.ravel(total)[-1]) == pytest.approx(last)

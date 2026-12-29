@@ -130,7 +130,7 @@ def test_an_observation_named_after_the_state_it_records_stays_a_fold():
         plans.append(streaming_post_eval_plan(exp))
         dims.append(observation_dims(exp)[name])
     assert plans[0] == {**plans[1], "names": ["BOLD"]}
-    assert dims[0] == dims[1] == ("time", "node")
+    assert dims[0] == dims[1] == ("time", "variable", "node")
 
 
 @pytest.mark.parametrize("name", ["fc", "x_e_pre"])
@@ -160,10 +160,10 @@ def test_a_raw_source_comoment_observation_stays_a_fold():
 @pytest.mark.parametrize(
     "kind,dims",
     [
-        ("convolution", ("time", "node")),  # HRF-Volterra BOLD: one kept sample per TR, per node
-        ("stride", ("time", "node")),  # decimation: every k-th sample, per node
+        ("convolution", ("time", "variable", "node")),  # HRF-Volterra BOLD: one kept sample per TR
+        ("stride", ("time", "variable", "node")),  # decimation: every k-th sample
         ("comoment", ("node_i", "node_j")),  # cumulative co-moment FC: a node-by-node matrix
-        ("recurrence", ("node",)),  # a folded statistic: one value per node
+        ("recurrence", ("variable", "node")),  # a folded statistic: one value per node
     ],
 )
 def test_each_reduction_kind_declares_its_axes(kind, dims):
@@ -190,7 +190,7 @@ def test_the_declared_dims_are_asked_of_the_experiment_not_of_the_streaming_plan
     """
     obs, exp = _stride_observation(period=0.72)
     exp.observations = {"bold_frames": obs}
-    assert observation_dims(exp) == {"bold_frames": ("time", "node")}
+    assert observation_dims(exp) == {"bold_frames": ("time", "variable", "node")}
     assert "dims" not in streaming_post_eval_plan(exp)
 
 

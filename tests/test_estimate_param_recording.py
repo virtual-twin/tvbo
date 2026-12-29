@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.data.types import ExperimentResult, _algo_tuned_params
+from tvbo.data.types import ExperimentResult, ObservationResult, _algo_tuned_params
 
 
 def _param(name):
@@ -257,23 +257,24 @@ def test_unlabelled_source_falls_back_to_generic(tmp_path):
 
 
 def _folded_stat_observation(name, source="H_e"):
-    """A cumulative per-node statistic — reduction kind ``recurrence``, dims ``("node",)``."""
+    """A cumulative per-node statistic — reduction kind ``recurrence``, dims ``("variable", "node")``."""
     from tvbo.datamodel.tvbo_datamodel import Observation
 
     return Observation(name=name, source=[source], aggregation="mean", reduce="streaming")
 
 
-def test_algorithm_observations_land_on_the_node_axis_their_reduction_declares(tmp_path):
+def test_algorithm_observations_land_on_the_axes_their_reduction_declares(tmp_path):
     """A per-node fit observation is keyed by ``node``, like the ``estimate__`` beside it.
 
-    A folded statistic keeps one value per node, so the axis is known from the declared reduction. Left unnamed the writer emits a placeholder ``<name>_d0`` dimension, and the fit outcome is then selectable only by position — while an identically-shaped ``estimate__J_i`` in the same container carries labels. One container, two conventions.
+    A folded statistic keeps one value per variable and node, so its axes are known from the declared reduction. Left unnamed the writer emits a placeholder ``<name>_d0`` dimension, and the fit outcome is then selectable only by position — while an identically-shaped ``estimate__J_i`` in the same container carries labels. One container, two conventions.
     """
     xr = pytest.importorskip("xarray")
     n = 4
     labels = [f"R{i}" for i in range(n)]
     src = _fake_source(labels)
     src.observations = {"mean_H_e": _folded_stat_observation("mean_H_e")}
-    post = SimpleNamespace(observations={"mean_H_e": np.linspace(3.0, 4.0, n), "fc_corr": 0.9030})
+    folded = ObservationResult(ys=np.linspace(3.0, 4.0, n)[None], ts=None, variable_names=("H_e",))
+    post = SimpleNamespace(observations={"mean_H_e": folded, "fc_corr": 0.9030})
     res = ExperimentResult(
         algorithms={"fic_eib": SimpleNamespace(state=_algo_state(n), post_tuning=post)},
         source=src,
@@ -283,7 +284,7 @@ def test_algorithm_observations_land_on_the_node_axis_their_reduction_declares(t
     )
     try:
         per_node = ds["algorithm__fic_eib__mean_H_e"]
-        assert per_node.dims == ("node",), f"expected the declared node axis, got {per_node.dims}"
+        assert per_node.dims == ("variable", "node"), f"expected the declared axes, got {per_node.dims}"
         assert list(per_node["node"].values) == labels
         # a scalar stays a scalar — there is no axis to name
         assert ds["algorithm__fic_eib__fc_corr"].shape == ()

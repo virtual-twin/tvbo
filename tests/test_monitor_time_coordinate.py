@@ -1,6 +1,6 @@
 """A monitor's ``time`` axis carries its sample times, in the container and back out of it.
 
-The backend stamps each streamed observation with the sample times its reducer emitted on and hands them to the result as ``observation_times``. Two monitors on different clocks cannot share one ``time`` dimension in a file, so the container stores each under ``<variable>__time``; a reader of an output gets ``time`` back, coordinate included.
+Each observation reports its own sample times beside its array (``ObservationResult.ts``). Two monitors on different clocks cannot share one ``time`` dimension in a file, so the container stores each under ``<variable>__time``; a reader of an output gets ``time`` back, coordinate included.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from tvbo.data.dataref import output_array, resolve_dim
-from tvbo.data.types import ExperimentResult, ExplorationResult, SimulationResult
+from tvbo.data.types import ExperimentResult, ExplorationResult, ObservationResult, SimulationResult
 
 xr = pytest.importorskip("xarray")
 
@@ -47,7 +47,8 @@ def _saved(tmp_path, result):
 def _monitors(times, **values):
     """A base run holding the monitors *values*, each on a ``time`` axis stamped with its entry of *times*."""
     dims = {name: ("time", "node")[: np.ndim(value)] for name, value in values.items()}
-    return SimulationResult(observations=values, nodes=LABELS, observation_dims=dims, observation_times=times)
+    observed = {name: ObservationResult(ys=value, ts=(times or {}).get(name)) for name, value in values.items()}
+    return SimulationResult(observations=observed, nodes=LABELS, observation_dims=dims)
 
 
 @pytest.fixture
@@ -55,11 +56,13 @@ def two_monitors(tmp_path):
     """One scalar monitor every 5 ms and one per-node monitor every 4 ms, the scalar one also recorded per trial."""
     integration = SimulationResult(
         result=_trajectory(),
-        observations={"fast": np.arange(N_FAST, dtype=float), "slow": np.zeros((N_SLOW, len(LABELS)))},
+        observations={
+            "fast": ObservationResult(ys=np.arange(N_FAST, dtype=float), ts=FAST_TIMES),
+            "slow": ObservationResult(ys=np.zeros((N_SLOW, len(LABELS))), ts=SLOW_TIMES),
+        },
         state_names=["x"],
         nodes=LABELS,
         observation_dims={"fast": ("time",), "slow": ("time", "node")},
-        observation_times={"fast": FAST_TIMES, "slow": SLOW_TIMES},
     )
     per_trial = xr.DataArray(np.zeros((3, N_FAST)), dims=("trial", "time"))
     trials = ExplorationResult(name="trials", observations={"fast": per_trial})

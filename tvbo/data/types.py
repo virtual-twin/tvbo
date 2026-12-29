@@ -89,7 +89,7 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variable
 
     The axes are never inferred. An observation's output shape is fixed by the reduction that produced it or stated outright by the recipe's ``dims:``, so codegen emits the names (``_OBSERVATION_DIMS``, from ``utils.observation_dims``) and this only binds them, together with the network's node labels the caller already holds. Inferring from shape instead cannot tell an ``(n_freq, n_node)`` spectrum from an ``(n_node, n_node)`` matrix.
 
-    An observation arrives wrapped — in an :class:`ObservationResult` carrying several named outputs, or in the solver's own solution object. Either way its ``.ys`` buffer is labelled in place, so binding the axes never costs the rest of what the wrapper carries, and the wrapper's own ``.ts`` is what stamps the time axis: a pipeline that subsampled reports the grid it actually sampled, which the integration's step grid no longer describes. A wrapper that refuses the assignment — a frozen solution object — keeps its unlabelled buffer rather than failing the run that produced it.
+    An observation arrives wrapped — in an :class:`ObservationResult` carrying several named outputs, or in the solver's own solution object. Either way its ``.ys`` buffer is labelled in place, so binding the axes never costs the rest of what the wrapper carries, and the wrapper's own ``.ts`` is what stamps the time axis: a pipeline that subsampled reports the grid it actually sampled, which the integration's step grid no longer describes. An :class:`ObservationResult` that carries nothing beside its array, times and names is returned as that labelled array. A wrapper that refuses the assignment — a frozen solution object — keeps its unlabelled buffer rather than failing the run that produced it.
 
     Raises when a declaration contradicts the array it describes. Applying it would reshape the data and dropping it would leave the author's ``dims:`` silently ignored, which is the failure this declaration exists to end. A value with no axes at all is not a contradiction — the reduction that produced it collapsed them, so there is nothing to name. An observation that declares nothing is passed through unlabelled, and the container falls back to positional names.
     """
@@ -100,6 +100,8 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variable
         names = getattr(raw_data, "variable_names", None)
         labelled = _observation_dataarray(raw_data.ys, dims, nodes, times if own_ts is None else own_ts, names, name=name)
         if isinstance(labelled, xr.DataArray):
+            if isinstance(raw_data, ObservationResult) and raw_data.keys() <= {"ys", "ts", "variable_names"}:
+                return labelled
             try:
                 raw_data.ys = labelled
             except (AttributeError, TypeError, dataclasses.FrozenInstanceError):
@@ -1148,7 +1150,6 @@ class SimulationResult:
         state_names=None,
         nodes=None,
         observation_dims=None,
-        observation_times=None,
         units=None,
         n_transient=0,
         **kwargs,
@@ -1172,11 +1173,10 @@ class SimulationResult:
         self.data = data if self._n_transient <= 0 or data is None else data.isel(time=slice(self._n_transient, None))
         # Normalize observations to Bunch so both JAX and tvboptim results have dot-access: result.observations.BOLD_TVB  (not just dict indexing). Observations carry the axis names their reduction declared at codegen, bound to the SAME node labels the trajectory just got — the one place holding both.
         _odims = observation_dims or {}
-        _otimes = observation_times or {}
 
         if observations:
             self.observations = Bunch(
-                {k: _observation_dataarray(v, _odims.get(k), nodes, _otimes.get(k), name=k) for k, v in observations.items()}
+                {k: _observation_dataarray(v, _odims.get(k), nodes, name=k) for k, v in observations.items()}
             )
         else:
             self.observations = Bunch()
@@ -2762,7 +2762,7 @@ class ExperimentResult:
                 _dims_cache.append(_known_observation_dims(self.source))
             return _dims_cache[0]
 
-        def _write_fit_observations(observations, prefix_for, attrs=None, times=None):
+        def _write_fit_observations(observations, prefix_for, attrs=None):
             """Persist a fit's observations under ``prefix_for(name)``: what the evaluation achieved (simulated FC + reconciled empirical target) and, for a tuning algorithm, what its loop computed over the window the last iteration read.
 
             Saving these makes the fit OUTCOME legible from the artifact, not only the tuned parameters. Each keeps the axes it is declared or followed on, so a per-node result lands on a labelled `node` axis like the `estimate__` params beside it rather than an unnamed one. *attrs* is written on every variable of the call, for a group whose name does not say which point of the run it describes.
@@ -2774,7 +2774,7 @@ class ExperimentResult:
                     if var == prefix_for(obs_name):
                         da = _observed(obs_name, da)
                         # A labelled array states its own times, and its `.time` counts samples where it has none.
-                        stamps = None if isinstance(obs, xr.DataArray) else getattr(obs, "time", (times or {}).get(obs_name))
+                        stamps = None if isinstance(obs, xr.DataArray) else getattr(obs, "time", None)
                         if stamps is not None and "time" not in da.coords and np.shape(stamps) == (da.sizes.get("time"),):
                             da = da.assign_coords(time=np.asarray(stamps))
                     data_vars[var] = da.assign_attrs(attrs) if attrs else da
@@ -2862,7 +2862,6 @@ class ExperimentResult:
             _write_fit_observations(
                 getattr(post, "observations", None) if post is not None else None,
                 lambda n, _a=algo_name: f"algorithm__{_san(_a)}__{_san(n)}",
-                times=getattr(algo, "_extras", {}).get("observation_times"),
             )
             # An algorithm's `observations:` are what the recipe asks it to TRACK, so the container holds them per iteration and not only at the end: the tuned parameters its update rules write are recorded the same way and land beside them, which is what makes a fit's trajectory legible from the artifact rather than just its endpoint. The `history` segment is what puts them at `/algorithms/<name>/history/<track>` in the tree, one level below the post-tuning outputs they converge to.
             history = getattr(algo, "history", None)
