@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 
 import numpy as np
 import xarray as xr
 
 from tvbo.specify.sources import matrix_io
-from tvbo.specify.sources.array_stores import ArrayStore
+from tvbo.specify.sources.array_stores import ArrayStore, NpzStore
 
 TEXT_DELIMITERS = {".csv": ",", ".tsv": "\t", ".txt": None}
 """The delimiter a text suffix means; ``None`` is any run of whitespace."""
@@ -208,6 +208,31 @@ def _where(sheet: str | None, cell_range: str | None) -> str:
     return ", ".join(f"{slot} {value!r}" for slot, value in (("sheet", sheet), ("range", cell_range)) if value is not None)
 
 
+def _refuse_stray_index(index, dims: list, what: str) -> None:
+    """Refuse an ``index`` entry of a dim that is not among *dims*."""
+    stray = next((dim for dim in index if dim not in dims), None)
+    if stray is not None:
+        raise ValueError(f"{what}: `index` indexes {stray!r}, which is not among its dims {dims}.")
+
+
+def _labelled(da: xr.DataArray, labels: dict, origin: dict, index: dict, what: str) -> xr.DataArray:
+    """*da* with each dim of *labels* labelled by position with its values, which *origin* names, and the ``unit`` an *index* entry gives on the labels of its dim."""
+    for dim, values in labels.items():
+        if values.shape != (da.sizes[dim],):
+            raise ValueError(
+                f"{what}: `index` labels {dim!r} with the {len(values)} labels of {origin[dim]}, and the table holds {da.sizes[dim]} along it."
+            )
+    da = da.assign_coords(labels)
+    for dim, by in index.items():
+        if by.get("unit") is not None:
+            if dim not in da.coords:
+                raise ValueError(
+                    f"{what}: `index` gives {dim!r} a unit, and nothing labels it; index it by a column or by position."
+                )
+            da[dim].attrs["units"] = _text(by["unit"])
+    return da
+
+
 def table_array(read, variable, what: str) -> xr.DataArray:
     """One array of a table file, as the mapping *variable* (`TableVariable`) declares it, never under dims taken from its shape; *read* gives the table a ``sheet`` and ``range`` pick (`SpreadsheetStore.table`), and *what* names the variable in a refusal.
 
@@ -217,9 +242,7 @@ def table_array(read, variable, what: str) -> xr.DataArray:
     frame = read(variable.get("sheet"), variable.get("range"))
     dims = [str(d) for d in variable.get("dims") or ()]
     index = {str(dim): dict(spec or {}) for dim, spec in (variable.get("index") or {}).items()}
-    stray = next((dim for dim in index if dim not in dims), None)
-    if stray is not None:
-        raise ValueError(f"{what}: `index` indexes {stray!r}, which is not among its dims {dims}.")
+    _refuse_stray_index(index, dims, what)
     if dtype not in (None, "str"):
         raise ValueError(f"{what}: `dtype` takes `str` or nothing, for an array of text or of numbers; got {dtype!r}.")
     keys, positional = {}, set()
@@ -299,27 +322,12 @@ def table_array(read, variable, what: str) -> xr.DataArray:
         if dims[0] in keys:
             da = da.assign_coords({dims[0]: table.index.to_numpy()})
     da = da.assign_coords({dim: np.arange(da.sizes[dim]) for dim in positional if dim not in da.coords})
-    for dim, labels in labelled.items():
-        if len(labels) != da.sizes[dim]:
-            raise ValueError(
-                f"{what}: `index` labels {dim!r} with the {len(labels)} labels of {origin[dim]}, and the table holds {da.sizes[dim]} along it."
-            )
-    da = da.assign_coords(labelled)
-    for dim, by in index.items():
-        if by.get("unit") is not None:
-            if dim not in da.coords:
-                raise ValueError(
-                    f"{what}: `index` gives {dim!r} a unit, and nothing labels it; index it by a column or by position."
-                )
-            da[dim].attrs["units"] = _text(by["unit"])
+    da = _labelled(da, labelled, origin, index, what)
     return da.assign_attrs(_FillValue="") if dtype == "str" else da
 
 
-def import_table(path, variables) -> xr.Dataset:
-    """The arrays *variables* declare in the table file *path*, as one Dataset: the importer the ``table`` format registers (`tvbo.generate.formats.builtin`), and what an analysis's ``table`` converts.
-
-    Each variable is a mapping (`TableVariable`): its ``name``, unique among them, the ``sheet`` it is on (a workbook's; a text file has none) and the ``range`` of it holding its table, if the table does not start in cell A1, the ``column`` it is (absent for the whole sheet), its ``dims``, ``index`` and ``dtype`` (`table_array`) and, as the array's attributes, its ``unit`` (as ``units``), ``description`` and ``locus``. A text array carries ``_FillValue: ""``, so a blank cell is written to the container as the empty string and read back missing. Variables that share a dim name must agree on its length, its labels, an unlabelled one included, and their unit: one container holds one axis per name, so anything else is refused rather than padded or relabelled. A workbook is opened once and each sheet or range read once, however many variables and labels are on it.
-    """
+def _declared_names(path, variables) -> list[str]:
+    """The names of the arrays *variables* declare in the file *path*, refused where none is declared or one is declared twice."""
     if not variables:
         raise ValueError(
             f"{path}: a table converts by a declared mapping of its sheets and columns to named arrays, and none is given; declare it as the `table` of an analysis."
@@ -328,15 +336,17 @@ def import_table(path, variables) -> xr.Dataset:
     repeated = next((name for i, name in enumerate(names) if name in names[:i]), None)
     if repeated is not None:
         raise ValueError(f"{path}: the mapping declares {repeated!r} twice, and each name is one array of the container.")
-    store, arrays = SpreadsheetStore(path), {}
-    read = cache(store.table)
-    with store:
-        for name, var in zip(names, variables, strict=True):
-            what = ", ".join(
-                part for part in (Path(path).name, _where(var.get("sheet"), var.get("range")), f"variable {name!r}") if part
-            )
-            attrs = {"units": var.get("unit"), "description": var.get("description"), "locus": var.get("locus")}
-            arrays[name] = table_array(read, var, what).assign_attrs({k: _text(v) for k, v in attrs.items() if v is not None})
+    return names
+
+
+def _attrs(variable) -> dict:
+    """What the mapping *variable* states of its array beside the values."""
+    attrs = {"units": variable.get("unit"), "description": variable.get("description"), "locus": variable.get("locus")}
+    return {key: _text(value) for key, value in attrs.items() if value is not None}
+
+
+def _one_container(path, arrays: dict) -> xr.Dataset:
+    """*arrays* as one Dataset, refused where two of them share a dim name with different lengths, labels or units."""
     axes: dict = {}
     for name, da in arrays.items():
         for dim in da.dims:
@@ -352,3 +362,74 @@ def import_table(path, variables) -> xr.Dataset:
                     f"{path}: variables {first!r} and {name!r} share the dim {dim!r} with different lengths, labels or units, and one container holds one axis per dim name; name their dims apart."
                 )
     return xr.Dataset(arrays)
+
+
+def import_table(path, variables) -> xr.Dataset:
+    """The arrays *variables* declare in the table file *path*, a workbook, a delimited text file or a NumPy archive (:func:`import_archive`), as one Dataset: the importer the ``table`` format registers (`tvbo.generate.formats.builtin`), and what an analysis's ``table`` converts.
+
+    Each variable is a mapping (`TableVariable`): its ``name``, unique among them, the ``sheet`` it is on (a workbook's; a text file has none) and the ``range`` of it holding its table, if the table does not start in cell A1, the ``column`` it is (absent for the whole sheet), its ``dims``, ``index`` and ``dtype`` (`table_array`) and, as the array's attributes, its ``unit`` (as ``units``), ``description`` and ``locus``. A text array carries ``_FillValue: ""``, so a blank cell is written to the container as the empty string and read back missing. Variables that share a dim name must agree on its length, its labels, an unlabelled one included, and their unit: one container holds one axis per name, so anything else is refused rather than padded or relabelled. A workbook is opened once and each sheet or range read once, however many variables and labels are on it.
+    """
+    if Path(path).suffix.lower() == ".npz":
+        return import_archive(path, variables)
+    names = _declared_names(path, variables)
+    store, arrays = SpreadsheetStore(path), {}
+    read = cache(store.table)
+    with store:
+        for name, var in zip(names, variables, strict=True):
+            what = ", ".join(
+                part for part in (Path(path).name, _where(var.get("sheet"), var.get("range")), f"variable {name!r}") if part
+            )
+            arrays[name] = table_array(read, var, what).assign_attrs(_attrs(var))
+    return _one_container(path, arrays)
+
+
+def _stored(store: NpzStore, key: str) -> np.ndarray:
+    """The array *key* of a NumPy archive, text stored as bytes decoded, so a label equals the name written as text."""
+    values = np.asarray(store.read(key))
+    return np.char.decode(values, "utf-8") if values.dtype.kind == "S" else values
+
+
+def _archive_array(read, variable, what: str) -> xr.DataArray:
+    """The array of a NumPy archive the mapping *variable* names by its ``sheet``, unchanged along its declared ``dims``, each labelled by another array of the archive (``index: {node: {sheet: labels}}``), by position or by a reference's labels; *read* gives the array of a name."""
+    unread = next((slot for slot in ("column", "range", "dtype") if variable.get(slot) is not None), None)
+    if unread is not None:
+        raise ValueError(f"{what}: an array of a NumPy archive is read whole and at its own type, so it takes no `{unread}`.")
+    if variable.get("sheet") is None:
+        raise ValueError(f"{what}: `sheet` names the array of the archive to read, and it names none.")
+    dims = [str(dim) for dim in variable.get("dims") or ()]
+    index = {str(dim): dict(by or {}) for dim, by in (variable.get("index") or {}).items()}
+    _refuse_stray_index(index, dims, what)
+    values = read(str(variable["sheet"]))
+    if values.ndim != len(dims):
+        raise ValueError(f"{what}: the array has the shape {values.shape}, and its dims are {dims}.")
+    da, labels, origin = xr.DataArray(values, dims=dims), {}, {}
+    for dim, by in index.items():
+        given = [way for way in ("sheet", "positional", "labels") if by.get(way) is not None and by[way] is not False]
+        if len(given) != 1 or by.get("column") is not None or by.get("range") is not None:
+            raise ValueError(
+                f"{what}: `index` labels {dim!r} by one of another array of the archive (`sheet`), its position (`positional`) or a reference's `labels`."
+            )
+        if given == ["sheet"]:
+            labels[dim], origin[dim] = read(str(by["sheet"])), f"array {by['sheet']!r}"
+            if len(np.unique(labels[dim])) != labels[dim].size:
+                raise ValueError(f"{what}: {origin[dim]} repeats a label, so it cannot label {dim!r}.")
+        elif given == ["labels"]:
+            labels[dim], origin[dim] = np.asarray(by["labels"]), "a reference"
+        else:
+            labels[dim], origin[dim] = np.arange(da.sizes[dim]), "its position"
+    return _labelled(da, labels, origin, index, what)
+
+
+def import_archive(path, variables) -> xr.Dataset:
+    """The arrays *variables* declare in the NumPy archive (``.npz``) *path*, as one Dataset, as :func:`import_table` reads them from a table file.
+
+    Each variable is a mapping (`TableVariable`) whose ``sheet`` is the archive's name of the array (`_archive_array`).
+    """
+    names = _declared_names(path, variables)
+    with NpzStore(path) as store:
+        read = cache(partial(_stored, store))
+        arrays = {
+            name: _archive_array(read, var, f"{Path(path).name}, variable {name!r}").assign_attrs(_attrs(var))
+            for name, var in zip(names, variables, strict=True)
+        }
+    return _one_container(path, arrays)
