@@ -7,7 +7,7 @@ Each network is recounted as it was first counted: ``tck2connectome`` with its d
 
 The volumes are the ones that reproduce every stored weight matrix exactly from the shifted file; pass that file as ``--check`` to repeat that proof (weights equal, lengths equal at the stored float32) against companions that still hold the shifted counts, that is before this script has rewritten them. Every network is checked and recounted before the first one is written, so a failure leaves the database as it was. Only the edge data in each HDF5 companion changes: format, precision, attributes, node table and sidecar stay as they are.
 
-``Lobar8 desc-SCFC`` is the Lobar network without its BrainStem node plus an ``fc`` edge aggregated from the DesikanKilliany avgMatrix, so its weights and lengths are Lobar's recount without BrainStem and its ``fc`` stays as it is. ``Lobar desc-surf`` holds a mesh and no edges, and is left alone.
+``Lobar8 desc-SCFC`` is the Lobar network without its BrainStem node plus an ``fc`` edge aggregated from the average Desikan-Killiany connectome by ``create_lobar8_network.py``, so its weights and lengths are Lobar's recount without BrainStem and its ``fc`` stays as it is. ``Lobar desc-surf`` holds a mesh and no edges, and is left alone.
 
 The Lobar volume is rebuilt by ``create_lobar_network.build_lobar_atlas`` from TemplateFlow's DKT31, so ``TEMPLATEFLOW_HOME`` must name a TemplateFlow cache holding the ``res-02`` DKT31 segmentation (and no ``res-01``, which that function prefers).
 

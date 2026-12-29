@@ -174,7 +174,7 @@ def test_used_dataref_dependency_ignores_curated_entities():
         return planner_plan(study_key="s", experiment=exp, backend="tvboptim").depends_on
 
     assert deps("tvbo:dataset/HCP1200") == []  # curated dataset → no phantom '1200'
-    assert deps("rec-avgMatrix_atlas-HCPMMP1") == []  # curated atlas → no phantom '1'
+    assert deps("rec-SIFT2_atlas-HCPMMP1") == []  # curated atlas → no phantom '1'
     assert deps("tvbo:exp/s/exp-7") == ["7"]  # sibling experiment → real edge
 
 

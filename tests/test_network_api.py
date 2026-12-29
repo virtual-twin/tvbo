@@ -50,11 +50,11 @@ def test_an_atlas_filter_lists_the_networks_whose_stems_spell_that_atlas_exactly
     assert found == _spelling(client, atlas=atlas)
 
 
-def test_a_tractogram_filter_matches_the_rec_entity_so_the_avgmatrix_networks_answer_it(client):
-    """The avgMatrix networks state no ``tractogram`` but their stems spell ``rec-avgMatrix``, which the filter matches."""
-    found = _listed(client, atlas="Lobar8", tractogram="avgMatrix")
+def test_a_tractogram_filter_matches_the_rec_entity_so_the_average_networks_answer_it(client):
+    """The average networks state no ``tractogram`` but their stems spell ``rec-SIFT2``, which the filter matches."""
+    found = _listed(client, atlas="Lobar8", tractogram="SIFT2")
     assert found
-    assert found == _spelling(client, atlas="Lobar8", rec="avgMatrix")
+    assert found == _spelling(client, atlas="Lobar8", rec="SIFT2")
 
 
 def test_from_platform_hands_out_the_one_network_of_the_atlas_and_the_tractogram(client, tmp_path):
@@ -66,13 +66,15 @@ def test_from_platform_hands_out_the_one_network_of_the_atlas_and_the_tractogram
 
 
 def test_a_kept_older_spelling_is_matched_as_written_on_both_platform_doors(client, tmp_path):
-    """``hcpmmp1`` is the atlas entity of no network's stem, so ``from_db(atlas=…)`` finds none, ``from_platform`` refuses it naming the spelling the platform lists that matches it in any case, and ``list_platform`` lists nothing for it."""
-    with pytest.raises(FileNotFoundError, match="No network matching"):
+    """``hcpmmp1`` is the atlas entity of no network's stem, so ``from_db(atlas=…)`` meets only the archived record that spelt it so and names its successor, ``from_platform`` refuses it naming the spelling the platform lists that matches it in any case, and ``list_platform`` names the successor as ``from_db`` does."""
+    successor = "was archived.*rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat"
+    with pytest.raises(ValueError, match=successor):
         Network.from_db(atlas="hcpmmp1")
+    with pytest.raises(ValueError, match=successor):
+        Network.list_platform(base_url=BASE_URL, atlas="hcpmmp1")
     with pytest.raises(ValueError) as from_platform:
         Network.from_platform(atlas="hcpmmp1", base_url=BASE_URL, cache_dir=tmp_path)
     assert str(from_platform.value) == "No network found for atlas=hcpmmp1, tractogram=dTOR; did you mean atlas=HCPMMP1?"
-    assert Network.list_platform(base_url=BASE_URL, atlas="hcpmmp1") == []
 
 
 @pytest.mark.parametrize(

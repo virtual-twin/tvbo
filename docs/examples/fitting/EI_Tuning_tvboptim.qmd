@@ -56,7 +56,7 @@ results["exp-3"].algorithms.fic_eib.history
 Every group inherits the run's coordinates from the root, so selecting a region works the same way at any depth:
 
 ```{python}
-results["exp-3"].algorithms.fic_eib.history["J_i"].sel(node=["L.SFG", "R.SFG"])
+results["exp-3"].algorithms.fic_eib.history["J_i"].sel(node=["ctx-lh-superiorfrontal", "ctx-rh-superiorfrontal"])
 ```
 
 ## Result
@@ -72,13 +72,13 @@ results.figure()
 print(results.figure().caption)
 ```
 
-FIC does what it is asked: mean excitatory gating falls from $0.41$ to $0.23$ against a target of $0.25$ **(a)**. That is a statement about activity, not about connectivity, and it buys almost nothing in FC: the resulting correlation with the empirical matrix is $0.18$, and panel **(e)** is what that looks like.
+FIC does what it is asked: mean excitatory gating falls from $0.35$ to $0.24$ against a target of $0.25$ **(a)**. That is a statement about activity, not about connectivity, and it buys almost nothing in FC: the resulting correlation with the empirical matrix is $0.09$, and panel **(e)** is what that looks like.
 
-The combined loop is where the connectivity is fitted. Its in-loop correlation climbs from $0.13$ to $0.58$ **(b)** while FIC keeps holding activity at target throughout ($0.228$ to $0.238$ across the 2000 iterations), and re-evaluated afterwards on a fresh simulation it reaches $r = 0.699$, RMSE $0.169$ **(f)**. The clean re-evaluation scores *higher* than the loop's own running estimate, which is what should happen: the in-loop figure is computed on a 150-TR sliding window, and a 300 s simulation estimates the same connectivity with far less sampling noise.
+The combined loop is where the connectivity is fitted. Its in-loop correlation climbs from $0.04$ to $0.59$ **(b)** while FIC keeps mean excitatory gating between $0.23$ and $0.29$ and ends at $0.249$, and re-evaluated afterwards on a fresh simulation it reaches $r = 0.614$, RMSE $0.199$ **(f)**. The clean re-evaluation scores *higher* than the loop's own running estimate, which is what should happen: the in-loop figure is computed on a 150-TR sliding window, and a 300 s simulation estimates the same connectivity with far less sampling noise.
 
-The gradient route fits the same two weight matrices through the loss instead of through a hand-written update rule, starting from unit weights rather than from the tuned ones. Its combined loss falls from $0.32$ to $0.09$ over 66 steps **(c)** and it reaches $r = 0.839$, RMSE $0.087$ **(g)** — the closest of the three to the empirical matrix. Both routes deliver the same pair of per-edge weight matrices, **(h)** and **(i)**, on labelled region axes.
+The gradient route fits the same two weight matrices through the loss instead of through a hand-written update rule, starting from unit weights rather than from the tuned ones. Its combined loss falls from $0.30$ to $0.09$ over 66 steps **(c)** and it reaches $r = 0.840$, RMSE $0.089$ **(g)** — the closest of the three to the empirical matrix. Both routes deliver the same pair of per-edge weight matrices, **(h)** and **(i)**, on labelled region axes.
 
-These match the [original tvboptim workflow](https://github.com/virtual-twin/tvboptim/blob/main/docs/workflows/EI_Tuning.qmd) run end to end on the same connectome, which reports $r = 0.698$ after FIC+EIB and $r = 0.833$ after the gradient fit.
+The workflow follows the [E/I tuning example of tvboptim](https://github.com/virtual-twin/tvboptim/blob/main/docs/workflows/EI_Tuning.qmd), which uses another average connectome of 84 regions and reports $r = 0.698$ after FIC+EIB and $r = 0.833$ after the gradient fit.
 
 ## See also
 

@@ -94,7 +94,7 @@ integration:
   coupling_evaluation: per_step
 network:
   label: Desikan-Killiany
-  description: Structural connectivity from the dk_average dataset.
+  description: Average connectome of 1,063 people of the HCP Young Adult release
   parameters:
     conduction_speed:
       name: conduction_speed
@@ -108,7 +108,7 @@ network:
       parameters:
         G:
           name: G
-          value: 0.0011904761904761906
+          value: 0.0011494252873563218
           description: Global coupling strength (scaled by network size).
       description: Phase-difference coupling with transmission delays.
       sparse: false
@@ -132,10 +132,7 @@ network:
     equation:
       rhs: weight / mean(weight[weight > 0])
       latex: false
-  bids_dir: ../networks/bids/dk_average
-  structural_measures:
-  - streamlineCount
-  - tractLength
+  data_file: /Users/leonmartin_bih/tools/tvbo/.claude/worktrees/hcpya-averages/tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat.yaml
   distance_unit: mm
 observations:
   order_parameter:

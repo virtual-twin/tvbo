@@ -10,11 +10,12 @@ import pytest
 
 pytest.importorskip("tvboptim")
 
-from tvbo import SimulationExperiment, database_path
+from tvbo import SimulationExperiment
 
 pytestmark = pytest.mark.backend_tvboptim
 
-_SEEDS = ["L.LOG", "R.LOG"]
+_NETWORK = "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat"
+_SEEDS = ["ctx-lh-lateraloccipital", "ctx-rh-lateraloccipital"]
 
 
 def _spec(sel: str, output: str = "network.tractLength") -> str:
@@ -29,8 +30,7 @@ dynamics:
     y: {{initial_value: 0.0, equation: {{rhs: "-w * x"}}}}
   output: [x]
 network:
-  bids_dir: "{database_path / "networks" / "bids" / "dk_average"}"
-  structural_measures: [streamlineCount, tractLength]
+  iri: {_NETWORK}
 integration: {{method: rk4, step_size: 1.0, duration: 4.0, transient_time: 0.0, unit: ms}}
 execution: {{random_seed: 0, precision: float64}}
 observations:
@@ -72,15 +72,17 @@ def test_the_rows_follow_the_labels_not_the_order_of_the_network():
 
 
 def test_the_mean_of_the_rows_is_the_seed_distance(observation_values):
-    """The equation is the mean of the embedded rows, bit for bit."""
+    """The equation is the mean of the embedded rows, which the network stores at single precision."""
     exp = SimulationExperiment.from_string(_spec(f"{{node_i: {_SEEDS}}}"))
     got = np.asarray(observation_values(exp.run("tvboptim", quiet=True).observations.seed_distance))
-    np.testing.assert_array_equal(got.ravel(), _rows(exp, _SEEDS).mean(axis=0))
+    np.testing.assert_allclose(got.ravel(), _rows(exp, _SEEDS).mean(axis=0), rtol=1e-6)
 
 
 def test_a_label_the_network_does_not_hold_is_refused_naming_those_it_holds():
-    exp = SimulationExperiment.from_string(_spec("{node_i: [L.LOG, L.NOWHERE]}"))
-    with pytest.raises(ValueError, match=r"'L\.NOWHERE'.*node_i.*holds \['L\.BSTS', 'L\.CACG'"):
+    exp = SimulationExperiment.from_string(_spec("{node_i: [ctx-lh-lateraloccipital, ctx-lh-nowhere]}"))
+    with pytest.raises(
+        ValueError, match=r"'ctx-lh-nowhere'.*node_i.*holds \['ctx-lh-bankssts', 'ctx-lh-caudalanteriorcingulate'"
+    ):
         exp.render("tvboptim")
 
 

@@ -42,7 +42,7 @@ observations:
       - function: distance_from_seed        # mean(lengths, 0) over the seed rows
         arguments:
           lengths:                          # seeds picked BY LABEL, never by index
-            used: {output: network.tractLength, sel: {node_i: [L.LOG, R.LOG]}}
+            used: {output: network.length, sel: {node_i: [ctx-lh-lateraloccipital, ctx-rh-lateraloccipital]}}
       - function: compute_target_frequencies
 
   target_psd:
@@ -77,7 +77,7 @@ Each experiment is keyed by the `id:` the recipe gave it, and `results["Startup 
 
 ```{python}
 fitted = results["exp-1"].optimizations.spectral_gradient_fit.observations.peak_frequencies
-fitted.sel(node=["L.LOG", "L.SFG"])
+fitted.sel(node=["ctx-lh-lateraloccipital", "ctx-lh-superiorfrontal"])
 ```
 
 The seed region keeps its 11 Hz and superior frontal cortex has come down to 7 Hz: the gradient the fit was asked for.

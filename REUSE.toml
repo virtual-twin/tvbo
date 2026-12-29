@@ -251,11 +251,19 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "CC-BY-4.0 AND CC-BY-NC-SA-4.0 AND LicenseRef-HCP-WU-Minn-Open-Access AND LicenseRef-FreeSurfer"
 
-# Records with labels and centres of averaged connectomes whose release is not settled
+# Records of the average connectomes of HCP Young Adult and of the lobes made from them: region names, centres in MNI space, thalamic nuclei of FreeSurfer
 [[annotations]]
-path = ["tvbo/explore/database/**/*_atlas-Lobar8_*.yaml", "tvbo/explore/database/**/*_rec-avgMatrix_*.yaml"]
-SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
+path = ["tvbo/explore/database/networks/**/*_rec-SIFT2_*.yaml", "tvbo/explore/database/networks/**/*_atlas-Lobar8_*.yaml"]
+SPDX-FileCopyrightText = [
+    "Charité Universitätsmedizin Berlin",
+    "2016 Matthew F. Glasser et al., HCP-MMP1.0 (BALSA study RVVG)",
+    "Copyright (c) 2016 Computational Brain Imaging Group (CBIG)",
+    "Copyright (C) 1993-2004 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University.",
+    "The General Hospital Corporation (FreeSurfer)",
+    'All or portions of this licensed product (such portions are the "Software") have been obtained under license from The General Hospital Corporation "MGH" and are subject to the following terms and conditions:',
+    "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University.",
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-HCP-WU-Minn-Open-Access AND LicenseRef-MNI-ICBM152 AND LicenseRef-FreeSurfer AND MIT"
 
 # Surface network records, whose mesh and lobe mapping live in their data file
 [[annotations]]
@@ -315,37 +323,25 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "CC-BY-NC-SA-4.0 AND LicenseRef-HCP-WU-Minn-Open-Access"
 
-# Average HCP-MMP1 connectome
+# Average connectomes of HCP Young Adult, and the lobes made from them
 [[annotations]]
-path = "tvbo/explore/database/networks/**/*_rec-avgMatrix_atlas-HCPMMP1_*.h5"
+path = "tvbo/explore/database/networks/**/*_rec-SIFT2_*.h5"
 SPDX-FileCopyrightText = [
-    "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University.",
-    "2016 Matthew F. Glasser et al., HCP-MMP1.0 (BALSA study RVVG)",
-    "Charité Universitätsmedizin Berlin",
-]
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
-
-# dk_average connectomes and their lobar aggregate
-[[annotations]]
-path = ["tvbo/explore/database/networks/**/*_rec-avgMatrix_atlas-DesikanKilliany_*.h5", "tvbo/explore/database/networks/**/*_rec-avgMatrix_atlas-Lobar8_*.h5"]
-SPDX-FileCopyrightText = [
-    "2023 Michael Schirner, Gustavo Deco, Petra Ritter (https://doi.org/10.1038/s41467-023-38626-y); tvboptim dk_average",
     "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University.",
     "The General Hospital Corporation (FreeSurfer)",
     "Charité Universitätsmedizin Berlin",
 ]
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
+SPDX-License-Identifier = "LicenseRef-HCP-WU-Minn-Open-Access"
 
-# dTOR-985 lobar connectome with a dk_average FC edge
+# dTOR-985 lobar connectome with the FC of the average connectome of HCP Young Adult
 [[annotations]]
 path = "tvbo/explore/database/networks/**/*_rec-dTOR_atlas-Lobar8_desc-SCFC_*.h5"
 SPDX-FileCopyrightText = [
     "2024 Gavin Elias, Jürgen Germann, Suresh Joel, Ningfei Li, Andreas Horn, Alexandre Boutet, Andres Lozano (dTOR-985, https://doi.org/10.6084/m9.figshare.c.6844890)",
     "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University.",
-    "2023 Michael Schirner, Gustavo Deco, Petra Ritter (https://doi.org/10.1038/s41467-023-38626-y); tvboptim dk_average",
     "Charité Universitätsmedizin Berlin",
 ]
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
+SPDX-License-Identifier = "CC0-1.0 AND LicenseRef-HCP-WU-Minn-Open-Access"
 
 # dTOR-985 connectome on HCPex
 [[annotations]]
@@ -435,23 +431,6 @@ SPDX-License-Identifier = "CC-BY-4.0 AND BSD-3-Clause AND LicenseRef-FreeSurfer"
 # Smiley example network
 [[annotations]]
 path = "tvbo/explore/database/networks/SmileyNetwork.h5"
-SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
-SPDX-License-Identifier = "CC-BY-4.0"
-
-# dk_average matrices
-[[annotations]]
-path = "tvbo/explore/database/networks/bids/dk_average/*.dense.tsv"
-SPDX-FileCopyrightText = [
-    "2023 Michael Schirner, Gustavo Deco, Petra Ritter (https://doi.org/10.1038/s41467-023-38626-y); tvboptim dk_average",
-    "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University.",
-    "The General Hospital Corporation (FreeSurfer)",
-    "Charité Universitätsmedizin Berlin",
-]
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
-
-# dk_average sidecars and node indices
-[[annotations]]
-path = ["tvbo/explore/database/networks/bids/dk_average/*.json", "tvbo/explore/database/networks/bids/dk_average/*_nodeindices.tsv"]
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "CC-BY-4.0"
 

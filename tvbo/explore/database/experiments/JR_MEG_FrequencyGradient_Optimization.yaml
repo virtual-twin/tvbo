@@ -119,9 +119,8 @@ dynamics:
 # --------------------------------------------------------
 network:
   label: "Desikan-Killiany"
-  description: "Structural connectivity from dk_average dataset"
-  bids_dir: "../networks/bids/dk_average"
-  structural_measures: [streamlineCount, tractLength]
+  description: "Average connectome of 1,063 people of the HCP Young Adult release"
+  iri: "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat"
   parameters:
     conduction_speed:
       name: conduction_speed
@@ -360,7 +359,7 @@ observations:
         output: dist_from_vc
         arguments:
           lengths:
-            used: {output: network.tractLength, sel: {node_i: [L.LOG, R.LOG]}}
+            used: {output: network.length, sel: {node_i: [ctx-lh-lateraloccipital, ctx-rh-lateraloccipital]}}
             description: "Rows of the seed regions the gradient is measured from (bilateral lateral occipital), picked by label"
       - function: compute_target_frequencies
         output: target_peak_frequencies

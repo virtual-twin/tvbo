@@ -1,0 +1,2 @@
+- The curated experiments on the Desikan-Killiany connectome (`Delay_Speed_Synchronization`, `EI_Tuning_FIC_EIB_Optimization`, `Hopf_Pareto_ParallelOpt`, `JR_MEG_FrequencyGradient_Optimization`, `RWW_BOLD_FC_Optimization`, `TBPTT_JansenRit_FC_Optimization`) run on the new average of 87 regions, so their results differ from those of the TVB-Optim workflows they follow. The functional layer of the dTOR Lobar8 network comes from the same average.
+- No file of the package is marked `LicenseRef-TVBO-Unresolved` any more.

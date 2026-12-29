@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create the three Lobar8 surface networks from TemplateFlow's fsaverage 164k pial meshes and Desikan-Killiany (aparc) labels.
 
-Each vertex takes the lobe of its Desikan-Killiany region (``DK_REGION_TO_LOBE``, the cortical grouping of ``create_lobar_network.py``) and indexes the 16 nodes of the Lobar8 avgMatrix network, its ``parent_network``. Writes the surfaces the database holds, each spelling its parent's ``cohort-`` and ``rec-`` (register I11i-e):
+Each vertex takes the lobe of its Desikan-Killiany region (``DK_REGION_TO_LOBE``, the cortical grouping of ``create_lobar_network.py``) and indexes the 16 nodes of the average Lobar8 network, its ``parent_network``. Writes the surfaces the database holds, each spelling its parent's ``cohort-`` and ``rec-`` (register I11i-e):
   - hemi-L and hemi-R: 163,842 vertices each, a medial-wall vertex (no aparc region) kept as -1;
   - both hemispheres: 327,684 vertices, left then right, the right's triangles offset by the left's vertex count, a medial-wall vertex given the lobe of the nearest labelled vertex of its hemisphere.
 
@@ -177,7 +177,7 @@ def save_surface(
     surf.bids = {
         "template": "fsaverage",
         "cohort": "HCPYA",
-        "reconstruction": "avgMatrix",
+        "reconstruction": "SIFT2",
         **hemi,
         "atlas": "Lobar8",
         "density": "164k",
@@ -196,7 +196,7 @@ def save_surface(
     surf.set_node_mapping(rm, parent_network=parent_network, dataset_path="/mesh/region_mapping")
     surf.provenance = PROVENANCE
     spelled = f"_hemi-{hemi_code}" if hemi_code else ""
-    out_yaml = db_dir / f"tpl-fsaverage_cohort-HCPYA_rec-avgMatrix{spelled}_atlas-Lobar8_den-164k_desc-surf_relmat.yaml"
+    out_yaml = db_dir / f"tpl-fsaverage_cohort-HCPYA_rec-SIFT2{spelled}_atlas-Lobar8_den-164k_desc-surf_relmat.yaml"
     surf.save(out_yaml)
     print(f"  Saved: {out_yaml.name}, {len(vertices)} vertices, {int((rm == -1).sum())} at -1")
 
@@ -205,7 +205,7 @@ def save_surface(
 
 db_dir = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "networks"
 
-net8 = Network.from_db(atlas="Lobar8", rec="avgMatrix", desc="SCFC")
+net8 = Network.from_db(atlas="Lobar8", rec="SIFT2", desc="SCFC")
 print(f"Lobar8 parent: {net8.label}, {net8.number_of_nodes} nodes")
 
 sides = {"L": ("LH", "left"), "R": ("RH", "right")}

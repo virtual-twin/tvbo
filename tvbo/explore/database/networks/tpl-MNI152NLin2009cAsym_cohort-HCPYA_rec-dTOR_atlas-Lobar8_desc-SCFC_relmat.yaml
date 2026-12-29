@@ -28,6 +28,8 @@ tractogram:
 nodes:
 - id: 0
   label: LH_Frontal
+  record: true
+  size: 1
   position:
     x: -37.6207
     y: 24.8707
@@ -36,6 +38,8 @@ nodes:
   homologue: RH_Frontal
 - id: 1
   label: LH_Parietal
+  record: true
+  size: 1
   position:
     x: -41.0702
     y: -57.6942
@@ -44,6 +48,8 @@ nodes:
   homologue: RH_Parietal
 - id: 2
   label: LH_Temporal
+  record: true
+  size: 1
   position:
     x: -58.4131
     y: -37.2
@@ -52,6 +58,8 @@ nodes:
   homologue: RH_Temporal
 - id: 3
   label: LH_Occipital
+  record: true
+  size: 1
   position:
     x: -22.7846
     y: -95.7363
@@ -60,6 +68,8 @@ nodes:
   homologue: RH_Occipital
 - id: 4
   label: LH_Cingulate
+  record: true
+  size: 1
   position:
     x: -10.1694
     y: -5.3576
@@ -68,6 +78,8 @@ nodes:
   homologue: RH_Cingulate
 - id: 5
   label: LH_Insular
+  record: true
+  size: 1
   position:
     x: -39.8844
     y: -5.6715
@@ -76,6 +88,8 @@ nodes:
   homologue: RH_Insular
 - id: 6
   label: LH_Subcortical
+  record: true
+  size: 1
   position:
     x: -16.974
     y: -10.5617
@@ -84,6 +98,8 @@ nodes:
   homologue: RH_Subcortical
 - id: 7
   label: LH_Cerebellum
+  record: true
+  size: 1
   position:
     x: -21.9443
     y: -48.6765
@@ -92,6 +108,8 @@ nodes:
   homologue: RH_Cerebellum
 - id: 8
   label: RH_Frontal
+  record: true
+  size: 1
   position:
     x: 42.2201
     y: 21.0428
@@ -100,6 +118,8 @@ nodes:
   homologue: LH_Frontal
 - id: 9
   label: RH_Parietal
+  record: true
+  size: 1
   position:
     x: 44.7988
     y: -52.0859
@@ -108,6 +128,8 @@ nodes:
   homologue: LH_Parietal
 - id: 10
   label: RH_Temporal
+  record: true
+  size: 1
   position:
     x: 61.3822
     y: -29.6388
@@ -116,6 +138,8 @@ nodes:
   homologue: LH_Temporal
 - id: 11
   label: RH_Occipital
+  record: true
+  size: 1
   position:
     x: 27.3736
     y: -92.3301
@@ -124,6 +148,8 @@ nodes:
   homologue: LH_Occipital
 - id: 12
   label: RH_Cingulate
+  record: true
+  size: 1
   position:
     x: 12.9704
     y: -15.9202
@@ -132,6 +158,8 @@ nodes:
   homologue: LH_Cingulate
 - id: 13
   label: RH_Insular
+  record: true
+  size: 1
   position:
     x: 41.109
     y: 0.3338
@@ -140,6 +168,8 @@ nodes:
   homologue: LH_Insular
 - id: 14
   label: RH_Subcortical
+  record: true
+  size: 1
   position:
     x: 16.3736
     y: -10.1392
@@ -148,6 +178,8 @@ nodes:
   homologue: LH_Subcortical
 - id: 15
   label: RH_Cerebellum
+  record: true
+  size: 1
   position:
     x: 14.6269
     y: -47.2187
@@ -161,15 +193,19 @@ edges:
   valid_diagonal: false
   non_negative: true
   directed: false
+  allow_self_connections: true
 - label: length
   format: dense
   weighted: true
   valid_diagonal: false
   non_negative: true
   directed: false
+  allow_self_connections: true
 - label: fc
   format: dense
   weighted: true
   valid_diagonal: false
   non_negative: true
   directed: false
+  allow_self_connections: true
+graph_representation: auto
