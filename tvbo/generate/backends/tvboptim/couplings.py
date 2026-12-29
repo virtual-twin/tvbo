@@ -171,7 +171,12 @@ def coupling_class(coupling, coupling_key, model=None, n_modes=1, rows_read=1) -
     gathered = vec_states if vectorized else incoming_states
     target = (vec_states if post_aliases_i or post_x_i_rows else []) if vectorized else local_states
     interpolated = has_delay and getattr(coupling, "interpolate_delays", False)
-    init = ["history_interpolation='linear'"] * bool(interpolated)
+    strategy = getattr(coupling, "buffer_strategy", None)
+    if strategy and not has_delay:
+        raise ValueError(
+            f"coupling {coupling_key!r} declares buffer_strategy: {strategy} and is not delayed, so it keeps no history to store; drop buffer_strategy or declare `delayed: true`."
+        )
+    init = ["history_interpolation='linear'"] * bool(interpolated) + [f"buffer_strategy='{strategy}'"] * bool(strategy)
     init += [f"incoming_states={gathered}"] * bool(gathered) + [f"local_states={target}"] * bool(target)
     return SimpleNamespace(
         name=coupling_class_name(coupling_key),

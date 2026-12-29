@@ -171,7 +171,7 @@ def _report_deviating_couplings(experiment) -> None:
 
 
 def _resolve_delay_flags(experiment) -> None:
-    """Switch the integration's and every coupling's ``delayed`` off where the network has no delays or they are all zero, as with an infinite conduction speed.
+    """Switch the integration's and every coupling's ``delayed`` off, and with it the ``buffer_strategy`` of a history there is none of, where the network has no delays or they are all zero, as with an infinite conduction speed.
 
     The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), and those an exploration axis or a fit writes (`network_writers`) none until the run writes them, so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
     """
@@ -196,6 +196,7 @@ def _resolve_delay_flags(experiment) -> None:
             experiment.integration.delayed = False
             for coup in network_couplings(network).values():
                 coup.delayed = False
+                coup.buffer_strategy = None
     except Exception as e:
         if must_read:
             raise

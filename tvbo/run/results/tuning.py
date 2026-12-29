@@ -105,7 +105,7 @@ class AlgorithmResult(Extras):
     def join_stages(self, stages: list) -> None:
         """Hold the records of every stage in *stages* in place of the last stage's, as `Algorithm.history: all_stages` declares.
 
-        *stages* are the stages the run reached, in their declared order, each with the `history`, the `n_iterations` and, where the algorithm declares `save_every`, the `iterations` its run returned; the last of them is this result's own. Every track is joined along its records in stage order, the track `stage` names the stage of each record, counted from 0, and the iteration numbers are joined the same way, so they count within each stage. `n_iterations` becomes the sum over the stages, and the convergence is computed again over the joined history.
+        *stages* are the stages the run reached, in their declared order, each with the `history`, the `n_iterations` and, where the algorithm declares `save_every`, the `iterations` its run returned; the last of them is this result's own. Every track is joined along its records in stage order, the track `stage` names the stage of each record, counted from 0, and the iteration numbers count on across the stages, each stage's after the iterations of the stages before it as `selected_iteration` counts, so every record has a label of its own. `n_iterations` becomes the sum over the stages, and the convergence is computed again over the joined history.
         """
         counts = [len(next(iter(stage.history.values()), ())) for stage in stages]
         self.history = Bunch(
@@ -114,7 +114,10 @@ class AlgorithmResult(Extras):
         if self.history:
             self.history["stage"] = np.repeat(np.arange(len(stages)), counts)
         if self._extras.get("iterations") is not None:
-            self._extras["iterations"] = np.concatenate([np.asarray(stage.iterations) for stage in stages])
+            starts = np.cumsum([0, *(int(stage.n_iterations) for stage in stages[:-1])])
+            self._extras["iterations"] = np.concatenate(
+                [np.asarray(stage.iterations) + start for stage, start in zip(stages, starts, strict=True)]
+            )
         self.n_iterations = sum(int(stage.n_iterations) for stage in stages)
         self.convergence = self._compute_convergence()
 

@@ -160,17 +160,36 @@ def noise_terms(model):
     return [0.0 if s is None else float(s) for s in sigmas]
 
 
-def linear_response_context(model):
+def core_variables(rhs, state_syms, coupling_syms, src_k: int, constraint=None) -> list[int]:
+    """Indices of the state variables that decide where a network settles: those the coupling source or the *constraint* on the operating point depends on, directly or through other variables.
+
+    Every other variable is only driven, such as a haemodynamic cascade below a neural model. A variable depends on what its equation reads, a threshold included, whose derivative is zero. The Jacobian is block triangular in that order, so the core can be solved on its own and the driven part after it.
+    """
+    sources = {symbol: k for k, symbol in enumerate(state_syms)} | dict.fromkeys(coupling_syms, src_k)
+
+    def read(expression):
+        return {sources[symbol] for symbol in expression.free_symbols if symbol in sources}
+
+    reads = [read(expression) for expression in rhs]
+    core = frontier = {src_k} if constraint is None else {src_k} | read(constraint)
+    while frontier:
+        frontier = set().union(*(reads[k] for k in frontier)) - core
+        core = core | frontier
+    return sorted(core)
+
+
+def linear_response_context(model, constraint=None):
     """Resolution for the linear-response codegen: symbolic terms + layout, NO code.
 
     Keeps *resolution* in Python and *code structure* in the template, per the codegen convention. The Mako ``<%def>`` partials in ``_linear_response.py.mako`` consume this and emit the vector-field / Jacobian / covariance structure, rendering each symbolic entry with ``render_expression`` (so any backend prints it) — no Python string-emit.
 
-    Returns the state / coupling / parameter layout — including which parameters are per-node (``pernode``: heterogeneous, gathered by node index) and the symbol set the printer must treat as plain symbols (``syms``) — plus the symbolic per-node RHS (``rhs``), local Jacobian (``Jloc``), coupling Jacobian (``Jcpl``) and the declared per-state noise amplitudes (``noise``, or ``None`` when the model declares none).
+    Returns the state / coupling / parameter layout — including which parameters are per-node (``pernode``: heterogeneous, gathered by node index) and the symbol set the printer must treat as plain symbols (``syms``) — the indices of the state variables that decide the operating point, under a *constraint* expression where one defines it (``core``, :func:`core_variables`), and of those that are only driven (``driven``), plus the symbolic per-node RHS (``rhs``), local Jacobian (``Jloc``), coupling Jacobian (``Jcpl``) and the declared per-state noise amplitudes (``noise``, or ``None`` when the model declares none).
     """
     t = jacobian_terms(model)
     svs, net_cpls, src = t["state_vars"], t["net_couplings"], _coupling_source(model)
     pnames = [p.name for p in model.parameters.values()]
     pernode = {p.name for p in model.parameters.values() if getattr(p, "heterogeneous", False)}
+    core = core_variables(t["rhs"], t["state_syms"], t["coupling_syms"], svs.index(src), constraint)
     return {
         "svs": svs,
         "net_cpls": net_cpls,
@@ -183,6 +202,8 @@ def linear_response_context(model):
         "rhs": t["rhs"],
         "Jloc": t["Jloc"],
         "Jcpl": t["Jcpl"],
+        "core": core,
+        "driven": [k for k in range(len(svs)) if k not in core],
         "noise": noise_terms(model),
     }
 

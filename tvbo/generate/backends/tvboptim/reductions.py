@@ -315,7 +315,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
     A ``reduce: streaming`` observation (currently HRF-Volterra BOLD) is folded into the integrator carry via ``prepare(reduce=...)`` in the algorithm post-tuning evaluation, so the full-length fit trajectory is never materialised (the memory bomb an FC group fit hits at the paper's real per-stage duration). This resolves, once for the whole experiment:
 
     - ``names``: the streaming observations to fold (empty => no streaming post-eval; the materialise path is unchanged, so every non-opted-in experiment is untouched);
-    - ``deliverables``: the derived observations computable from the streamed values plus the static network observations ALONE — i.e. WITHOUT the raw trajectory (the FC family: ``fc`` from streamed ``bold``, then ``fc_corr``/``fc_rmse`` from ``fc`` and the empirical target). Observations that need the raw trajectory (e.g. a post-scan ``mean`` over a state variable) are intentionally absent — at fit scale they cannot be materialised anyway;
+    - ``deliverables``: the derived observations computable from the streamed values, the static network observations and the analyses ALONE — i.e. WITHOUT the raw trajectory (the FC family: ``fc`` from streamed ``bold``, then ``fc_corr``/``fc_rmse`` from ``fc`` and the empirical target). Observations that need the raw trajectory (e.g. a post-scan ``mean`` over a state variable) are intentionally absent — at fit scale they cannot be materialised anyway;
     - ``period_in_steps``: the block-size unit — a multiple of every reducer's ``ds_steps * tr_stride`` — so BOLD TR boundaries align to integrator block boundaries (a partial-TR block would misalign the reducer's slot writing).
 
     Observation AXIS NAMES are not part of this plan: they describe every observation an experiment declares, streamed or materialised, so :func:`observation_dims` answers that independently and the caller asks it directly.
@@ -344,8 +344,8 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
         s0 = str(slot_of(s[0], "name", s[0])) if s else ""
         return s0.startswith("network.observations.") or s0.startswith("dataset.subject")
 
-    # Transitive closure of derived observations reachable from the streamed values and the static (trajectory-free) network observations: a derived obs is computable iff every observation it sources is already available.
-    available = set(streaming) | {str(n) for n, o in obs_by_name.items() if _is_static_source(o)}
+    # Transitive closure of derived observations reachable from the streamed values, the static (trajectory-free) network observations and the analyses, which run their own solves: a derived obs is computable iff every observation it sources is already available.
+    available = set(streaming) | {str(n) for n, o in obs_by_name.items() if _is_static_source(o) or slot_of(o, "analysis")}
     deliverables: list[str] = []
     changed = True
     while changed:

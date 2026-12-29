@@ -7,7 +7,12 @@ import math
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.adapter import solver_source
-from tvbo.generate.backends.tvboptim.analyses import resolve_optimizer_mode, resolve_solver_kwargs
+from tvbo.generate.backends.tvboptim.analyses import (
+    linear_responses,
+    refuse_unread_by_linear_response,
+    resolve_optimizer_mode,
+    resolve_solver_kwargs,
+)
 from tvbo.generate.backends.tvboptim.literals import free_parameter_ref, max_of, times
 from tvbo.generate.backends.tvboptim.starts import refuse_initial_value_on_parameter_start, resolve_optimization_starts
 from tvbo.specify.elaboration.events import post_step_resets
@@ -130,32 +135,38 @@ def _bound(value, unbounded: str) -> str:
     return repr(float(value)) if math.isfinite(value) else "jnp.inf" if value > 0 else "-jnp.inf"
 
 
-def fitted_delays(optimization_stages, parameter_keypath, built_speed, delay_clock_factor) -> dict[str, Any]:
-    """The argument that sizes the history buffer where a fit moves the delays, empty where none does. The buffer is static, so it holds the longest delay the fit can reach: the longest tract over the slowest speed, or the longest delay, that the domains of the fitted parameters allow.
+def fitted_delays(optimization_stages, inference_priors, parameter_keypath, built_speed, delay_clock_factor) -> dict[str, Any]:
+    """The argument that sizes the history buffer where a fit or an inference moves the delays, empty where none does. The buffer is static, so it holds the longest delay they can reach: the longest tract over the slowest speed, or the longest delay, that the domains of the fitted parameters and the priors allow.
 
     Raises:
-        ValueError: A fitted speed has no positive lower bound, or a fitted length or delay no finite upper one.
+        ValueError: A speed that is moved has no positive lower bound, or a length or delay no finite upper one.
     """
+    moved = [
+        (free_parameter_ref(parameter), parameter.get("lower_bound"), parameter.get("upper_bound"))
+        for stage in optimization_stages
+        for parameter in stage["free_parameters"]
+    ]
+    moved += [(prior["name"], prior["lo"], prior["hi"]) for priors in inference_priors.values() for prior in priors]
     fitted = {leaf: [] for leaf in ("speed", "lengths", "delays")}
-    for parameter in (parameter for stage in optimization_stages for parameter in stage["free_parameters"]):
-        scope, _, leaf = parameter_keypath(free_parameter_ref(parameter)).partition(".")
+    for reference, lowest, highest in moved:
+        scope, _, leaf = parameter_keypath(reference).partition(".")
         if scope == "graph" and leaf in fitted:
-            fitted[leaf].append(parameter)
-    if any(not (parameter.get("lower_bound") or 0) > 0 for parameter in fitted["speed"]):
+            fitted[leaf].append((reference, lowest, highest))
+    if any(not (lowest or 0) > 0 for _, lowest, _ in fitted["speed"]):
         raise ValueError(
-            "free parameter 'network.conduction_speed' needs a domain with a positive `lo`: the history buffer is static and holds the longest delay, "
-            "the longest tract over the slowest speed the fit can reach, and without a positive lower bound there is none to size it from."
+            "a fitted or inferred 'network.conduction_speed' needs a domain with a positive `lo`: the history buffer is static and holds the longest delay, "
+            "the longest tract over the slowest speed that can be reached, and without a positive lower bound there is none to size it from."
         )
-    for parameter in fitted["lengths"] + fitted["delays"]:
-        if parameter.get("upper_bound") in (None, float("inf")):
+    for reference, _, highest in fitted["lengths"] + fitted["delays"]:
+        if highest in (None, float("inf")):
             raise ValueError(
-                f"free parameter {free_parameter_ref(parameter)!r} needs a domain with a finite `hi`: the history buffer is static and holds the longest delay "
-                "the fit can reach, and without an upper bound there is none to size it from."
+                f"a fitted or inferred {reference!r} needs a domain with a finite `hi`: the history buffer is static and holds the longest delay "
+                "that can be reached, and without an upper bound there is none to size it from."
             )
-    slowest = min([built_speed, *(parameter["lower_bound"] for parameter in fitted["speed"])])
+    slowest = min([built_speed, *(lowest for _, lowest, _ in fitted["speed"])])
 
     def longest(built: str, leaf: str) -> str:
-        return max_of([built, *(repr(parameter["upper_bound"]) for parameter in fitted[leaf])])
+        return max_of([built, *(repr(highest) for _, _, highest in fitted[leaf])])
 
     lengths = f"{longest('float(jnp.max(distances))', 'lengths')}{times(delay_clock_factor)} / {slowest!r}"
     delays = longest("float(jnp.nanmax(delays))", "delays")
@@ -163,6 +174,25 @@ def fitted_delays(optimization_stages, parameter_keypath, built_speed, delay_clo
         "fitted_max_delay_arg": f"max_delay={lengths} * (1.0 + 1e-4), " if fitted["speed"] or fitted["lengths"] else "",
         "fitted_delay_max_arg": f"max_delay={delays} * (1.0 + 1e-4), " if fitted["delays"] else "",
     }
+
+
+def moves_the_linear_response_follows(
+    optimization_stages, tunings, parameter_keypath, all_observations, derived_observation_names
+) -> dict[str, Any]:
+    """Adds no name: it only checks that every parameter a fit or an algorithm moves is one the linear response behind a derived observation follows, since what they end on is where that observation is reported.
+
+    Raises:
+        ValueError: One is not, such as a parameter of the coupling function.
+    """
+    analyses = linear_responses(all_observations, derived_observation_names)
+    for stage in optimization_stages:
+        references = map(free_parameter_ref, stage["free_parameters"])
+        moved = {reference: parameter_keypath(reference) for reference in references}
+        refuse_unread_by_linear_response(f"optimization {stage['name']!r}", moved, analyses)
+    for tuning in tunings:
+        moved = {rule.target: rule.held.removeprefix("state.") for rule in tuning.rules}
+        refuse_unread_by_linear_response(f"algorithm {tuning.name!r}", moved, analyses)
+    return {}
 
 
 def fit_settings(experiment, integration, model, optim_list, optimization_stages, solver_block) -> dict[str, Any]:
