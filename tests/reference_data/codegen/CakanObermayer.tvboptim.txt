@@ -37,9 +37,7 @@ class CakanObermayer(AbstractDynamics):
         tau_si=5.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1}
 
     def dynamics(
         self,
@@ -68,7 +66,6 @@ class CakanObermayer(AbstractDynamics):
         mu_se = state[0]
         mu_si = state[1]
         I_A_var = state[2]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -82,9 +79,7 @@ class CakanObermayer(AbstractDynamics):
         dmu_si_dt = (J_IE * r_E + J_II * r_I + mu_I - mu_si) / tau_si
         dI_A_var_dt = (I_A * (mu_se - E_A) - I_A_var) / tau_A
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dmu_se_dt).shape
 
         derivatives = jnp.stack(

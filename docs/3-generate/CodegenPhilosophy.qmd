@@ -46,6 +46,8 @@ This is why a model written once compares across backends at all. The equation i
 
 Templates are Mako trees, one per backend, and they express the *shape* of the emitted code — the module, the imports, the solve loop, the branches a feature needs. Structure lives in Mako `<%def>` partials rather than in Python string-building, because a 60-line function body assembled by `"".join()` is fragile about indentation, unreadable, and impossible to diff.
 
+What a program states is worked out before its template is rendered, in Python beside the template, and handed to it by name. The template decides nothing itself, and a name it reads that nobody gave is an error, so a feature cannot drop out of a program because its flag was misspelt.
+
 ## The backends
 
 Each backend declares what it can do on the record of its tool, and the declaration is what the workflow planner consults when deciding whether a sweep axis vectorizes inside the backend or fans out across jobs, and what a render or a run consults before it refuses a declaration the backend does not support.

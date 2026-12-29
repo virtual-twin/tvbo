@@ -16,84 +16,69 @@ Both variants delegate to the ONE tvboptim primitive `_adiabatic_scan` (ramp the
 
 Every solve here takes the experiment's `get_solver(solver_kwargs=...)`, the run's solver with its declared clamp and noise covariance, on the forward-scan integrator settings `solver_kwargs` names.
 
-Resolution (axis→state-path, envelope signal → observe code, record → its call on the settled rollout, segment/transient times, up/down/bidirectional → bothways) is done in the experiment template's context blocks; these defs only lay out code from that clean metadata. `_adiabatic_scan` is imported once at module top, gated by `has_warmstart`; `ExplorationResult`/`Bunch`/`jnp` are already in scope.
+Resolution (axis→state-path, envelope signal → observe code, record → its call on the settled rollout, segment/transient times, up/down/bidirectional → bothways) is done in `tvbo.generate.backends.tvboptim.program.sweeps`. `_adiabatic_scan` is imported once at module top, gated by `has_warmstart`; `ExplorationResult`/`Bunch`/`jnp` are already in scope.
 </%doc>\
-<%!
-from tvbo.generate.backends.tvboptim.keypaths import axis_keypath
-%>
 ##
-<%def name="warmstart_sweep_body(expl, dt, solver_kwargs='')">\
-<%
-    a = expl.get('adiabatic')
-    axis = a['axis'] if a else expl['axes'][0]
-    name = axis['name']
-    label = axis.get('label', name)  # dotted axis name for the ExplorationResult (== space key)
-    path = axis_keypath(axis)
-    bothways = expl['sweep_direction'] == 'bidirectional'
-    # Scan points for the ticker: n per branch, doubled when bidirectional, resolved as the scan call does.
-    n_total_expr = ("2 * " if bothways else "") + ("kwargs.get('n_%s', %s)" % (name, axis['n']))
+<%!
+from tvbo.generate.backends.tvboptim.program.sweep_axes import axis_count
 %>\
+<%def name="warmstart_sweep_body(expl, dt, solver_kwargs='')">\
+<% a, axis, bothways = expl['adiabatic'], expl['axes'][0], expl['sweep_direction'] == 'bidirectional' %>\
 % if a:
     # Ramp the parameter up then down carrying the settled state, recording the envelope at each value so hysteresis shows.
     def _adia_observe(_r):
         return ${a['signal_code']}
     # observe() runs once per swept value, so wrapping it ticks per point instead of going silent until the scan returns.
-    _adia_observe = progress_ticker(${n_total_expr}, label="${expl['name']}")(_adia_observe)
+    _adia_observe = progress_ticker(${'2 * ' if bothways else ''}${axis_count(axis)}, label="${expl['name']}")(_adia_observe)
     _adia_stats = {"mean": lambda _a: _a.mean(), "lo": lambda _a: _a.min(axis=0).mean(), "hi": lambda _a: _a.max(axis=0).mean()}
     _adia_res = _adiabatic_scan(
         _network, get_solver(solver_kwargs=dict(${solver_kwargs})),
-        accessor=lambda _c: _c.${path},
-        low=${axis['lo']}, high=${axis['hi']}, n=kwargs.get('n_${name}', ${axis['n']}),
+        accessor=lambda _c: _c.${axis['path']},
+        low=${axis['lo']}, high=${axis['hi']}, n=${axis_count(axis)},
         t=${a['segment_time']}, skip=${a['skip']}, dt=${dt}, bothways=${bothways},
         observe=_adia_observe, statistics=_adia_stats,
     )
     _adia_p = jnp.asarray(_adia_res.p)
     return ExplorationResult(
         name='${expl['name']}',
-        axes=[Bunch(name=${repr(str(label))}, explored_values=_adia_p, n=int(_adia_p.shape[0]), is_coupling=${bool(axis.get('is_coupling'))}, coupling_key=${repr(axis.get('coupling_key'))})],
+        axes=[Bunch(name=${repr(axis['label'])}, explored_values=_adia_p, n=int(_adia_p.shape[0]), is_coupling=${axis['scope'] == 'coupling'}, coupling_key=${repr(axis['owner'] if axis['scope'] == 'coupling' else None)})],
         observations={'env_lo': jnp.asarray(_adia_res.stats['lo']), 'env_hi': jnp.asarray(_adia_res.stats['hi']), 'env_mean': jnp.asarray(_adia_res.stats['mean'])},
         observable='adiabatic', dt=${dt}, n_up=int(_adia_res.n_up), strategy='adiabatic_scan',
     )
 % else:
-<%
-    ws_analysis = [a for a in (expl.get('warmstart_analysis') or []) if a['type'] == 'lyapunov']
-    obs_pairs = ["'%s': jnp.asarray(_ws_res.stats['%s'])" % (r['name'], r['name']) for r in expl['warmstart_records']]
-    for a in ws_analysis:
-        obs_pairs += ["'%s': %s_lam" % (a['name'], a['name']), "'%s_xi': %s_xi" % (a['name'], a['name'])]
-%>\
     # Carry each settled state into the next value and record the declared observations of the settled rollout.
     def _ws_observe(_r):
         return _r.ys
     # observe() is called once per swept value, so the ticker fires as each point settles.
-    _ws_observe = progress_ticker(${n_total_expr}, label="${expl['name']}")(_ws_observe)
+    _ws_observe = progress_ticker(${'2 * ' if bothways else ''}${axis_count(axis)}, label="${expl['name']}")(_ws_observe)
     _ws_stats = {
 % for r in expl['warmstart_records']:
         '${r['name']}': (lambda _a: ${r['call']}),
 % endfor
-% if ws_analysis:
+% if expl['warmstart_analysis']:
         # The settled state at each value, the same carry the scan feeds forward, seeds the analysis pass below.
         '_seed_state': (lambda _a: _a[-1]),
 % endif
     }
     _ws_res = _adiabatic_scan(
         _network, get_solver(solver_kwargs=dict(${solver_kwargs})),
-        accessor=lambda _c: _c.${path},
-        low=${axis['lo']}, high=${axis['hi']}, n=kwargs.get('n_${name}', ${axis['n']}),
+        accessor=lambda _c: _c.${axis['path']},
+        low=${axis['lo']}, high=${axis['hi']}, n=${axis_count(axis)},
         t=${expl['warmstart_segment']}, skip=${expl['warmstart_skip']}, dt=${dt}, bothways=${bothways},
         observe=_ws_observe, statistics=_ws_stats,
     )
     _ws_p = jnp.asarray(_ws_res.p)
-% if ws_analysis:
+% if expl['warmstart_analysis']:
     # Independent per value, so a memory-bounded lax.map runs one analysis per point.
     _ws_seed_states = jnp.asarray(_ws_res.stats['_seed_state'])   # (n_values, n_states, n_nodes)
-% for a in ws_analysis:
-${lyapunov_map(a, path, dt, solver_kwargs, '_ws_p', '_ws_seed_states')}\
+% for a in expl['warmstart_analysis']:
+${lyapunov_map(a, axis['path'], dt, solver_kwargs, '_ws_p', '_ws_seed_states')}\
 % endfor
 % endif
     return ExplorationResult(
         name='${expl['name']}',
-        axes=[Bunch(name=${repr(str(label))}, explored_values=_ws_p, n=int(_ws_p.shape[0]), is_coupling=${bool(axis.get('is_coupling'))}, coupling_key=${repr(axis.get('coupling_key'))})],
-        observations={${', '.join(obs_pairs)}}, observation_dims=_OBSERVATION_DIMS,
+        axes=[Bunch(name=${repr(axis['label'])}, explored_values=_ws_p, n=int(_ws_p.shape[0]), is_coupling=${axis['scope'] == 'coupling'}, coupling_key=${repr(axis['owner'] if axis['scope'] == 'coupling' else None)})],
+        observations={${', '.join(f'{name!r}: {value}' for name, value in expl['restart_records'].items())}}, observation_dims=_OBSERVATION_DIMS,
         observable='warmstart', dt=${dt}, n_up=int(_ws_res.n_up), strategy='warmstart',
     )
 % endif
@@ -121,16 +106,6 @@ Branch-restart analysis body (from_experiment, source_point='branch')
 An independent exploration that restarts a per-point analysis over another experiment's recorded branch. Each cell replays one branch point — its swept-parameter value and settled state, loaded at runtime as `_BRANCH_SEED` — and records the analysis (Lyapunov λ₁ / ξ_i). Because the cells are independent (unlike the sequential scan that produced the branch), HPC array tasks shard it by slicing the paired (value, seed) arrays: `shard=(i, N)` keeps cells j where j % N == i. Reuses the exact per-point Lyapunov map (`lyapunov_map`) as the warm-start scan's post-scan pass — one renderer, one runtime primitive — just sourcing the pairs from the loaded branch instead of an in-process scan.
 </%doc>\
 <%def name="branch_analysis_body(expl, dt, solver_kwargs='')">\
-<%
-    axis = expl['axes'][0]
-    name = axis['name']
-    label = axis.get('label', name)
-    path = axis_keypath(axis)
-    analyses = expl.get('warmstart_analysis') or []
-    obs_pairs = []
-    for a in analyses:
-        obs_pairs += ["'%s': %s_lam" % (a['name'], a['name']), "'%s_xi': %s_xi" % (a['name'], a['name'])]
-%>\
     # -- Analysis restart over a sibling experiment's recorded branch (from_experiment: branch) --
     assert _BRANCH_SEED is not None, (
         "exploration '${expl['name']}' needs a from_experiment branch seed; run its "
@@ -152,14 +127,14 @@ An independent exploration that restarts a per-point analysis over another exper
         _branch_p = _branch_p[_cells]
         _branch_ic = _branch_ic[_cells]
         _branch_idx = _branch_idx[_cells]
-% for a in analyses:
-${lyapunov_map(a, path, dt, solver_kwargs, '_branch_p', '_branch_ic')}\
+% for a in expl['warmstart_analysis']:
+${lyapunov_map(a, expl['axes'][0]['path'], dt, solver_kwargs, '_branch_p', '_branch_ic')}\
 % endfor
     return ExplorationResult(
         name='${expl['name']}',
         # A flat ordered sequence rather than a grid, so indexing by branch position reassembles shards losslessly where a value repeats.
         axes=[Bunch(name='branch_point', explored_values=_branch_idx, n=int(_branch_idx.shape[0]))],
-        observations={${', '.join(obs_pairs)}}, observation_dims=_OBSERVATION_DIMS,
+        observations={${', '.join(f'{name!r}: {value}' for name, value in expl['restart_records'].items())}}, observation_dims=_OBSERVATION_DIMS,
         cell_coords={'branch_point': _branch_idx},
         # Declared, not inferred: `n` above is the sliced length, so a shard looks complete.
         is_shard=kwargs.get('shard') is not None or int(_branch_idx.shape[0]) < _n_cells,

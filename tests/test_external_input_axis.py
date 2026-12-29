@@ -100,7 +100,7 @@ def test_a_swept_onset_is_written_as_declared(tmp_path):
     """
     squeezed = _squeeze(_experiment(tmp_path).render("tvboptim"))
     axis = squeezed.split(BINDING)[1].split("grid=Space(")[0]
-    assert "jnp.asarray([10.0,60.0]" in axis, axis
+    assert "[10.0,60.0]" in axis, axis
     assert "+50.0" not in axis, axis
 
 

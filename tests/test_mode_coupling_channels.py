@@ -10,7 +10,7 @@ import re
 import numpy as np
 import pytest
 
-from tvbo import Dynamics, SimulationExperiment
+from tvbo import Coupling, Dynamics, Network, SimulationExperiment
 
 MODE_MODELS = ["ReducedSetHindmarshRose", "ReducedSetFitzHughNagumo", "StefanescuJirsa2D", "StefanescuJirsa3D"]
 
@@ -36,6 +36,26 @@ def test_each_wired_input_declares_its_coupling_channels(name):
     assert wired, f"{name}: the render wires no coupling"
     produced = {ci: _n_output_states(code, cls) for ci, cls in wired.items()}
     assert {ci: declared[ci] for ci in wired} == produced
+
+
+def test_a_delayed_coupling_reads_each_mode_as_an_undelayed_one_does():
+    pytest.importorskip("tvboptim")
+
+    def trajectory(delayed, length):
+        network = Network.from_matrix(np.array([[0, 1, 0.5], [0.2, 0, 1], [1, 0.3, 0]]), lengths=np.full((3, 3), length))
+        network.coupling["c"] = Coupling(
+            name="c", delayed=delayed, pre_expression={"rhs": "x_j"}, post_expression={"rhs": "0.02*gx"}
+        )
+        experiment = SimulationExperiment(
+            dynamics=Dynamics.from_db("ReducedSetFitzHughNagumo"),
+            network=network,
+            integration={"method": "Heun", "step_size": 0.05, "duration": 5.0},
+        )
+        return np.asarray(experiment.run("tvboptim").integration.data)
+
+    undelayed = trajectory(False, 0.0)
+    np.testing.assert_array_equal(trajectory(True, 0.0), undelayed)
+    assert not np.allclose(trajectory(True, 30.0), undelayed)
 
 
 def test_each_input_of_a_multi_mode_model_reads_the_state_it_names():

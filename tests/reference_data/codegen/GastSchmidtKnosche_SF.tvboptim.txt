@@ -26,10 +26,7 @@ class GastSchmidtKnosche_SF(AbstractDynamics):
         tau_A=10.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_r": 1,
-        "c_V": 1,
-    }
+    COUPLING_INPUTS = {"c_r": 1, "c_V": 1}
 
     def dynamics(
         self,
@@ -53,7 +50,6 @@ class GastSchmidtKnosche_SF(AbstractDynamics):
         B = state[1]
         V = state[2]
         r = state[3]
-
         c_r = jnp.atleast_1d(coupling.c_r)[0] if hasattr(coupling, "c_r") else 0.0
         c_V = jnp.atleast_1d(coupling.c_V)[0] if hasattr(coupling, "c_V") else 0.0
 
@@ -71,9 +67,7 @@ class GastSchmidtKnosche_SF(AbstractDynamics):
         ) / tau
         dr_dt = (Delta / ((jnp.pi * tau)) + 2 * V * r) / tau
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dA_dt).shape
 
         derivatives = jnp.stack(

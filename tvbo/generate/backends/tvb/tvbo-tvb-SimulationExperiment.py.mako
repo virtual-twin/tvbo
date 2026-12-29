@@ -203,13 +203,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--fweights",
         type=str,
-        ${f"default={fweights}" if fweights else "required=True"},
+        required=True,
         help="Path to the CSV file containing the weights matrix.",
     )
     parser.add_argument(
         "--flengths",
         type=str,
-        ${f"default={flengths}" if flengths else "required=True"},
+        required=True,
         help="Path to the CSV file containing the tract lengths matrix.",
     )
     parser.add_argument(

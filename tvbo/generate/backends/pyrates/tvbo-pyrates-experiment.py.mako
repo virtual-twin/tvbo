@@ -1,4 +1,4 @@
-<%
+<%!
 from tvbo.generate.printing.template_helpers import docstring_text
 from tvbo.specify.units.declared import stated_labels
 %>\

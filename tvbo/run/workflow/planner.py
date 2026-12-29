@@ -136,6 +136,11 @@ class WorkflowPlan:
         return self.backend.key if self.backend else self.study_key
 
     @property
+    def env_name(self) -> str:
+        """The name of the kit's conda environment: its study, and its experiment where it has one."""
+        return "-".join(filter(None, (self.study_key, self.experiment_key))).replace(" ", "_")
+
+    @property
     def pip_specs(self) -> list[str]:
         """The requirements a kit installs with pip, as pip-installable strings (:func:`pip_spec`), each once."""
         return list(dict.fromkeys(spec for spec in map(pip_spec, self.requirements) if spec))

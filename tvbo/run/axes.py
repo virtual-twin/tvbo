@@ -43,7 +43,7 @@ def _axis_values(ax, whole_run: bool = False) -> tuple[float | int | str, ...]:
         return tuple(
             v if integer or (whole_run and isinstance(v, bool)) or not isinstance(v, (int, float)) else float(v) for v in vals
         )
-    return domain_values(ax)
+    return domain_values(getattr(ax, "domain", None))
 
 
 def _short_name(parameter: str) -> str:

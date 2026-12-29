@@ -33,7 +33,7 @@ from tvbo.specify.datamodel import Observation as CuratedObservation
 from tvbo.specify.elaboration.observation_axes import reduction_dims
 from tvbo.specify.pytree import Bunch
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory, reducer_source
 
 
 class _Exp:
@@ -214,15 +214,7 @@ def _bw_reducer(period_steps, dt=1.0, n_var=1):
     exp = _Exp(step_size=dt)
     red = resolve_reduction(obs, exp)
     red["period_steps"] = period_steps
-    src = OBS_TEMPLATE.get_def("render_recurrence_reduction").render(
-        red=red,
-        name="bold",
-        s_idx=0,
-        dt=dt,
-    )
-    ns = reducer_namespace()
-    exec(compile(src, "<reducer>", "exec"), ns)
-    return ns["_reduction_bold"]
+    return reducer_factory(red, "bold", dt=dt)
 
 
 def _tvboptim_bw(rates, period_ms, dt):
@@ -358,7 +350,7 @@ def test_derived_parameters_are_bound_once_outside_the_scan():
     assert [d["name"] for d in red["derived_constants"]] == ["dt_s", "k1", "k2", "k3"]
     assert red["derived"] == [] or all(d["name"] == "bold_signal" for d in red["derived"])
 
-    src = OBS_TEMPLATE.get_def("render_recurrence_reduction").render(red=red, name="bold", s_idx=0, dt=1.0)
+    src = reducer_source(red, "bold")
     body = src.split("def _step(")[1]
     assert "k1 = " not in body and "dt_s = " not in body
 

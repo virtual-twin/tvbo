@@ -4,12 +4,7 @@
     Resolution — the symbolic per-node RHS / Jacobians and the state/coupling/parameter layout — comes from tvbo.specify.elaboration.linear_response.linear_response_context (Python). These <%def>s emit only the code STRUCTURE, rendering each symbolic entry via render_expression, so the same metadata prints to any backend (a Julia partial would emit Julia). No Python string-emit. `ctx` is the linear_response_context dict.
 </%doc>\
 <%!
-from tvbo.generate.printing.code import render_expression
-
-
-def _jc(ctx, expr):
-    """One symbolic entry printed as JAX against the context's symbol table."""
-    return render_expression(expr, format='jax', parameters=ctx['syms'])
+from tvbo.generate.backends.tvboptim.analyses import symbol_code, symbol_rows
 %>\
 <%def name="lr_node_unpack(ctx)">\
 <%doc>
@@ -46,7 +41,7 @@ def _jc(ctx, expr):
 </%doc>\
 def ${name}_node(s, c, p_, _i):
 ${self.lr_node_unpack(ctx)}\
-    return jnp.array([${', '.join(_jc(ctx, e) for e in ctx['rhs'])}])
+    return jnp.array([${', '.join(symbol_code(ctx, e) for e in ctx['rhs'])}])
 
 def ${name}(x, weights, p):
 ${self.lr_network_inputs(ctx)}\
@@ -59,16 +54,15 @@ ${self.lr_network_inputs(ctx)}\
 </%doc>\
 <%
     n_sv, n_cpl, src_k = ctx['n_sv'], ctx['n_cpl'], ctx['src_k']
-    _mat = lambda M, ncol: '[' + ', '.join('[' + ', '.join(_jc(ctx, M[k, l]) for l in range(ncol)) + ']' for k in range(n_sv)) + ']'
 %>\
 def ${name}_jloc(s, c, p_, _i):
 ${self.lr_node_unpack(ctx)}\
-    return jnp.array(${_mat(ctx['Jloc'], n_sv)})
+    return jnp.array([${', '.join(symbol_rows(ctx, ctx['Jloc']))}])
 % if n_cpl:
 
 def ${name}_jcpl(s, c, p_, _i):
 ${self.lr_node_unpack(ctx)}\
-    return jnp.array(${_mat(ctx['Jcpl'], n_cpl)})
+    return jnp.array([${', '.join(symbol_rows(ctx, ctx['Jcpl']))}])
 % endif
 
 def ${name}(x, weights, p):
@@ -116,7 +110,7 @@ _lr_A = ${jac}(_lr_fp, _lr_weights, _lr_params) / ${time_scale}   # per-(model t
 </%doc>\
 def ${name}_node(s, c, p_, _i):
 ${self.lr_node_unpack(ctx)}\
-    return ${_jc(ctx, expr)}
+    return ${symbol_code(ctx, expr)}
 
 def ${name}(x, weights, p):
 ${self.lr_network_inputs(ctx)}\
@@ -164,12 +158,12 @@ _lr_A = ${jac}(_lr_fp, _lr_weights, _lr_params) / ${time_scale}
 %>\
 def ${name}_hloc(s, c, p_, _i):
 ${self.lr_node_unpack(ctx)}\
-    return jnp.array([${', '.join(_jc(ctx, terms['Hloc'][0, l]) for l in range(n_sv))}])
+    return jnp.array(${symbol_rows(ctx, terms['Hloc'])[0]})
 % if n_cpl:
 
 def ${name}_hcpl(s, c, p_, _i):
 ${self.lr_node_unpack(ctx)}\
-    return jnp.array([${', '.join(_jc(ctx, terms['Hcpl'][0, cix]) for cix in range(n_cpl))}])
+    return jnp.array(${symbol_rows(ctx, terms['Hcpl'])[0]})
 % endif
 
 def ${name}(x, weights, p):

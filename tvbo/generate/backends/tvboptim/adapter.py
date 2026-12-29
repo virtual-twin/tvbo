@@ -93,19 +93,21 @@ class TvboptimAdapter(BaseAdapter):
         refuse_misbound_arguments(self.experiment)
 
     def prepare_context(self) -> dict:
-        """The couplings, the window, the seed, what a fit observes at its iterates, and the observations read off the network or a dataset, with the gather that aligns one to a target's shared nodes."""
+        """Every name the program's templates lay out (:func:`tvbo.generate.backends.tvboptim.program.program_context`)."""
+        from tvbo.generate.backends.tvboptim.program import program_context
+
         experiment = self.experiment
         observed, closure = self.resolve_trajectory_observations()
-        return {
-            "experiment": experiment,
-            "all_couplings": self.resolve_couplings(),
-            "settle": integration_window(experiment),
-            "random_seed": run_seed(experiment),
-            "trajectory_observations": observed,
-            "trajectory_closure": closure,
-            "network_obs_measures": {**experiment.network_observation_measures, **experiment.dataset_observation_targets},
-            "dataset_reconcile_indices": experiment.dataset_reconcile_indices(),
-        }
+        return program_context(
+            experiment=experiment,
+            all_couplings=self.resolve_couplings(),
+            settle=integration_window(experiment),
+            random_seed=run_seed(experiment),
+            trajectory_observations=observed,
+            trajectory_closure=closure,
+            network_obs_measures={**experiment.network_observation_measures, **experiment.dataset_observation_targets},
+            dataset_reconcile_indices=experiment.dataset_reconcile_indices(),
+        )
 
     def resolve_couplings(self):
         """The network's couplings, one key per distinct coupling.

@@ -284,7 +284,7 @@ def sourced_parameters(experiment, results_root=None):
     from tvbo.specify.elaboration.shapes import dynamics_sizes, resolve_shape, shape_terms
     from tvbo.specify.sources import dataref as _dref
     from tvbo.specify.sources.node_order import reconcile_by_label
-    from tvbo.specify.sources.references import experiment_id, is_local_ref, refuse_whole_run_source
+    from tvbo.specify.sources.references import is_local_ref, refuse_whole_run_source, source_id_int
     from tvbo.specify.sources.result_records import match_output
 
     ini = getattr(experiment, "initial_state", None)
@@ -311,13 +311,9 @@ def sourced_parameters(experiment, results_root=None):
     if not wanted:
         return None
 
-    # WHERE fallback for a bare ``measure:`` (and a ``used:`` naming no experiment/ iri): the enclosing from_experiment source, named once.
-    fallback = None
-    if is_from_exp:
-        src = getattr(ini, "source_experiment", None)
-        # Normalise the exp-id spelling (``exp-3``/``3``/an Experiment) to the int locate_container globs by, so a from_experiment source written ``exp-3`` does not raise on ``int('exp-3')`` (matches source_id_int in dataref).
-        _sid = experiment_id(getattr(src, "id", src)) if src is not None else None
-        fallback = int(_sid) if _sid is not None else None
+    # What a bare ``measure:``, and a ``used:`` naming neither an experiment nor an iri, is read from: the enclosing from_experiment source.
+    source = getattr(ini, "source_experiment", None) if is_from_exp else None
+    fallback = None if source is None else source_id_int(source)
 
     n_nodes = len(experiment.network.nodes) if experiment.network.nodes else None
     sizes = dynamics_sizes(experiment.dynamics) if getattr(experiment, "dynamics", None) is not None else {}

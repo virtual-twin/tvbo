@@ -25,7 +25,6 @@ def _base_class_info(module: str, name: str, source_info: dict[str, Any]) -> dic
         "constructor_arg_codes": {},
         "call_args": source_info.get("call_args", {}),
         "accepts_voi": False,
-        "extra_imports": [],
         # Carried, not re-derived: `warmup` is DECLARED on the reference because an external class is a black box, and swapping a TVB monitor for its tvboptim equivalent changes which class runs, never how much signal it eats before its first output means anything. Dropping it here silently demoted a kernel-bearing monitor to the memoryless convention, which cuts the settle off the OUTPUT and opens the kernel on zeros.
         "warmup_steps": source_info.get("warmup_steps", 0),
     }
@@ -41,7 +40,6 @@ def adapt_class_reference_for_tvboptim(class_info: dict[str, Any], obs: Any, dt:
         {name: _literal_code(value) for name, value in class_info.get("constructor_args", {}).items() if value is not None},
     )
     class_info.setdefault("accepts_voi", False)
-    class_info.setdefault("extra_imports", [])
 
     module = str(class_info.get("module") or "")
     class_name = str(class_info.get("name") or "")

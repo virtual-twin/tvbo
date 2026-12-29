@@ -96,7 +96,7 @@ def test_a_step_is_known_by_its_callable_else_by_the_curated_function_it_names()
 def test_the_curated_window_streams_and_its_last_window_is_the_equation_over_the_buffer():
     code = _experiment(STEPS["curated"]).render("tvboptim")
     assert "tvboptim.observations.observation" not in code
-    assert f"emit() equals {FC_MATRIX}(buffer)" in code
+    assert "fc_window = _fc_window_reducer.emit(" in code
     tune = _experiment(STEPS["curated"]).run("tvboptim", quiet=True).algorithms["tune"]
     np.testing.assert_allclose(np.asarray(tune.last_window.fc_window), _window_fc(tune.level_buffer), rtol=0, atol=1e-12)
 

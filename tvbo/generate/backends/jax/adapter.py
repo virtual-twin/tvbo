@@ -63,6 +63,7 @@ class JaxAdapter(StepAdapter):
         return {
             **context,
             **derived_outputs(experiment.dynamics),
+            "fmt": "jax",
             "obs_sampling": {name: resolve_observation_sampling(obs, step_size) for name, obs in observations},
             "per_stage_coupling": per_stage,
             "node_labels": [str(label) for label in experiment.network.node_labels] if experiment.network is not None else [],

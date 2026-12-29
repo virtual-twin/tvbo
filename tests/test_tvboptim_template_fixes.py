@@ -20,25 +20,9 @@ import pytest
 from tvbo.generate.backends.tvboptim.analyses import analysis_settings
 from tvbo.generate.backends.tvboptim.literals import set_literal
 from tvbo.generate.backends.tvboptim.losses import get_observation_dependencies
-from tvbo.generate.backends.tvboptim.stages import get_transitive_observations_from_algo
 from tvbo.generate.backends.tvboptim.stream_periods import emission_time_period
 
 # ── 1. generated code is the same bytes under every hash seed ──────────────────────────────
-
-
-def _include(name, mode="combined"):
-    return SimpleNamespace(algorithm=SimpleNamespace(name=name), mode=mode, arguments=None)
-
-
-def test_transitive_observations_follow_the_declarations():
-    """Includes first (recursively, in include order), then the algorithm's own; each name once; nested includes skipped."""
-    algorithms = {
-        "inner": SimpleNamespace(observations=["c", "a"], includes=None),
-        "mid": SimpleNamespace(observations=["b", "a"], includes=[_include("inner")]),
-        "solo": SimpleNamespace(observations=["z"], includes=None),
-        "outer": SimpleNamespace(observations=["d", "b"], includes=[_include("mid"), _include("solo", mode="nested")]),
-    }
-    assert get_transitive_observations_from_algo(algorithms["outer"], algorithms) == ["c", "a", "b", "d"]
 
 
 def test_observation_dependencies_keep_their_declared_order():
@@ -266,12 +250,9 @@ def _experiment():
 
 
 def _reducer(red):
-    from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+    from .reducer_harness import reducer_factory, reducer_source
 
-    src = OBS_TEMPLATE.get_def("render_reduction").render(red=red, name="waves", s_idx=0, dt=1.0)
-    ns = reducer_namespace()
-    exec(compile(src, "<wave-reducer>", "exec"), ns)
-    return ns["_reduction_waves"], src
+    return reducer_factory(red, "waves"), reducer_source(red, "waves")
 
 
 def _fold(red, data):

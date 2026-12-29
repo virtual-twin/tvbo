@@ -6,7 +6,6 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.explorations import normalize_n_parallel
-from tvbo.generate.backends.tvboptim.keypaths import axis_keypath
 from tvbo.generate.backends.tvboptim.literals import free_parameter_ref, render_jax_default, shape_ndim
 from tvbo.specify.elaboration.distributions import samples_over_time
 from tvbo.specify.elaboration.starts import StartKind
@@ -360,10 +359,8 @@ def resolve_optimization_starts(
     }
     if exploration is not None:
         for axis in exploration["axes"]:
-            label = axis.get("label", axis["name"])
-            whole = not any(axis.get(flag) for flag in ("is_seed", "is_ic", "is_branch")) and axis.get("element_idx") is None
-            path = axis_keypath(axis) if whole else None
-            if path not in by_path:
+            label, path = axis["label"], axis["path"]
+            if path not in by_path or axis["element_idx"] is not None or axis["is_branch"]:
                 raise ValueError(
                     f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} does not sweep a whole free parameter of the fit; sweep only free parameters, or fit the axis's parameter too."
                 )

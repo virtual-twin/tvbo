@@ -28,7 +28,7 @@ from tvbo.specify.datamodel import (
     Surrogate,
 )
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory, reducer_source
 
 
 def _surrogate_observer(perms, w, *, family_wise=False, direction="greater_equal"):
@@ -65,13 +65,11 @@ def _surrogate_observer(perms, w, *, family_wise=False, direction="greater_equal
 
 
 def _render(red, name="obs"):
-    return OBS_TEMPLATE.get_def("render_reduction").render(red=red, name=name, s_idx=0, dt=1.0)
+    return reducer_source(red, name)
 
 
 def _factory(red, name="obs"):
-    ns = reducer_namespace()
-    exec(compile(_render(red, name), "<surrogate-reducer>", "exec"), ns)
-    return ns[f"_reduction_{name}"]
+    return reducer_factory(red, name)
 
 
 # ── numpy reference (the SAME permutation table drives both paths) ──────────────────────────

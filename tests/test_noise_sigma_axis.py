@@ -252,40 +252,6 @@ def test_sweep_yields_monotonically_noisier_trajectories(tmp_path):
     assert dev[0] < dev[1] < dev[2], f"spread not monotone in sigma: {dev}"
 
 
-# --- grid keypath (the one definition of WHERE an axis binds) ----------------
-@pytest.mark.parametrize(
-    "ax,expected",
-    [
-        ({"name": "sigma", "is_noise": True}, "noise.sigma"),
-        ({"name": "K"}, "dynamics.K"),
-        ({"name": "a", "is_coupling": True, "coupling_key": "linear"}, "coupling.linear.a"),
-        ({"name": "conduction_speed", "is_network": True, "graph_leaf": "speed"}, "graph.speed"),
-    ],
-)
-def test_axis_keypath_routes_each_scope_to_its_sub_object(ax, expected):
-    """One resolver answers WHERE an axis binds, for every scope.
-
-    The grid binding, the warm-started/adiabatic sweep and the branch-analysis restart all need this string, and a scope missing from any one of them is silent: routing `noise.sigma` to `dynamics.sigma` sweeps a same-named model parameter (Generic2dOscillator and Zerlaut both have one) or nothing at all, and the run still completes with a plausible surface.
-    """
-    from tvbo.generate.backends.tvboptim.keypaths import axis_keypath
-
-    assert axis_keypath(ax) == expected
-
-
-def test_the_sweep_partials_do_not_respell_the_keypath():
-    """The warm-start and branch-restart partials must READ the resolver, not re-derive it.
-
-    They have no rendering test of their own, so a second spelling here would drift unnoticed — which is how both partials came to route every non-coupling axis to `dynamics.<name>`.
-    """
-    from pathlib import Path
-
-    from tvbo.common.templates import lookup
-
-    src = Path(lookup.get_template("tvbo-tvboptim-sweep.py.mako").filename).read_text()
-    assert src.count("axis_keypath(axis)") == 2, "a sweep partial stopped using the shared resolver"
-    assert '"dynamics.%s"' not in src, "a sweep partial spells a grid keypath itself"
-
-
 # --- reserved-scope gate ------------------------------------------------------
 def test_a_misspelled_scope_is_rejected_rather_than_swept_as_a_model_parameter(tmp_path):
     """An unrecognised dotted scope must fail at codegen, not fall through to the dynamics.

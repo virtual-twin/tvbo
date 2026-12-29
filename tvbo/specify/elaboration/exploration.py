@@ -257,14 +257,13 @@ def swept_output(exploration) -> str | None:
 
 def cell_values(axis) -> list:
     """The value of each cell along *axis*: those it lists (``explored_values``), else the numbers its ``domain`` spans, none where it states neither."""
-    return list(getattr(axis, "explored_values", None) or []) or list(domain_values(axis))
+    return list(getattr(axis, "explored_values", None) or []) or list(domain_values(getattr(axis, "domain", None)))
 
 
-def domain_values(axis) -> tuple[float, ...]:
-    """The numbers the ``domain`` of *axis* spans, as many as `tvbo.specify.elaboration.values.range_point_count` counts; empty without a domain."""
+def domain_values(domain) -> tuple[float, ...]:
+    """The numbers *domain* spans, as many as `tvbo.specify.elaboration.values.range_point_count` counts, spaced evenly or by their logarithm (``log_scale``); empty without a domain."""
     from tvbo.specify.elaboration.values import range_point_count
 
-    domain = getattr(axis, "domain", None)
     if domain is None:
         return ()
     lo, hi = float(getattr(domain, "lo", 0.0)), float(getattr(domain, "hi", 0.0))
@@ -272,6 +271,8 @@ def domain_values(axis) -> tuple[float, ...]:
     if n <= 1:
         return (lo,)
     if getattr(domain, "log_scale", False):
+        if lo <= 0:
+            raise ValueError(f"a domain spaced by its logarithm (log_scale) needs lo above 0, and this one starts at {lo:g}")
         return tuple(np.logspace(np.log10(lo), np.log10(hi), n).tolist())
     return tuple(np.linspace(lo, hi, n).tolist())
 

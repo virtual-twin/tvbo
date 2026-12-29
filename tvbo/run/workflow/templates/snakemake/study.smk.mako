@@ -20,6 +20,7 @@ def _subject_only(ep):
 # Figures have their own rules but join the default target, so `tvbo workflow submit` renders them right after the grid.
 _figure_outputs = context.get('figure_outputs') or []
 _ana_plans = [dict(rule, name=name) for name, rule in (context.get('kit_analyses') or {}).items()]
+_carried = context.get('carried') or []
 _kit_out = context.get('results_dir') or exp_plans[0]['out_dir']
 
 import shlex
@@ -176,7 +177,7 @@ rule ${ep["rule_name"]}:
 % for _f in ep.get("inputs") or []:
         "${_f}",
 % endfor
-% if carried:
+% if _carried:
         "${_KIT_FILES}",
 % endif
 % for _a in ep.get("analyses") or []:
@@ -280,7 +281,7 @@ ${gather(ep, _b, ep, f"{ep['key']}/{_cell_out(ep)}", f"{ep['key']}/{_result(ep)}
 rule ${ap["rule_name"]}:
     input:
         "${study_spec}",
-% if carried:
+% if _carried:
         "${_KIT_FILES}",
 % endif
 % for _key in ap["experiments"]:
@@ -307,13 +308,13 @@ ${gather(ap, _ab, ap, ap["cell_output"], ap["output"], _gather_run)}\
 % endif
 % endfor
 
-% if carried:
+% if _carried:
 localrules: kit_files
 
 rule kit_files:
     # The modules, dataset and arrays the kit carries, which a frozen spec names without their content: changing one writes this file again, and every rule that reads it reruns.
     input:
-% for _f in carried:
+% for _f in _carried:
         ${repr(_f)},
 % endfor
     output:

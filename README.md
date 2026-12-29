@@ -108,7 +108,6 @@ def dynamics(
 
     V = state[0]
     W = state[1]
-
     c_glob = (
         jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
     )
@@ -133,9 +132,7 @@ def dynamics(
     )
     dW_dt = d * (V**2 * c + V * b - W * beta + a) / tau
 
-    # Determine per-node shape from the first state variable; broadcast
-    # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-    # rank-1 arrays.
+    # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
     _per_node_shape = jnp.atleast_1d(dV_dt).shape
 
     derivatives = jnp.stack(

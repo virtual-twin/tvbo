@@ -235,7 +235,9 @@ def test_study_rules_do_not_share_one_experiments_resources():
             "depends_on": [],
         }
 
-    smk = render_kit_template("study.smk.mako", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False)
+    smk = render_kit_template(
+        "study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False
+    )
 
     grid = smk[smk.index("rule exp_40:") : smk.index("rule exp_1:")]
     sheet = smk[smk.index("rule exp_1:") :]
@@ -279,6 +281,7 @@ def test_declared_walltime_reaches_the_snakemake_rule():
 
     smk = render_kit_template(
         "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -329,6 +332,7 @@ def test_retries_escalation_emits_attempt_scaled_resources():
     cpu = {"cpus_per_task": 4, "mem": "16G", "time": "06:00:00"}
     smk = render_kit_template(
         "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[ep("41", gpu, 2), ep("50", cpu, 2), ep("1", {}, 0)],
@@ -365,6 +369,7 @@ def test_fanout_snakefile_is_executable_python():
 
     smk = render_kit_template(
         "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -740,7 +745,7 @@ def test_snakemake_rule_prepends_the_native_venv_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert "export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):" in smk
     assert "container:" not in smk  # native: no container directive
 
@@ -781,7 +786,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert ('"export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):${{PYTHONPATH:-}} && "') in smk
     # the layer precedes the run and the rule execs in the image
     assert smk.index("PYTHONPATH=$(echo .tvbo-extras") < smk.index("tvbo run spec/fig6")
@@ -809,7 +814,9 @@ def test_a_venv_rule_opts_out_of_the_study_global_container():
         "depends_on": [],
     }
     venv = {**img, "key": "34", "rule_name": "exp_34", "spec_relpath": "spec/34/experiment.yaml", "container": None}
-    smk = render_kit_template("study.smk.mako", exp_plans=[img, venv], block={}, bundled_code=False)
+    smk = render_kit_template(
+        "study.smk.mako", study_spec="spec/study.yaml", exp_plans=[img, venv], block={}, bundled_code=False
+    )
     assert 'container: "docker://img:dev"' in smk  # study-wide global (keyed on the first experiment)
     assert "    container:\n        None" in smk  # the venv rule opts out
     assert smk.count("    container:\n") == 1  # the containerized rule inherits the global, no directive of its own
@@ -839,7 +846,7 @@ def test_snakemake_fans_a_model_param_axis_via_pin_not_set():
             {"name": "conduction_speed", "parameter": "network.conduction_speed", "values": [3, 6]},
         ],
     }
-    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert "--pin=Kuramoto.omega_mean_hz={wildcards.omega_mean_hz}" in smk
     assert "--pin=network.conduction_speed={wildcards.conduction_speed}" in smk
     assert "--set=" not in smk
@@ -956,7 +963,7 @@ def test_snakemake_rule_without_layer_has_no_pythonpath_injection():
         "axes": [],
         "depends_on": [],
     }
-    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert ".tvbo-extras-venv" not in smk
 
 
@@ -1078,6 +1085,7 @@ def test_per_experiment_partition_reaches_its_own_rule():
 
     smk = render_kit_template(
         "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[ep("1", {"partition": "short"}), ep("30", {"partition": "medium", "time": "24:00:00"})],
@@ -1096,6 +1104,7 @@ def test_snakemake_rule_activates_declared_venv_and_modules():
 
     smk = render_kit_template(
         "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -1128,6 +1137,7 @@ def test_venv_path_with_a_space_is_shell_quoted():
 
     smk = render_kit_template(
         "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -2132,14 +2142,16 @@ def test_benchmark_and_smoke_reach_the_snakemake_rule():
         "benchmark": True,
         "max_iterations": 1,
     }
-    smk = render_kit_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep])
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", block={}, bundled_code=False, exp_plans=[ep])
     assert "benchmark:" in smk
     assert "result.benchmark.tsv" in smk
     assert "--max-iterations 1" in smk
 
     # Off by default: no benchmark directive, no cap flag.
     ep_off = {**ep, "benchmark": False, "max_iterations": None}
-    smk_off = render_kit_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep_off])
+    smk_off = render_kit_template(
+        "study.smk.mako", study_spec="spec/study.yaml", block={}, bundled_code=False, exp_plans=[ep_off]
+    )
     assert "benchmark:" not in smk_off
     assert "--max-iterations" not in smk_off
 

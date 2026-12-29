@@ -6,7 +6,8 @@ from typing import Any
 
 from tvbo.generate.backends.tvboptim.axes import ANALYSIS_OUTPUTS
 from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
-from tvbo.generate.backends.tvboptim.literals import set_literal
+from tvbo.generate.backends.tvboptim.literals import observed_code, set_literal
+from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.values import to_numeric
 from tvbo.specify.records import keyed_items, slot_of
 
@@ -122,6 +123,16 @@ def analysis_settings(analysis: Any, name: str) -> dict[str, Any]:
 def _analysis_wrt_access(wrt: list[str], coupling_keys: set[str], external_keys: set[str] = frozenset()) -> str | None:
     """Resolve an analysis ``wrt`` reference to a config path: a coupling's, an external input's, or the dynamics'."""
     return resolve_config_access(wrt[0], coupling_keys, external_keys) if wrt else None
+
+
+def symbol_code(ctx: dict, expression) -> str:
+    """One entry of the linear response *ctx* as emitted code, every name of the model in it a plain symbol."""
+    return render_expression(expression, format="jax", parameters=ctx["syms"])
+
+
+def symbol_rows(ctx: dict, matrix) -> list[str]:
+    """The rows of the symbolic *matrix*, each as an emitted list."""
+    return [f"[{', '.join(symbol_code(ctx, entry) for entry in row)}]" for row in matrix.tolist()]
 
 
 def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
@@ -521,14 +532,11 @@ def render_inference(
         return "_p_" + "".join(c if c.isalnum() else "_" for c in dotted)
 
     def _obs_stmts(obs: str, cfg: str, target: str, indent: str) -> list[str]:
-        """Statements computing observable ``obs`` at config ``cfg`` into ``target``, hoisting the compute_all_observations call to a single temp."""
+        """The statement that computes observable ``obs`` at config ``cfg`` into ``target``."""
         if obs in network_obs_names:
             return [f"{indent}{target} = {obs}"]
-        tmp = f"_oa{target}"
         acc = f"compute_all_observations(model_fn({cfg}), {cfg}, settle=result_transient).{obs}"
-        if obs in derived_names:
-            return [f"{indent}{target} = {acc}"]
-        return [f"{indent}{tmp} = {acc}", f"{indent}{target} = {tmp}.data if hasattr({tmp}, 'data') else {tmp}"]
+        return [f"{indent}{target} = {acc if obs in derived_names else observed_code(acc)}"]
 
     model = [f"def _bayes_model_{name}(v_obs):", "    _cfg = state"]
     for key, prior in (getattr(inf, "priors", None) or {}).items():

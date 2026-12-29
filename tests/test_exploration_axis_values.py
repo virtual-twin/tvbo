@@ -177,7 +177,7 @@ def test_a_values_axis_is_not_taken_for_a_branch_axis(tmp_path):
             "    initial_state: {method: from_experiment, source_experiment: 7, source_point: branch}\n    execution:",
         )
     )
-    with pytest.raises(AssertionError, match="exactly one axis whose values are supplied by the from_experiment branch"):
+    with pytest.raises(ValueError, match="exactly one axis whose values are supplied by the from_experiment branch"):
         _experiment(spec).render("tvboptim")
 
 

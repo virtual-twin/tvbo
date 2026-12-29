@@ -3,7 +3,7 @@
 from typing import Any
 
 from tvbo.specify.elaboration.connections import edge_label
-from tvbo.specify.elaboration.exploration import INITIAL_CONDITIONS_SCOPE, NETWORK_SCOPE
+from tvbo.specify.elaboration.exploration import INITIAL_CONDITIONS_SCOPE, NETWORK_SCOPE, axis_scope
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
 
 # `network.`-scoped exploration axes sweep a live leaf of the backend graph, so every cell sees its own value without a Network or graph rebuild. Each entry below names the graph leaf carrying an attribute; adding a sweepable edge attribute is one entry here plus a graph leaf that holds it.
@@ -86,29 +86,6 @@ def noise_axis_param(ref: Any) -> str | None:
     return attr
 
 
-def axis_keypath(ax: Any) -> str:
-    """Grid keypath an exploration axis binds on — ``<sub-object>.<leaf>``.
-
-    ONE definition of WHERE an axis writes, so the grid binding, the warm-start / adiabatic sweep and the branch-analysis restart cannot disagree. A coupling axis lands on its coupling instance, a ``network.`` axis on the delay graph, a ``noise.`` axis on the noise parameters, an ``initial_conditions.`` or seed axis on the dummy dynamics slot its wrapper reads per cell, an ``<event>.`` axis on that external input, and everything else on the dynamics. Disagreement here is silent rather than loud: routing ``noise.sigma`` to ``dynamics.sigma`` sweeps a same-named model parameter, or nothing at all, and the run still completes.
-
-    Reads the scope FLAGS the axis classifier already resolved, never the declared text — :func:`parameter_keypath` is the counterpart that classifies a reference still held as a raw dotted string. The two must answer alike for the same axis.
-    """
-    name = str(ax.get("name"))
-    if ax.get("is_coupling"):
-        return f"coupling.{ax.get('coupling_key')}.{name}"
-    if ax.get("is_network"):
-        return f"graph.{ax.get('graph_leaf')}"
-    if ax.get("is_noise"):
-        return f"noise.{name}"
-    if ax.get("is_ic"):
-        return f"dynamics._ic_{name}"
-    if ax.get("is_seed"):
-        return "dynamics._noise_seed"
-    if ax.get("is_external"):
-        return f"external.{ax.get('external_key')}.{name}"
-    return f"dynamics.{name}"
-
-
 def initial_conditions_axis_sv(ref: Any) -> str | None:
     """State variable swept by an ``initial_conditions.``-scoped axis, else None.
 
@@ -128,14 +105,14 @@ def initial_conditions_axis_sv(ref: Any) -> str | None:
     return sv
 
 
-_NOISE_SCOPE_ALIASES = ("noise", "AdditiveNoise", "Noise")
-"""Prefixes naming the experiment's noise. ``noise`` is the declared spelling; the class-named ones are accepted because curated free-parameter lists were written with them."""
+_NOISE_CLASS_NAMES = ("AdditiveNoise", "Noise")
+"""Prefixes that name the experiment's noise by its class, as curated lists of free parameters do, beside the declared ``noise.``."""
 
 
 def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None, external: Any = ()) -> str:
     """State keypath a raw dotted parameter reference binds on — ``<sub-object>.<leaf>``.
 
-    ONE resolution of WHERE a declared parameter lives, for every consumer holding the reference as a STRING rather than as a classified axis: the NSGA-II search axes, the fitted free parameters, the marked optimizer parameters, the ``initial_state`` working-point ramp, an analysis ``wrt`` and an inference prior. Each grew its own prefix ladder and they disagreed — the ramp knew no scope at all and hard-prefixed ``dynamics.``, two knew ``noise.`` but not ``network.``, and the ``wrt``/prior grammar knew ``external.`` that none of the others did. Every disagreement is silent: the reference resolves to a same-named model parameter, or to nothing, and the run still completes with a plausible answer. Write paths are where this family hides — the state is a permissive container, so assigning to a mis-resolved keypath INVENTS the leaf instead of raising, and the optimiser then fits a slot no dfun reads; a read path at least fails with an AttributeError unless the wrong scope happens to declare the same name. The ``initial_conditions.`` and ``execution.random_seed`` scopes resolve to the dummy ``dynamics`` slots a wrapper reads per cell, which is where codegen binds them. :func:`axis_keypath` is the counterpart for an exploration axis, whose reference the classifier has already split into scope flags; it must answer alike for the same reference, and a test pins that.
+    Where a declared parameter lives, by the scope its reference names (:func:`tvbo.specify.elaboration.exploration.axis_scope`), for a swept axis, a search's decision variables, the fitted free parameters, the ``initial_state`` working-point ramp, an analysis ``wrt`` and an inference prior. A reference resolved to the wrong place fails silently: the state is a permissive container, so a write to a path no equation reads adds a leaf and the run completes with a plausible answer. The ``initial_conditions.`` and ``execution.random_seed`` scopes resolve to slots of the ``dynamics`` that each cell reads before it runs.
 
     Args:
         ref: Dotted reference as declared, e.g. ``noise.sigma``, ``network.conduction_speed``, ``ReducedWongWang.w``, or a bare parameter name.
@@ -150,18 +127,16 @@ def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None
         ValueError: the reference is in a reserved scope but names nothing bindable there, raised by that scope's own resolver.
     """
     text = str(ref)
-    if "." not in text:
-        return f"dynamics.{text}"
-    prefix, leaf = text.rsplit(".", 1)
-    if prefix in (couplings or ()):
-        return f"coupling.{(coupling_key or str)(prefix)}.{leaf}"
-    if prefix in (external or ()):
-        return f"external.{prefix}.{leaf}"
-    if prefix in _NOISE_SCOPE_ALIASES:
+    scope, owner, leaf = axis_scope(text, couplings=couplings, external=external)
+    if scope == "coupling":
+        return f"coupling.{(coupling_key or str)(owner)}.{leaf}"
+    if scope == "external":
+        return f"external.{owner}.{leaf}"
+    if scope == "noise" or owner in _NOISE_CLASS_NAMES:
         return f"noise.{noise_axis_param(f'{NOISE_SCOPE}{leaf}')}"
-    if text.startswith(NETWORK_SCOPE):
+    if scope == "network":
         return f"graph.{network_axis_leaf(text)}"
-    if text.startswith(INITIAL_CONDITIONS_SCOPE):
+    if scope == "initial_conditions":
         return f"dynamics._ic_{initial_conditions_axis_sv(text)}"
     if text == _RANDOM_SEED_SCOPE:
         return "dynamics._noise_seed"

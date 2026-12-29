@@ -39,8 +39,6 @@ model_resets = post_step_resets(model, "jax")
         jnp.array(${np.array2string(array, separator = ",")})
 </%def>
 
-## TODO: Implement Stimulus
-
 % if model_resets:
 ${events.apply_model_events(model, model_resets)}
 
@@ -75,9 +73,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     params_dfun, params_cfun, params_stimulus = params_integrate
 
     history, current_state = state
-    % if has_stimulus:
-    stimulus = get_stimulus(t, params_stimulus)
-    % elif referenced(['stimulus'], _scheme):
+    % if referenced(['stimulus'], _scheme):
     stimulus = 0
     % endif
 
@@ -130,7 +126,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     ## self.integration_bound_and_clamp(X_next)
     ## return X_next
     ###
-    next_state = current_state + (dX)${" + dt * stimulus" if has_stimulus else ''}${' + noise' if stochastic else ''}
+    next_state = current_state + (dX)${' + noise' if stochastic else ''}
     % if boundaries:
     next_state = jnp.clip(next_state, min_bounds, max_bounds)
     % endif
@@ -187,17 +183,9 @@ ${textwrap.indent(capture(fn.function_def, f, format='jax', render_func=jaxcode_
 % endif
 ## Return for scan: (carry, output) - output may include derived vars
 % if step_outputs:
-    % if monitor_node_coupling:
-    return (history, next_state), (next_state, cX, _output_derived)
-    % else:
     return (history, next_state), (next_state, _output_derived)
-    % endif
 % else:
-    % if monitor_node_coupling:
-    return (history, next_state), (next_state, cX)
-    % else:
     return (history, next_state), next_state
-    % endif
 % endif
 
 

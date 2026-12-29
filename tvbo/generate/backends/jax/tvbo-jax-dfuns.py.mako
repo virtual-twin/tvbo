@@ -1,15 +1,6 @@
 # -*- coding: utf-8 -*-
-<%doc>
-dfun Template - Uses base/dfun.mako for generating dynamics functions.
-Supports: jax, numpy, tvboptim (standard signature) with optional auxiliaries.
-</%doc>
+<%doc>The derivatives of a model as a jax or numpy function, by the shared `dfun.mako`.</%doc>
 <%namespace name="dfun" file="/dfun.mako"/>
-<%
-model = experiment.dynamics if 'experiment' in context.keys() else context['model']
-_format = context['format'] if 'format' in context.keys() else 'jax'
-_fmt = 'jax' if _format in ('jax', 'autodiff', 'tvboptim') else 'numpy'
-_return_aux = context['return_aux'] if 'return_aux' in context.keys() else (_format == 'tvboptim')
-%>
-${dfun.imports(model=model, fmt=_fmt)}
+${dfun.imports(model=model, fmt=fmt)}
 
-${dfun.full_dfun(model, fmt=_fmt, signature='standard', return_aux=_return_aux)}
+${dfun.full_dfun(model, fmt=fmt, signature='standard')}

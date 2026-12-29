@@ -25,11 +25,10 @@ from tvbo.specify.sources.mesh_fem import boundary_vertices, p1_mass, p1_stiffne
 from tvbo.specify.sources.mesh_io import read_mesh
 from tvbo.specify.sources.param_io import read_artifact
 
-<%
+<%!
 from tvbo.generate.backends.pde.utils import field_assembly_plan
-
-plan = field_assembly_plan(experiment)
-%>
+%>\
+<% plan = field_assembly_plan(experiment) %>
 
 VARIABLES: list = ${repr(plan['variables'])}
 LABELS: list = ${repr(plan['labels'])}

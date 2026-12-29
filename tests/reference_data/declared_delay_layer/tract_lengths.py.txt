@@ -49,9 +49,7 @@ class Leaky(AbstractDynamics):
         tau=8.0,
     )
 
-    COUPLING_INPUTS = {
-        "c": 1,
-    }
+    COUPLING_INPUTS = {"c": 1}
 
     def dynamics(
         self,
@@ -65,14 +63,11 @@ class Leaky(AbstractDynamics):
         tau = params.tau
 
         x = state[0]
-
         c = jnp.atleast_1d(coupling.c)[0] if hasattr(coupling, "c") else 0.0
 
         dx_dt = (-x + I + c) / tau
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dx_dt).shape
 
         derivatives = jnp.stack(
@@ -288,9 +283,7 @@ class lin(CompactDelayedCoupling):
         super().__init__(incoming_states=["x"], **kwargs)
 
     def pre(self, incoming_states, local_states, params):
-
         x_j = incoming_states[0]
-
         coupling_term = x_j
         return jnp.expand_dims(coupling_term, axis=0)
 
@@ -749,11 +742,7 @@ _KERNEL_REACH_STEPS = max([0])
 """Integration steps of settle the longest kernel of any observation here convolves back over, streamed or not, which is what a settle folded to its tail has to keep for them."""
 
 
-# Simple callable imports (direct, no wrapper needed)
-
-# Complex callable imports (prefixed, wrapper will be generated)
-
-# User-defined functions (generated via base function-def.mako)
+# Functions the experiment takes from a library, under the name it gives them or, where it defines more around one, a name of their own.
 
 
 _OWN_HISTORY = object()
@@ -833,7 +822,7 @@ def compute_all_observations(
 
     # Simulated observations (computed from result) - these derive from simulation state
 
-    # Derived observations in dependency order: one whose source is itself derived must follow it, or its `hasattr(obs, src)` guard is false and it is silently skipped.
+    # Derived observations in dependency order: one whose source is itself derived must follow it, or the guard on its sources is false and it is silently skipped.
 
     return obs
 

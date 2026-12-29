@@ -358,7 +358,9 @@ def test_a_run_whose_algorithms_replace_the_forward_run_and_that_explores_nothin
     from tvbo.generate.backends.tvboptim.explorations import refuse_untimed_parts
 
     refuse_untimed_parts([], forward_run=True)
-    refuse_untimed_parts([{"name": "sweep", "strategy": "grid", "sweep_seeding": "independent"}], forward_run=False)
+    refuse_untimed_parts(
+        [{"name": "sweep", "strategy": "grid", "sweep_seeding": "independent", "branch_seed": None}], forward_run=False
+    )
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*neither"):
         refuse_untimed_parts([], forward_run=False)
 

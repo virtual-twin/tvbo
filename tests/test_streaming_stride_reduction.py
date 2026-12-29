@@ -19,7 +19,7 @@ from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, stream
 from tvbo.specify.datamodel import Argument, FunctionCall, Integrator, Observation
 from tvbo.specify.elaboration.observation_axes import reduction_dims
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory
 
 
 class _Exp:
@@ -202,15 +202,7 @@ def test_an_experiment_declaring_no_observations_has_no_dims():
 
 
 def _emit_reducer(ds_steps):
-    src = OBS_TEMPLATE.get_def("render_stride_reduction").render(
-        red={"kind": "stride", "source": "BOLD", "ds_steps": ds_steps},
-        name="bold_frames",
-        s_idx=0,
-        dt=1.0,
-    )
-    ns = reducer_namespace()
-    exec(compile(src, "<reducer>", "exec"), ns)
-    return ns["_reduction_bold_frames"]
+    return reducer_factory({"kind": "stride", "source": "BOLD", "ds_steps": ds_steps}, "bold_frames")
 
 
 @pytest.mark.parametrize("ds", [1, 4, 25])

@@ -10,8 +10,6 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tvbo.common.templates import lookup
-
 jax.config.update("jax_enable_x64", True)
 
 from tvbo import Function
@@ -19,11 +17,12 @@ from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.generate.backends.tvboptim.streaming_reducers import is_windowed_reducer, lookup_streaming_reducer
 from tvbo.specify.datamodel import Observation
 
+from .reducer_harness import reducer_factory
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("TVBO_STREAMING_REDUCERS") == "0", reason="streaming reducers disabled (TVBO_STREAMING_REDUCERS=0)"
 )
 
-OBS_TEMPLATE = lookup.get_template("tvbo-tvboptim-observation.py.mako")
 RECIPES = {"PhaseLockingValue": "phase_locking_value", "PhaseLagIndex": "phase_lag_index"}
 
 
@@ -39,10 +38,7 @@ def _fold(function, phase, skip=0, block_len=None):
     )
     red = resolve_reduction(observation)
     assert red["kind"] == "run"
-    source = OBS_TEMPLATE.get_def("render_reduction").render(red=red, name="sync", s_idx=1, dt=1.0)
-    namespace = {"jnp": jnp, "jax": jax}
-    exec(compile(source, "<run_reduction>", "exec"), namespace)
-    init, update, finalize = namespace["_reduction_sync"](skip=skip)
+    init, update, finalize = reducer_factory(red, "sync", 1)(skip=skip)
     trajectory = jnp.asarray(np.stack([np.zeros_like(phase), phase], axis=1))
     acc = init(trajectory[0], trajectory.shape[0])
     step = block_len or trajectory.shape[0]
