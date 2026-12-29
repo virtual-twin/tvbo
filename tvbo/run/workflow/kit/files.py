@@ -163,8 +163,6 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
 
     Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.analyses.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.digests.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`tvbo.run.workflow.kit.analyses.kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`copy_into_bundle`).
     """
-    import yaml
-
     from tvbo.run.analysis.container import container_path
     from tvbo.run.analysis.digests import source_digests, table_path
     from tvbo.run.analysis.order import used_cohorts
@@ -172,6 +170,7 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
     from tvbo.specify.sources.containers import locate_analysis_container
     from tvbo.specify.sources.result_records import sidecar_path
+    from tvbo.specify.sources.yaml_loader import read_recorded
 
     source_dir = spec_base(spec)
     by_name = {analysis_name(a): a for a in study_analyses(study)}
@@ -190,7 +189,7 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
             return False
         analysis = by_name[name]
         cohorts = used_cohorts(analysis, getattr(study, "datasets", None), source_dir)
-        recorded = (yaml.safe_load(sidecar.read_text(encoding="utf-8")) or {}).get("declaration_digest")
+        recorded = (read_recorded(sidecar) or {}).get("declaration_digest")
         return recorded == analysis_fingerprint(analysis, cohorts, source_digests(analysis, source_dir, targets=study.targets))
 
     stale = [name for name in names if not current(name)]

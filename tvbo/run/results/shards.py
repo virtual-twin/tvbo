@@ -492,6 +492,8 @@ def reassemble_experiment_results(
     """
     import yaml
 
+    from tvbo.specify.sources.yaml_loader import SAFE_LOADER
+
     h5_path = os.path.join(out_dir, f"{stem}.h5")
     paths = part_files(shards_root, h5_path, pattern)
     src = os.path.commonpath([os.path.dirname(p) for p in paths])
@@ -517,7 +519,7 @@ def reassemble_experiment_results(
     recorded = None if recipe is None else recipe(out_dir)
     if recorded is not None:
         grid.attrs["sidecar_file"] = f"{stem}.yaml"
-    write_container(grid, h5_path, compress, experiment_units(yaml.safe_load(recorded or "{}")))
+    write_container(grid, h5_path, compress, experiment_units(yaml.load(recorded or "{}", SAFE_LOADER)))
     written = [h5_path]
 
     if recorded is not None:

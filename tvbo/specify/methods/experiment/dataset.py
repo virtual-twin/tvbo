@@ -346,12 +346,11 @@ class Dataset:
 
         A per-subject FC file is a YAML sidecar plus its payload (``data_file``, an HDF5 matrix); some networks instead reference ``nodes``/``edges`` tables or an ``edge_matrix_files`` map, and a network saved with CSV companions names a CSV per array on the records of what they hold (:func:`~tvbo.specify.sources.csv_arrays.csv_links`). Return every companion the sidecar points at, once, so a bundle copies the sidecar together with the bytes it needs — nothing more.
         """
-        import yaml
-
         from tvbo.specify.sources.csv_arrays import csv_links
+        from tvbo.specify.sources.yaml_loader import read_recorded
 
         try:
-            meta = yaml.safe_load(sidecar.read_text(encoding="utf-8")) or {}
+            meta = read_recorded(sidecar) or {}
         except Exception:
             return []
         if not isinstance(meta, dict):  # a malformed (non-mapping) sidecar has no companions
