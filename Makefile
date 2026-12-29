@@ -56,7 +56,7 @@ readme: ## README.md and its assets, rendered from the lifecycle study's documen
 
 # LinkML schema generation
 SCHEMA_PATH = schema/tvbo_datamodel.yaml
-DATAMODEL_DIR = tvbo/datamodel
+DATAMODEL_DIR = tvbo/specify/datamodel
 
 gen-linkml:
 	@echo "Generating Python datamodel from LinkML schema..."
@@ -75,7 +75,7 @@ BIFURCATION_TTL = ontology/tvb-o-bifurcation.ttl
 COUPLING_TTL = ontology/tvb-o-coupling.ttl
 NEUROML_TTL = ontology/tvb-o-neuroml.ttl
 NEUROML_MAPPINGS = ontology/tvb-o-neuroml-mappings.ttl
-NEUROML_CONTRACTS = tvbo/data/ontology/neuroml_contracts.json
+NEUROML_CONTRACTS = tvbo/explore/ontology/data/neuroml_contracts.json
 UNITS_TTL = ontology/tvb-o-units.ttl
 CLINICAL_TTL = ontology/tvb-o-clinical.ttl
 HEADER_TTL = ontology/tvbo-header.ttl
@@ -85,10 +85,10 @@ MODULES_TTL = ontology/tvb-o-modules.ttl
 MERGED_OUT = ontology/tvbo.owl
 # ROBOT writes here and the merge replaces MERGED_OUT only once ROBOT reported no error; `.owl` because ROBOT reads the output syntax from the extension.
 MERGED_PARTIAL = ontology/tvbo.partial.owl
-# Packaged copy of the generated ontology that the runtime loads (tvbo/ontology/owl.py), shipped in the wheel via MANIFEST.in.
-RUNTIME_GEN = tvbo/data/ontology/tvbo.owl
+# Packaged copy of the generated ontology that the runtime loads (tvbo/explore/ontology/owl.py), shipped in the wheel via MANIFEST.in.
+RUNTIME_GEN = tvbo/explore/ontology/data/tvbo.owl
 # Deprecated class-based ontology — preserved as a parity reference, no longer loaded.
-RUNTIME_ONTO = tvbo/data/ontology/tvb-o.owl
+RUNTIME_ONTO = tvbo/explore/ontology/data/tvb-o.owl
 # Widoco writes into the rendered site, as docs-deploy.yml does, so run it after `quarto render`.
 WIDOCO_OUT = docs/_site/ontology/spec
 ROBOT ?= robot
@@ -176,7 +176,7 @@ gen-merged: gen-owl gen-abox
 	@cp $(MERGED_OUT) $(RUNTIME_GEN)
 	@echo "✓ Merged ontology written to $(MERGED_OUT) and packaged to $(RUNTIME_GEN)"
 
-# Replace the clinical layer of the ontology artifact tvbo/ontology/owl.py loads with the current clinical sources.
+# Replace the clinical layer of the ontology artifact tvbo/explore/ontology/owl.py loads with the current clinical sources.
 gen-runtime-onto:
 	@echo "Replacing the clinical layer of the runtime ontology artifact ($(RUNTIME_ONTO))..."
 	@$(ROBOT) query --input $(RUNTIME_ONTO) --update ontology/clinical-premerge.ru \

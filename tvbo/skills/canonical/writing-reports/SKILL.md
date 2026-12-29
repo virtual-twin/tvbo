@@ -17,7 +17,7 @@ A replication is one kind of study. What it adds is marked **replication only** 
 
 `tvbo study init <Name>` seeds `docs/report.qmd` and `docs/_quarto.yml`. Start from what it wrote, keep its setup cell, which also builds `M`, and give the report the six sections of the template below.
 
-**A replication report has its own outline, and this skill does not repeat it.** `tvbo study init <Name> -t replication` writes `docs/report.qmd` from the outline record `schema/replication_report.yaml`: its parts are printed from the recipe and the results, and three texts are the author's (**replicating-studies**, Phase 6). Where a section below says how a report is built by hand (which section holds what, the metrics cell, the figure cells), a replication gets that from its outline; the rules on numbers, equations, captions, tables and prose hold for every text of the recipe the report prints.
+**A replication report has its own outline, and this skill does not repeat it.** `tvbo study init <Name> -t replication` writes `docs/report.qmd` from the outline record `tvbo/explore/database/study_documents/replication_report.yaml`: its parts are printed from the recipe and the results, and three texts are the author's (**replicating-studies**, Phase 6). Where a section below says how a report is built by hand (which section holds what, the metrics cell, the figure cells), a replication gets that from its outline; the rules on numbers, equations, captions, tables and prose hold for every text of the recipe the report prints.
 
 Four rules carry the whole report. Break any one and the report stops being trustworthy.
 
@@ -68,13 +68,13 @@ Open each result container once in a setup cell and compute every reported quant
 **Never let a COUNT title a section.** `print(f"## Why {N_SHORT} targets fall short")` is correct at fifteen, awkward at five and absurd at zero — and zero is the outcome you are working toward, so the heading is guaranteed to end up false. Title a section by its subject, which does not move ("Where our numbers still differ, and why"), and let the counts live in its sentences, where falling to zero reads fine. The same goes for any sentence that presupposes the set is non-empty: "the reason beside each claim that is not replicated" needs an `if` around it, or it promises a column that isn't there. Write the boundary case first — render the section mentally at N = 0 and at N = all — because a report whose prose only works mid-range will embarrass you exactly when the work succeeds.
 
 ```python
-from tvbo.classes.study import SimulationStudy
+from tvbo.specify.datamodel import SimulationStudy
 STUDY = SimulationStudy.from_file("../<Study>.yaml")
 EXP = STUDY.get_experiment(<base_exp_id>)
 # read derivatives/tvbo/exp-*_result.h5 containers, reduce to M[...] once, reference via inline `{python}`
 ```
 
-**Give the paper's numbers ONE home too: the `published` side of the study's `targets:`.** The literals you are allowed to type are still literals scattered through prose, and scattered literals drift — the same correlation gets quoted twice with different rounding, a table and a paragraph disagree, and nobody can audit which values came from the manuscript at all. Declare every published number ONCE as a target quantity, with its provenance and where it is printed, and read it in the report through `tvbo.analysis.targets.agreement(study, results_root)`, which gives each printed number beside ours; the report of a replication prints that table by itself. A study whose `docs/analysis/published-values.md` holds its published numbers reads that table with `read_md_tables`; that is the legacy route. Three things follow that are worth the one home on their own:
+**Give the paper's numbers ONE home too: the `published` side of the study's `targets:`.** The literals you are allowed to type are still literals scattered through prose, and scattered literals drift — the same correlation gets quoted twice with different rounding, a table and a paragraph disagree, and nobody can audit which values came from the manuscript at all. Declare every published number ONCE as a target quantity, with its provenance and where it is printed, and read it in the report through `tvbo.run.analysis.targets.agreement(study, results_root)`, which gives each printed number beside ours; the report of a replication prints that table by itself. A study whose `docs/analysis/published-values.md` holds its published numbers reads that table with `read_md_tables`; that is the legacy route. Three things follow that are worth the one home on their own:
 
 - a reader can diff the paper against your transcription in one place, so the transcription itself is reviewable;
 - the report can *join* on it — every results table becomes "published | ours" side by side rather than a bare column of yours with a sentence claiming agreement;
@@ -203,7 +203,7 @@ The trap this creates with the tables rule above: when a table is too cramped to
 
 ## The blueprint: what tvbo provides, what your report writes
 
-A replication report is mostly the *same* report ten times over. Everything shared lives in `tvbo.utils.report`; what you write is the study's own metrics and its prose. If you find yourself defining `ab()`, `figcap()`, `fmt()` or `_open()`, stop — it exists.
+A replication report is mostly the *same* report ten times over. Everything shared lives in `tvbo.report.document.records`; what you write is the study's own metrics and its prose. If you find yourself defining `ab()`, `figcap()`, `fmt()` or `_open()`, stop — it exists.
 
 | Job | Use | Not |
 |---|---|---|
@@ -270,7 +270,7 @@ Verify rather than assume: count `^: .*\{#tbl-` against the tables in the render
 
 ## Tables a reader can actually read
 
-A replication report is mostly tables, and they are the first thing to go wrong. Build every one through `tvbo.utils.report.md_table` (never hand-write a pipe table with computed values), and hold to six rules.
+A replication report is mostly tables, and they are the first thing to go wrong. Build every one through `tvbo.report.document.tables.md_table` (never hand-write a pipe table with computed values), and hold to six rules.
 
 - **A small grid is a sentence.** A numbered, captioned float tells the reader something has to be looked up, and journals cap how many a paper may carry — spending one on two numbers is a waste of a scarce slot. `report.table_or_prose` writes any grid below the threshold as prose instead (`Exp 50 (Duration: 2000 ms); Exp 51 (Duration: 7000 ms).`), so for a grid it builds this is automatic, and the rule matters when you are deciding whether to build a table at all. `md_table` always renders a table, so reach for it when the grid has no subject column for a sentence to name (a parameter block, a state-variable list). Pang2023 had a one-row float announcing that a model declares one event.
 - **A table whose cells are sentences is not a table.** Four columns where two hold prose does not become readable by tuning widths — the prose columns starve the short ones and every row wraps to four lines. Write it as prose (see "Prose, not bullets" below). Reserve tables for short cells — IDs, numbers, verdicts, a clause.
@@ -288,17 +288,17 @@ The report shows A/B panels (the paper's published figure beside yours), but the
 
 `quarto render` (run in `docs/`, no file argument) builds the project's render list → **both PDFs in one pass**. No `--profile`, no `_quarto-internal.yml`, no post-render shell hook.
 
-- `INTERNAL = tvbo.utils.report.is_internal()` reads `QUARTO_DOCUMENT_FILE` — the input filename, the only per-build variable Quarto exposes to the kernel, which is *why* the split is two entry files rather than two formats in one file. The A/B helper draws the paper original **only when `INTERNAL`**, so the public build never opens the copyrighted file.
+- `INTERNAL = tvbo.report.document.figures.is_internal()` reads `QUARTO_DOCUMENT_FILE` — the input filename, the only per-build variable Quarto exposes to the kernel, which is *why* the split is two entry files rather than two formats in one file. The A/B helper draws the paper original **only when `INTERNAL`**, so the public build never opens the copyrighted file.
 - **Why `report.qmd` must have no front matter:** Quarto's `{{< include >}}` splices the included file's front matter too, and an included `output-file:` **overrides** the wrapper's — so the internal build would write `report.pdf` and clobber the public one. Keeping all front matter out of `report.qmd` (in `_quarto.yml` instead) removes the collision, and the two distinct input stems (`report`, `report_internal`) keep each build's `<stem>.pdf` intermediate from ever being the other's final. Track `report.qmd`, `report_internal.qmd`, `_quarto.yml`, and `references.bib`. The generated `.gitignore` already covers the PDFs and the whole of `sourcedata/`, composites included — never hand-edit it. Verify by rendering and confirming the public `report.pdf` embeds no © original: the internal PDF is visibly larger (it carries the paper figures) and its A/B composites are wide (~2.2+), while public figure aspect ratios stay near 1.0–1.5.
 
 **The two builds have different duties.** The internal build renders at any time and prints at its end what is missing. The public build refuses to render while a claim waits for a run, a text is not written or a part of the outline is shown nowhere, and its error lists them: what reaches a reader is complete. An inconclusive claim passes, because it is a result, and so does a claim that is not tested, if it gives a reason. The check is `R.close()` in the last cell.
 
 ### The A/B pair is composed by tvbo, not by each report
 
-**Do not write an `ab()` that lays out matplotlib axes.** Ten reports each grew their own copy of that helper and they drifted: different widths, different title wording, one that false-coloured a greyscale scan through the default colormap. The layout lives in `tvbo.utils.report`:
+**Do not write an `ab()` that lays out matplotlib axes.** Ten reports each grew their own copy of that helper and they drifted: different widths, different title wording, one that false-coloured a greyscale scan through the default colormap. The layout lives in `tvbo.report.document.records`:
 
 ```python
-from tvbo.utils.report import report_figure
+from tvbo.report.document.figures import report_figure
 
 theirs, credit = original(fig)  # the guard above: a public build without clearance resolves neither
 staged = report_figure(FIGS / f"{fig.name}.png", theirs, credit=credit, cleared=CLEARED)
@@ -403,6 +403,6 @@ Replace each with the specific thing you mean: "use", not "leverage"; "handle", 
 PATH=<repo>/.venv/bin:$PATH quarto render
 ```
 
-**PATH, not `QUARTO_PYTHON`, decides which interpreter executes the cells.** Quarto runs the notebook through the `python3` kernelspec, whose `argv` is a bare `python`, resolved against PATH at execution time; `QUARTO_PYTHON` only picks the Python that drives the render. Get this wrong and the report is executed by whatever `python` came first, which fails as `No module named 'tvbo.utils.study_layout'` — a missing-module message that names the module you just wrote rather than the one actually absent (`numpy`, imported by `tvbo/utils/__init__.py`). Check with `import sys; print(sys.executable)` in the first cell when a render fails on an import you are certain exists.
+**PATH, not `QUARTO_PYTHON`, decides which interpreter executes the cells.** Quarto runs the notebook through the `python3` kernelspec, whose `argv` is a bare `python`, resolved against PATH at execution time; `QUARTO_PYTHON` only picks the Python that drives the render. Get this wrong and the report is executed by whatever `python` came first, which fails as `No module named 'tvbo.specify.sources.study_layout'` — a missing-module message that names the module you just wrote rather than the one actually absent (`numpy`, imported by `tvbo/specify/records.py`). Check with `import sys; print(sys.executable)` in the first cell when a render fails on an import you are certain exists.
 
 The render must succeed, with no warning in its log. Check the structure before the content: the six top-level sections are there in order, every `{#sec-supp-…}` anchor is referenced from the main text, no cell displays a figure or a table outside a numbered float, and no experiment id organises a heading. In a replication the public `report.pdf` must contain no copyrighted original, and the internal PDF is the larger one because it carries the paper's figures. Open the PDF and confirm the numbers rendered (an absent container shows as `—`, not a crash, so the em-dash grep above catches it), the math typeset (no dropped subscripts, no stray `\pm`), the citations resolved (no "Citation key not found", one auto-appended bibliography), and the prose passes the slop scan.

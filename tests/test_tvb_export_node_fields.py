@@ -39,7 +39,7 @@ def connectivities(tmp_path_factory):
     pytest.importorskip("tvb")
     experiment = _experiment()
     namespace = {"__name__": "exported"}
-    exec(experiment.render_code("tvb"), namespace)
+    exec(experiment.render("tvb"), namespace)
     run = experiment.network.execute("tvb")
     directory = tmp_path_factory.mktemp("export")
     np.savetxt(directory / "weights.csv", run.weights, delimiter=",")

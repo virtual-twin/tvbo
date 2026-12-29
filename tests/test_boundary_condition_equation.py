@@ -6,8 +6,8 @@
 import pytest
 import yaml
 
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.datamodel import tvbo_datamodel as dm
+from tvbo.specify import datamodel as dm
+from tvbo.specify.datamodel import SimulationExperiment
 
 
 def _experiment(bc_equation, tmp_path):
@@ -73,21 +73,21 @@ def _dirichlet(code):
 
 def test_a_nonzero_dirichlet_value_survives_into_the_generated_code(tmp_path):
     """The whole point: it used to arrive as 0.0 whatever the recipe said."""
-    code = _experiment("2.5", tmp_path).render_code("pde")
+    code = _experiment("2.5", tmp_path).render("pde")
 
     assert '"value": 2.5' in _dirichlet(code)
 
 
 def test_a_zero_dirichlet_value_is_still_zero(tmp_path):
     """Guards against a fix that mistakes 'unset' for 'zero' or vice versa."""
-    code = _experiment("0", tmp_path).render_code("pde")
+    code = _experiment("0", tmp_path).render("pde")
 
     assert '"value": 0.0' in _dirichlet(code)
 
 
 def test_a_boundary_held_at_a_declared_parameter_resolves_to_its_value(tmp_path):
     """The slot promises a constant, a parameter, or an expression; `D` is the second."""
-    code = _experiment("D", tmp_path).render_code("pde")
+    code = _experiment("D", tmp_path).render("pde")
 
     assert '"value": 1.0' in _dirichlet(code)
 
@@ -98,11 +98,11 @@ def test_a_boundary_condition_this_lowering_cannot_hold_says_so(tmp_path):
     Failing loudly is the point: a reader cannot tell a zero boundary from a dropped one.
     """
     with pytest.raises(ValueError, match="not at an expression"):
-        _experiment("sin(t)", tmp_path).render_code("pde")
+        _experiment("sin(t)", tmp_path).render("pde")
 
 
 def test_a_dirichlet_condition_that_states_no_value_stays_homogeneous(tmp_path):
     """An unstated boundary is the homogeneous one, not an error."""
-    code = _experiment(None, tmp_path).render_code("pde")
+    code = _experiment(None, tmp_path).render("pde")
 
     assert '"value": 0.0' in _dirichlet(code)

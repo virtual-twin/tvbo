@@ -19,7 +19,7 @@ import pytest
 pytestmark = pytest.mark.backend_tvb
 
 ABSTRACT = {"Model", "ModelNumbaDfun", "ReducedSetBase"}
-MODELS_DIR = Path(__file__).resolve().parent.parent / "tvbo" / "database" / "models"
+MODELS_DIR = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "models"
 
 
 def _tvb_classes():
@@ -84,12 +84,9 @@ Empty: the discrete regime traits (Hopfield ``dynamic``, Epileptor ``modificatio
 def test_range_boundary_roundtrip(name):
     import types
 
-    from tvbo.adapters.tvb import (
-        _extract_dynamics,
-        tvb_state_variable_boundaries,
-        tvb_state_variable_ranges,
-    )
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.generate.backends.tvb.ranges import tvb_state_variable_boundaries, tvb_state_variable_ranges
+    from tvbo.generate.backends.tvb.simulator import _extract_dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]
     rng, bnd = _ground_truth(cls)
@@ -113,15 +110,15 @@ def test_range_boundary_roundtrip(name):
 def test_generated_dfun_matches_tvb(name):
     """The tvbo-generated TVB model's drift must equal the original TVB model's.
 
-    State variables are compared by NAME (tvbo and TVB may order them differently — an internal layout choice, not a dynamics difference), with the same per-variable state fed to both models. Coupling is a uniform constant so the comparison is independent of each backend's coupling-array ordering while still exercising the coupling terms.
+    State variables are compared by name, since tvbo and TVB may order them differently, with the same state per variable fed to both models. The coupling is keyed by name too: each model's coupling array holds, in the row of each of its coupling variables, the value drawn for that state, so an input that reads the coupling of another state than TVB's does is a difference.
     """
     if name in KNOWN_DFUN_GAPS:
         pytest.xfail(KNOWN_DFUN_GAPS[name])
 
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]
-    code = Dynamics.from_db(name).render_code("tvb")
+    code = Dynamics.from_db(name).render("tvb")
     ns = {}
     exec(compile(code, f"<gen:{name}>", "exec"), ns)
     GenCls = ns.get(name)
@@ -149,14 +146,13 @@ def test_generated_dfun_matches_tvb(name):
     def assemble(model):
         return np.array([svals[sv] for sv in model.state_variables])
 
-    def coup(model, n_default):
-        """Uniform coupling sized to *model*'s own coupling array, or *n_default* terms if it declares none — the two backends may expose a different number."""
-        n = len(getattr(model, "coupling_terms", []) or []) or n_default
-        return np.full((n, nnodes, nmodes), 0.05)
+    coupled = {sv: 0.1 * rs.random((nnodes, nmodes)) for sv in orig.state_variables}
 
-    ncvar = len(np.atleast_1d(orig.cvar))
-    d_orig = np.asarray(orig.dfun(assemble(orig), coup(orig, ncvar), local_coupling=0.0))
-    d_gen = np.asarray(gen.dfun(assemble(gen), coup(gen, ncvar), local_coupling=0.0))
+    def coupling(model):
+        return np.array([coupled[model.state_variables[i]] for i in np.atleast_1d(model.cvar)])
+
+    d_orig = np.asarray(orig.dfun(assemble(orig), coupling(orig), local_coupling=0.0))
+    d_gen = np.asarray(gen.dfun(assemble(gen), coupling(gen), local_coupling=0.0))
     oi = {n: i for i, n in enumerate(orig.state_variables)}
     gi = {n: i for i, n in enumerate(gen.state_variables)}
     for sv in orig.state_variables:

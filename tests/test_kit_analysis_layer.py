@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 pytest.importorskip("tvboptim")
 
-from tvbo.classes.network import Network  # noqa: E402
+from tvbo import Network  # noqa: E402
 from tvbo.cli import app  # noqa: E402
 
 pytestmark = pytest.mark.backend_tvboptim

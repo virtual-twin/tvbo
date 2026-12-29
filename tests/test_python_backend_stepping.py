@@ -1,6 +1,6 @@
 """The Python backend steps by the declared method on tvboptim's clock, a network synchronously and a single node alike.
 
-tvboptim is the reference: the graph runner (`tvbo.run.compgraph`) must record the state after step k at time k·dt, read every node's coupling from the states at the start of the step, and so follow tvboptim step for step on a coupled network; a single node's `Dynamics.run` must step by the same `integration_step` rather than by SciPy's adaptive `odeint`. Every run starts from the model's initial values, which both backends read.
+tvboptim is the reference: the graph runner (`tvbo.run.integrate`) must record the state after step k at time k·dt, read every node's coupling from the states at the start of the step, and so follow tvboptim step for step on a coupled network; a single node's `Dynamics.run` must step by the same `integration_step` rather than by SciPy's adaptive `odeint`. Every run starts from the model's initial values, which both backends read.
 """
 
 import numpy as np
@@ -109,7 +109,7 @@ def test_a_single_node_run_steps_by_the_declared_method(method):
 
 def _single_node(experiment):
     """`Dynamics.run` of *experiment*'s model by its integration, as a ``(time, variable)`` DataArray."""
-    ts = experiment.dynamics.run(format="python", integration=experiment.integration, dt=0.05, duration=10.0, save=False)
+    ts = experiment.dynamics.run(format="python", integration=experiment.integration, dt=0.05, duration=10.0)
     return xr.DataArray(
         np.asarray(ts.data)[:, :, 0, 0],
         dims=["time", "variable"],
@@ -120,4 +120,4 @@ def _single_node(experiment):
 def test_a_single_node_run_refuses_a_method_with_no_update_expression():
     experiment = _experiment("Dopri5")
     with pytest.raises(ValueError, match="'Dopri5' has none"):
-        experiment.dynamics.run(format="python", integration=experiment.integration, dt=0.05, duration=1.0, save=False)
+        experiment.dynamics.run(format="python", integration=experiment.integration, dt=0.05, duration=1.0)

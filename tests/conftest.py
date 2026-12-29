@@ -84,7 +84,7 @@ def pytest_sessionfinish(session, exitstatus):
 def _isolate_tvbo_logging():
     """Restore the ``tvbo`` logger after each test.
 
-    ``tvbo.log.configure_logging`` installs a stream handler and sets ``propagate = False`` so the CLI owns its output and does not double-print through a host application's root logger. That is right for a CLI and wrong to leave behind in a test process: it is global and sticky, so once any test invokes the CLI, every later ``caplog`` assertion reads empty — caplog's handler sits on the root logger, which the records no longer reach — and the captured stream it kept is closed by then, so the handler raises ``I/O operation on closed file`` on the way past.
+    ``tvbo.common.log.configure_logging`` installs a stream handler and sets ``propagate = False`` so the CLI owns its output and does not double-print through a host application's root logger. That is right for a CLI and wrong to leave behind in a test process: it is global and sticky, so once any test invokes the CLI, every later ``caplog`` assertion reads empty — caplog's handler sits on the root logger, which the records no longer reach — and the captured stream it kept is closed by then, so the handler raises ``I/O operation on closed file`` on the way past.
 
     Autouse because the pollution is invisible at the point it bites: the failing test is never the one that configured logging.
     """
@@ -118,7 +118,7 @@ def x64_against():
     """``fn(context, compute)``: what *compute* returns, run inside JAX's ``enable_x64(context)`` with the process-wide 64-bit setting at the opposite, then the setting read inside that context and after it, so a computation that wrote either setting into the other shows; the process-wide setting is put back as it was once the test is done."""
     import jax
 
-    from tvbo.utils.jax_precision import enable_x64
+    from tvbo.common.precision import enable_x64
 
     found = jax.config.read("jax_enable_x64")
 
@@ -225,8 +225,9 @@ def observation_values():
 @pytest.fixture
 def hidden_atlases(tmp_path, monkeypatch):
     """No atlas file and no curated network can be found: the registry reads a database whose ``atlases`` and ``networks`` folders are empty and whose other folders are the packaged ones."""
-    from tvbo.behaviour import network as network_module
-    from tvbo.data import registry
+    from tvbo.explore import database as registry
+    from tvbo.explore.database import networks
+    from tvbo.specify.methods.network import catalogue, graph, sources
 
     database = tmp_path / "database"
     database.mkdir()
@@ -236,4 +237,5 @@ def hidden_atlases(tmp_path, monkeypatch):
         else:
             (database / folder.name).symlink_to(folder)
     monkeypatch.setattr(registry, "DATABASE_ROOT", database)
-    monkeypatch.setattr(network_module, "NETWORK_DIR", database / "networks")
+    for module in (networks, catalogue, graph, sources):
+        monkeypatch.setattr(module, "NETWORK_DIR", database / "networks")

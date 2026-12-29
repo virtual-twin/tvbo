@@ -1,4 +1,4 @@
-"""The curated functions in ``tvbo/database/functions/``, each named by ``iri`` and checked against the library a reader would reach for.
+"""The curated functions in ``tvbo/explore/database/functions/``, each named by ``iri`` and checked against the library a reader would reach for.
 
 A study's statistic is declared by naming one of these, so the definition lives once in the database and every study that names it computes the same quantity. Each is loaded through ``tvbo:functions/<name>``, rendered for jax and numpy, executed in float64, and compared with scipy or numpy.
 """
@@ -78,7 +78,7 @@ SOFTWARE_BASED = [
 
 def test_every_curated_function_resolves_by_iri():
     """Each file in the folder is addressable as ``tvbo:functions/<name>`` and carries an equation, or a callable that resolves."""
-    from tvbo.data.registry import database_dir
+    from tvbo.explore.database import database_dir
 
     names = sorted(path.stem for path in database_dir("Function").glob("*.yaml"))
     equation_based = [

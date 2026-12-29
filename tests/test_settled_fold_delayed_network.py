@@ -125,7 +125,7 @@ def _values(observation):
 )
 def test_the_cases_fold_through_the_settled_path(sections, call):
     """The cases below reach the fold prepared per call, the path the failure was on."""
-    assert call in SimulationExperiment(**_with(SPEC, **sections)).render_code("tvboptim")
+    assert call in SimulationExperiment(**_with(SPEC, **sections)).render("tvboptim")
 
 
 @pytest.mark.parametrize("variant", VARIANTS)

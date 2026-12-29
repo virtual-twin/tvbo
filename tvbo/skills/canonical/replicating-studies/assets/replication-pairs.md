@@ -70,7 +70,7 @@ A term outside either vocabulary, or a missing required field, raises rather tha
 
 ```python
 import h5py
-from tvbo.analysis.replication import conforms
+from tvbo.run.analysis.replication import conforms
 
 with h5py.File(container) as f:
     print(conforms(f) or "CONFORMS")  # -> [] when it conforms, else the missing fields
@@ -132,7 +132,7 @@ return {
 
 - **`deviation` is relative, portfolio-wide.** A study that already emits a field of that name meaning an *absolute* difference must rename its own — `difference_mV`, say — and every consumer of it updated. One name with two meanings is easy to introduce here: the report keeps printing the field with a unit label while the number underneath has become a ratio. Grep the study's `report.qmd` for the field before you take the name.
 - **Label arrays are usually already per row.** `kind`, `published_provenance` and `join_sound` are per-row arrays in every study met so far, even where a flat key listing makes them look like single values. Check the shape before concluding they need re-deriving.
-- **Watch the import indentation.** These row producers are often nested functions with local imports; inserting `from tvbo.analysis.replication import pairs_payload` at column 0 next to an indented `import pandas as pd` silently breaks the module. Parse the file after editing: `python -c "import ast;ast.parse(open(F).read())"`.
+- **Watch the import indentation.** These row producers are often nested functions with local imports; inserting `from tvbo.run.analysis.replication import pairs_payload` at column 0 next to an indented `import pandas as pd` silently breaks the module. Parse the file after editing: `python -c "import ast;ast.parse(open(F).read())"`.
 - **A spec that will not load blocks the re-emit.** Where the analysis is spec-driven and the spec no longer loads against the installed tvbo, the study cannot be re-run at all. Studies whose pairs are written by a module invoked directly are unaffected. Check every spec loads before planning a migration: `tvbo run <spec> --analysis __probe__` prints `No analysis named` when the spec is fine, and the rejected keyword when it is not.
 
 ## Runbook — closing the gap on one study

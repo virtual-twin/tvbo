@@ -13,8 +13,8 @@ pytest.importorskip("tvboptim")
 scipy_signal = pytest.importorskip("scipy.signal")
 
 from tvbo import SimulationExperiment, SimulationStudy
-from tvbo.run import study as study_run
-from tvbo.utils.study_layout import study_path
+from tvbo.run.study.selection import runtime_experiment, select_experiments
+from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
 
@@ -92,7 +92,7 @@ observations:
         results / "exp-7_model-Rotor_result.h5", engine="h5netcdf"
     )
     study = SimulationStudy.from_file(str(spec))
-    return study_run.runtime_experiment(study, study_run.select_experiments(study, "1")[0])
+    return runtime_experiment(study, select_experiments(study, "1")[0])
 
 
 @pytest.mark.parametrize("stage", _BOUND.values(), ids=_BOUND.keys())
@@ -100,7 +100,7 @@ def test_a_stage_value_read_from_another_run_is_resolved(tmp_path, stage):
     """`n: {used: {experiment: 7, ...}}` on the first stage takes Exp 7's stored gain, and the script carries it as the literal it is."""
     experiment = _bound_experiment(tmp_path, stage, GAIN)
     with experiment.arguments_bound():
-        assert repr(GAIN) in experiment.render_code("tvboptim")
+        assert repr(GAIN) in experiment.render("tvboptim")
         observed = experiment.run("tvboptim", quiet=True).observations
     np.testing.assert_allclose(_values(observed.tapered), GAIN * _values(observed.x_trace) / 2, rtol=1e-12)
 
@@ -112,7 +112,7 @@ def test_a_stage_array_read_from_another_run_is_a_staged_constant(tmp_path, stag
     experiment = _bound_experiment(tmp_path, stage, [GAIN], source)
     with experiment.arguments_bound():
         (staged,) = experiment.staged_arrays()
-        assert f"{staged.name} = " in experiment.render_code("tvboptim")
+        assert f"{staged.name} = " in experiment.render("tvboptim")
         observed = experiment.run("tvboptim", quiet=True).observations
     want = GAIN * _values(observed.x_trace) / (2 if source == "x" else 1)
     np.testing.assert_allclose(_values(observed.tapered), want, rtol=1e-12)

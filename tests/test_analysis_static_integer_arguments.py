@@ -10,8 +10,9 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.data import analysis_io  # noqa: E402
-from tvbo.data.analysis_io import render_tvboptim  # noqa: E402
+from tvbo.generate.printing.expressions import lowered
+from tvbo.run.analysis.renderers import render_tvboptim  # noqa: E402
+from tvbo.run.analysis.sweeps import evaluated_sweep, swept_axes  # noqa: E402
 
 
 class _Eq:
@@ -109,18 +110,18 @@ def test_a_float_that_selects_the_formula_is_bound_as_its_value(alpha):
 
 def test_a_sweep_compiles_a_kernel_per_fixed_value_and_one_for_every_traced_gain():
     x = xr.DataArray(np.arange(3.0), dims=["i"])
-    analysis_io._lowered.cache_clear()
+    lowered.cache_clear()
     for gain in (1.0, 2.0, 3.0):
         render_tvboptim(_Analysis("a * s"), {"a": x, "s": gain})
-    assert analysis_io._lowered.cache_info().currsize == 1
-    analysis_io._lowered.cache_clear()
+    assert lowered.cache_info().currsize == 1
+    lowered.cache_clear()
     for alpha in (0.25, 1.0, 0.0):
         render_tvboptim(_Analysis("tukey(n, alpha)", dims=["sample"]), {"n": 16, "alpha": alpha})
-    assert analysis_io._lowered.cache_info().currsize == 3
+    assert lowered.cache_info().currsize == 3
 
 
 def test_an_analysis_sweeps_the_value_that_selects_the_formula():
-    from tvbo.datamodel import Analysis
+    from tvbo.specify.datamodel import Analysis
 
     analysis = Analysis(
         name="window",
@@ -133,7 +134,7 @@ def test_an_analysis_sweeps_the_value_that_selects_the_formula():
         execution={"backend": "tvboptim", "precision": "float64"},
     )
     kwargs = {"n": 16, "alpha": 0.25}
-    swept = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), lambda _: (kwargs, {}))["observation__window"]
+    swept = evaluated_sweep(analysis, swept_axes(analysis), lambda _: (kwargs, {}))["observation__window"]
     for alpha in (0.25, 1.0, 0.0):
         np.testing.assert_allclose(
             swept.sel(alpha=alpha).values, scipy.signal.windows.tukey(16, alpha, sym=False), rtol=1e-12, atol=1e-15

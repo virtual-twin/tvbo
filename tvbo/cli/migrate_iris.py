@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 
-from . import _common
+from tvbo.cli import _common
 
 
 def migrate_iris(
@@ -21,7 +21,7 @@ def migrate_iris(
 
     Each rewrite is printed as ``path:line: old -> new``, and each IRI that names a curated record but could not be placed as ``path:line: old: reason``, for a person to settle by hand. YAML blocks a page fences that do not parse are reported and left alone.
     """
-    from tvbo.data.iri_migration import migrate_text, spec_files
+    from tvbo.specify.sources.iri_migration import migrate_text, spec_files
 
     rewrites = 0
     for path in spec_files(paths):

@@ -8,7 +8,7 @@ format:
 jupyter: python3
 ---
 
-`tvbo.adapters.fhir` connects TVBO to hospital systems through HL7 FHIR R4. `from_fhir` reads a FHIR `Bundle` of patients, diagnoses and measurements into a TVBO `Dataset` and `Phenotype`, so a clinical record can personalise a model. `to_fhir` writes a `Phenotype` of coded model results back as a transaction `Bundle` that a FHIR server accepts. The module reads and writes plain JSON and needs no extra dependency.
+`tvbo.share.fhir` connects TVBO to hospital systems through HL7 FHIR R4. `from_fhir` reads a FHIR `Bundle` of patients, diagnoses and measurements into a TVBO `Dataset` and `Phenotype`, so a clinical record can personalise a model. `to_fhir` writes a `Phenotype` of coded model results back as a transaction `Bundle` that a FHIR server accepts. The module reads and writes plain JSON and needs no extra dependency.
 
 TVBO is not a certified medical device. Every `Observation` and `DiagnosticReport` that `to_fhir` writes has `status: preliminary`, and every resource it writes carries the purpose-of-use label `HRESCH` (healthcare research) in its security labels, which a receiving system's access rules can read to restrict it to research use.
 
@@ -39,7 +39,7 @@ An ICD-10-GM code means something only within one yearly version, and the German
 ## Import a clinical record
 
 ```{python}
-from tvbo.adapters.fhir import from_fhir
+from tvbo.share.fhir import from_fhir
 
 PSEUDONYMS = "urn:example:pseudonym"
 bundle = {
@@ -85,7 +85,7 @@ An observation that was entered in error or cancelled is skipped, and so is one 
 ```{python}
 from collections import Counter
 
-from tvbo.adapters.fhir import to_fhir
+from tvbo.share.fhir import to_fhir
 
 out = to_fhir(phenotype, subject_system=PSEUDONYMS)
 print(Counter(entry["resource"]["resourceType"] for entry in out["entry"]))

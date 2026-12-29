@@ -1,0 +1,23 @@
+label: three uncoupled nodes, each with its own rate and initial state
+dynamics:
+  name: Decay
+  parameters:
+    a: {value: 1.0}
+  state_variables:
+    x:
+      initial_value: 1.0
+      equation: {rhs: "-a * x"}
+network:
+  number_of_nodes: 3
+  nodes:
+    - {id: 0, label: n0, state: {x: {value: 1.0}}, parameters: {a: {value: 0.5}}}
+    - {id: 1, label: n1, state: {x: {value: 2.0}}, parameters: {a: {value: 1.0}}}
+    - {id: 2, label: n2, state: {x: {value: -1.0}}, parameters: {a: {value: 2.0}}}
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 1.0
+  transient_time: 0.0
+execution:
+  random_seed: 0
+  precision: float64

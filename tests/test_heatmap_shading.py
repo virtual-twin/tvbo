@@ -10,15 +10,15 @@ import pytest
 import xarray as xr
 from matplotlib.collections import QuadMesh
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render, render_code
 
 
 @pytest.fixture
 def study(tmp_path):
     """A study holding one 5 x 4 landscape over two swept parameters."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {"loss": (("w", "G"), np.arange(20.0).reshape(5, 4))}, coords={"w": np.linspace(0, 1, 5), "G": np.linspace(0, 1, 4)}
@@ -38,7 +38,7 @@ def _figure(*layers, kind="heatmap"):
 
 
 def _mesh(study, layer):
-    fig = bsplot.render(_figure(layer), str(study), str(study / "out.png"))
+    fig = render(_figure(layer), str(study), str(study / "out.png"))
     (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
     return mesh
 
@@ -67,7 +67,7 @@ def test_shading_beside_cells_it_cannot_show_is_refused(study, layer, match):
     """An outline traces cells a blended field does not show, and a triangle's masked half has no values to blend toward."""
     figure = _figure(layer())
     with pytest.raises(ValueError, match=match):
-        bsplot.render_code(figure, str(study))
+        render_code(figure, str(study))
 
 
 def test_shading_on_a_mark_that_paints_no_cells_is_refused(study):
@@ -79,4 +79,4 @@ def test_shading_on_a_mark_that_paints_no_cells_is_refused(study):
         shading="gouraud",
     )
     with pytest.raises(ValueError, match="`shading`"):
-        bsplot.render_code(_figure(layer, kind="cartesian"), str(study))
+        render_code(_figure(layer, kind="cartesian"), str(study))

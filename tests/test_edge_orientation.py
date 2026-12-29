@@ -1,6 +1,6 @@
 """One directed edge ``a -> b``, sent through every array format, both `edge_matrix_files` declarations, every importer, the companion round trip and every backend's coupling.
 
-Every matrix a Network holds is receiver-row: ``W[1, 0]`` is the weight of the edge ``0 -> 1``, the convention TVB, tvboptim and each tvbo backend reduce with (`tvbo.data.array_formats.CANONICAL_EDGE_DIMS`). A reader that knows its file is written the other way round converts by name; nothing in tvbo transposes a connectivity, which the last test greps for.
+Every matrix a Network holds is receiver-row: ``W[1, 0]`` is the weight of the edge ``0 -> 1``, the convention TVB, tvboptim and each tvbo backend reduce with (`tvbo.specify.sources.array_formats.CANONICAL_EDGE_DIMS`). A reader that knows its file is written the other way round converts by name; nothing in tvbo transposes a connectivity, which the last test greps for.
 """
 
 import re
@@ -12,10 +12,10 @@ import pytest
 import xarray as xr
 
 from tvbo import Coupling, Network, SimulationExperiment
-from tvbo.data.array_formats import CANONICAL_EDGE_DIMS, read_array
-from tvbo.data.network_io import load_network, save_network
-from tvbo.datamodel import Parameter
-from tvbo.run.graph import GraphRunner
+from tvbo.run.integrate import GraphRunner
+from tvbo.specify.datamodel import Parameter
+from tvbo.specify.sources.array_formats import CANONICAL_EDGE_DIMS, read_array
+from tvbo.specify.sources.network_io import load_network, save_network
 
 from .array_files import write_arrays
 
@@ -69,8 +69,8 @@ def _tvb_h5(path):
 
 def test_the_tvb_importers_keep_tvbs_receiver_row(tmp_path):
     """TVB's ``weights[i, j]`` is the connection from ``j`` into ``i``, the orientation its coupling takes on the left of the dot product, so a TVB file is read as it is."""
-    from tvbo import export
-    from tvbo.adapters.tvb import from_tvb_h5, from_tvb_zip
+    from tvbo.generate import formats as export
+    from tvbo.generate.backends.tvb.connectivity import from_tvb_h5, from_tvb_zip
 
     for net in (from_tvb_zip(_tvb_zip(tmp_path / "conn.zip")), from_tvb_h5(_tvb_h5(tmp_path / "conn.h5"))):
         assert _is_a_to_b(net.matrix("weight", format="dense"))
@@ -94,7 +94,7 @@ def _bids(tmp_path, matrix):
 
 
 def test_a_bids_relmat_states_no_orientation_so_it_must_be_symmetric(tmp_path):
-    from tvbo import export
+    from tvbo.generate import formats as export
 
     with pytest.raises(ValueError, match="streamlineCount_relmat.dense.tsv: no dims are declared .* not symmetric"):
         Network.from_bids(_bids(tmp_path, A_TO_B), primary_weight="streamlineCount")
@@ -222,8 +222,8 @@ def test_a_coupling_that_is_not_delayed_leaves_the_edges_their_delays():
         runner = GraphRunner(Network(number_of_nodes=2, nodes=[{"id": 0}, {"id": 1}], edges=[edge]), dt=0.05)
         runner.add_local_model(_experiment([]).dynamics)
         for state in delayed:
-            runner.add_coupling(Coupling(**{**LINEAR, "delayed": state}))
-        return np.asarray(runner.run(duration=4.0, dt=0.05).data)
+            runner.add_couplings({"coupling": Coupling(**{**LINEAR, "delayed": state})})
+        return np.asarray(runner.run(4.0)["data"])
 
     np.testing.assert_array_equal(attached(False, True), attached(True))
     assert np.abs(attached(True) - attached(False)).max() > 1e-6
@@ -247,7 +247,7 @@ def test_an_undelayed_coupling_reads_no_unit_of_a_tract(listed):
 @pytest.mark.backend_tvb
 @pytest.mark.parametrize("delayed, factor", [(True, ""), (False, " * 0.0")])
 def test_a_tvb_script_drops_the_tracts_of_an_undelayed_coupling(delayed, factor):
-    assert f"tract_lengths=lengths{factor}," in _delayed_ring(delayed, listed=False).render_code(format="tvb")
+    assert f"tract_lengths=lengths{factor}," in _delayed_ring(delayed, listed=False).render(format="tvb")
 
 
 def test_nothing_in_tvbo_transposes_a_connectivity():

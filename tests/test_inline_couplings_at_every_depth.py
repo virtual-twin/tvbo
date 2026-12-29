@@ -5,8 +5,7 @@
 
 import copy
 
-from tvbo.classes.network import Network
-from tvbo.datamodel import Coupling
+from tvbo.specify.datamodel import Coupling, Network
 
 PROJECTION = {"name": "projection", "coupling_function": {"rhs": "w * x"}, "parameters": {"w": {"value": 0.5}}}
 

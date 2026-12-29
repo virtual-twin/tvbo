@@ -1,6 +1,6 @@
 """A run times itself where its experiment declares `execution.timing`, and stores the record in its result.
 
-An evaluation is one execution of a part of the run, the forward run or an exploration, by the program the backend built for it. Each part is evaluated `warmup` times off the clock and `repeats` times on it, the timed evaluations along the record's `evaluation` dimension, from the same state, so the result of a timed run is the result of an untimed one. The record reaches the container as `timing__*` variables a `used:` reference reads. A backend that does not time a run refuses the declaration by name, and an experiment that declares none renders the script it always did.
+An evaluation is one execution of a part of the run, the forward run or an exploration, by the program the backend built for it. Each part is evaluated `warmup` times off the clock and `repeats` times on it, the timed evaluations along the record's `evaluation` dimension, from the same state, so the result of a timed run is the result of an untimed one. The record reaches the container as `timing__*` variables a `used:` reference reads. A backend whose record does not list `RunTiming` refuses the declaration by name, every backend that lists it passes the check, and an experiment that declares none renders the script it always did.
 """
 
 from __future__ import annotations
@@ -14,7 +14,10 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
-from tvbo.data import dataref
+from tvbo.specify.elaboration.features import refuse_unsupported
+from tvbo.specify.sources import dataref
+
+from .refusals import lacking, listing, refuses
 
 MACHINE = {"peak_memory", "load_average", "n_cpus"}
 """The record's variables that describe the process and the machine, present whether or not a part was timed."""
@@ -214,8 +217,8 @@ def _wall_time(*seconds):
 
 def test_an_analysis_reduces_timing_records_over_their_evaluations():
     """The ratio of Fig. 6a-c of Pille2026 as its analysis declares it: per model, the mean wall time of one backend over another's."""
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis
+    from tvbo.run.analysis.renderers import render
+    from tvbo.specify.datamodel import Analysis
 
     def per_model(*records):
         return xr.concat(records, dim="model").assign_coords(model=["m0", "m1"])
@@ -227,7 +230,7 @@ def test_an_analysis_reduces_timing_records_over_their_evaluations():
         execution={"backend": "tvboptim", "precision": "float64"},
         equation={"rhs": "nanmean(tvb, evaluation) / nanmean(jax, evaluation)"},
     )
-    out = analysis_io._render(analysis, {"tvb": tvb, "jax": jax})
+    out = render(analysis, {"tvb": tvb, "jax": jax})
     assert out.dims == ("model",) and out["model"].values.tolist() == ["m0", "m1"]
     np.testing.assert_allclose(out.values, [2.5, 10.0 / 3.0])
 
@@ -253,7 +256,7 @@ def test_a_declaration_without_a_positive_number_of_repeats_is_refused_at_load(t
 @pytest.mark.backend_tvboptim
 def test_an_experiment_that_declares_no_timing_renders_no_timing_code():
     pytest.importorskip("tvboptim")
-    code = _probe(explorations=SWEEP).render_code("tvboptim")
+    code = _probe(explorations=SWEEP).render("tvboptim")
     assert "_TIMING" not in code and "RunTiming" not in code
 
 
@@ -314,8 +317,8 @@ def test_the_record_reaches_the_container_and_a_used_reference_reads_it(tmp_path
 @pytest.mark.backend_tvboptim
 def test_an_analysis_reduces_a_timed_run_s_wall_time_over_its_evaluations():
     pytest.importorskip("tvboptim")
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis
+    from tvbo.run.analysis.renderers import render
+    from tvbo.specify.datamodel import Analysis
 
     time = _probe(timing={"repeats": 3}).run("tvboptim").timing["wall_time"]
     analysis = Analysis(
@@ -323,14 +326,7 @@ def test_an_analysis_reduces_a_timed_run_s_wall_time_over_its_evaluations():
         execution={"backend": "tvboptim", "precision": "float64"},
         equation={"rhs": "nanmean(time, evaluation)"},
     )
-    np.testing.assert_allclose(float(analysis_io._render(analysis, {"time": time})), float(time.mean()))
-
-
-@pytest.mark.backend_tvboptim
-def test_the_benchmark_option_keeps_its_own_timings():
-    pytest.importorskip("tvboptim")
-    result = _probe().run("tvboptim", benchmark=True)
-    assert result.timings.total > 0 and result.timings.code_generation > 0
+    np.testing.assert_allclose(float(render(analysis, {"time": time})), float(time.mean()))
 
 
 @pytest.mark.backend_tvboptim
@@ -353,16 +349,18 @@ def test_an_exploration_without_one_mapped_execution_is_refused_by_name(explorat
     observations = {"x_mean": {"source": ["x"], "pipeline": [{"callable": {"module": "jax.numpy", "name": "mean"}}]}}
     experiment = _probe(timing={"repeats": 2}, explorations={"sweep": SWEEP["sweep"] | exploration}, observations=observations)
     with pytest.raises(NotImplementedError, match=rf"execution\.timing.*{named!r}"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 @pytest.mark.backend_tvboptim
 def test_a_run_whose_algorithms_replace_the_forward_run_and_that_explores_nothing_is_refused():
     pytest.importorskip("tvboptim")
-    from tvbo.templates.tvboptim.utils import refuse_untimed_parts
+    from tvbo.generate.backends.tvboptim.explorations import refuse_untimed_parts
 
     refuse_untimed_parts([], forward_run=True)
-    refuse_untimed_parts([{"name": "sweep", "strategy": "grid", "sweep_seeding": "independent"}], forward_run=False)
+    refuse_untimed_parts(
+        [{"name": "sweep", "strategy": "grid", "sweep_seeding": "independent", "branch_seed": None}], forward_run=False
+    )
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*neither"):
         refuse_untimed_parts([], forward_run=False)
 
@@ -375,9 +373,7 @@ def test_an_exploration_named_as_the_forward_run_part_is_refused_at_load():
 @pytest.mark.backend_tvboptim
 def test_the_in_process_engine_for_mixed_dynamics_refuses_the_declaration(monkeypatch):
     pytest.importorskip("tvboptim")
-    from tvbo.adapters import tvboptim as adapter
-
-    monkeypatch.setattr(adapter, "is_heterogeneous", lambda experiment: True)
+    monkeypatch.setattr("tvbo.generate.backends.base.BaseAdapter.is_heterogeneous", lambda adapter: True)
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*HeterogeneousNetwork"):
         _probe(timing={"repeats": 2}).run("tvboptim")
 
@@ -390,13 +386,15 @@ def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_evaluation_and_returns
     pytest.importorskip("tvb")
     plain = _probe().run("tvb")
     experiment = _probe(timing={"warmup": 1, "repeats": 2})
-    built, execute = [], type(experiment).execute
+    from tvb.simulator.simulator import Simulator
+
+    built, configure = [], Simulator.configure
 
     def counted(self, *args, **kwargs):
-        built.append(execute(self, *args, **kwargs))
-        return built[-1]
+        built.append(self)
+        return configure(self, *args, **kwargs)
 
-    monkeypatch.setattr(type(experiment), "execute", counted)
+    monkeypatch.setattr(Simulator, "configure", counted)
     timed = experiment.run("tvb")
     assert len(built) == 3 and len({id(simulator) for simulator in built}) == 3
     np.testing.assert_array_equal(np.asarray(timed.integration.data), np.asarray(plain.integration.data))
@@ -410,44 +408,63 @@ def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_evaluation_and_returns
 
 
 @pytest.mark.backend_tvb
-def test_the_tvb_script_is_the_same_with_and_without_a_timing_record():
+@pytest.mark.parametrize(
+    "noise",
+    [
+        {"parameters": {"sigma": {"value": 0.1}}},
+        {"noise_type": "ou", "parameters": {"sigma": {"value": 0.1}, "ntau": {"value": 5.0}}},
+    ],
+    ids=["white", "coloured"],
+)
+def test_a_timed_tvb_run_with_noise_returns_the_untimed_result(noise, caplog):
+    """Each evaluation draws its noise from the start of the declared seed's stream, not from where the one before it stopped, and TVB finds the amplitudes as declared."""
     pytest.importorskip("tvb")
-    assert _probe(timing={"repeats": 2}).render_code("tvb") == _probe().render_code("tvb")
+    sections = {"integration": PROBE["integration"] | {"noise": noise}}
+    plain = _probe(**sections).run("tvb")
+    timed = _probe(timing={"warmup": 1, "repeats": 2}, **sections).run("tvb")
+    assert not np.array_equal(np.asarray(plain.integration.data), np.asarray(_probe().run("tvb").integration.data)), (
+        "the noise acts"
+    )
+    np.testing.assert_array_equal(np.asarray(timed.integration.data), np.asarray(plain.integration.data))
+    assert "Bad Simulator.integrator.noise.nsig" not in caplog.text
+
+
+@pytest.mark.backend_tvb
+def test_the_tvb_script_times_itself_where_the_experiment_declares_it():
+    pytest.importorskip("tvb")
+    assert "RunTiming(warmup=1, repeats=2)" in _probe(timing={"warmup": 1, "repeats": 2}).render("tvb")
+    assert "RunTiming" not in _probe().render("tvb")
 
 
 # --------------------------------------------------------------------------- refusals
 
 
-@pytest.mark.parametrize("backend", ["jax", "julia", "networkdynamics", "brian2"])
-def test_a_backend_that_times_nothing_refuses_the_declaration_at_render(backend):
-    with pytest.raises(
-        NotImplementedError, match=rf"the {backend} backend does not time a run.*execution\.timing.*tvb, tvboptim"
-    ):
-        _probe(timing={"repeats": 2}).render_code(backend)
+@pytest.mark.parametrize("backend", lacking("RunTiming"))
+def test_a_backend_that_times_nothing_refuses_the_declaration(backend):
+    refuses(lambda: _probe(timing={"repeats": 2}), backend, "RunTiming", r"`execution\.timing`")
 
 
-@pytest.mark.parametrize("backend", ["python", "jax"])
-def test_a_backend_that_times_nothing_refuses_the_declaration_at_run(backend):
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend does not time a run"):
-        _probe(timing={"repeats": 2}).run(backend)
+@pytest.mark.parametrize("backend", listing("RunTiming"))
+def test_a_backend_that_lists_run_timing_passes_the_check(backend):
+    refuse_unsupported(_probe(timing={"repeats": 2}), backend)
 
 
 @pytest.mark.parametrize("backend", ["tvboptim", "tvb", "jax"])
 def test_a_timing_declared_on_a_part_of_the_experiment_is_refused_on_every_backend(backend):
     sweep = SWEEP["sweep"] | {"execution": {"timing": {"repeats": 2}}}
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*explorations\.sweep"):
-        _probe(explorations={"sweep": sweep}).render_code(backend)
+        _probe(explorations={"sweep": sweep}).render(backend)
 
 
 def test_a_format_that_writes_the_declaration_out_keeps_it():
-    assert "timing" in _probe(timing={"repeats": 2}).render_code("yaml")
+    assert "timing" in _probe(timing={"repeats": 2}).render("yaml")
 
 
 def test_an_analysis_that_declares_a_timing_record_is_refused():
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis.renderers import render
 
     analysis = SimpleNamespace(
         name="mean", execution=SimpleNamespace(timing=SimpleNamespace(warmup=1, repeats=2), backend=None)
     )
     with pytest.raises(NotImplementedError, match=r"analysis 'mean' declares `execution\.timing`"):
-        analysis_io._render(analysis, {})
+        render(analysis, {})

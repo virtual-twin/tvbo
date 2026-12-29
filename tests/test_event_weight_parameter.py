@@ -92,7 +92,7 @@ def _experiment(tmp_path, weights_block):
     path = tmp_path / "spec.yaml"
     path.write_text(_SPEC.replace("# WEIGHTS\n", textwrap.indent(weights_block, "    ")))
     exp = SimulationExperiment.from_file(str(path))
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 

@@ -2,7 +2,7 @@
 
 import pytest
 
-from tvbo.codegen.code import render_verbatim
+from tvbo.generate.printing.verbatim import render_verbatim
 
 pytestmark = pytest.mark.backend_core
 

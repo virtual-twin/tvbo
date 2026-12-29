@@ -1,6 +1,6 @@
 """One seam lowers a layered network before a backend sees it, and a network without subnetworks passes through it untouched.
 
-:func:`tvbo.multiscale.lower` runs where a render and a run check what the backend integrates. It routes a layered network to one strategy, and refuses it while tvbo builds none, so a subnetwork is never left out of a run without a word, as it was when a backend read only the parent nodes.
+:func:`tvbo.specify.elaboration.multiscale.lower` runs where a render and a run check what the backend integrates. It routes a layered network to one strategy, and refuses it while tvbo builds none, so a subnetwork is never left out of a run without a word, as it was when a backend read only the parent nodes.
 """
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ import yaml
 from typer.testing import CliRunner
 
 from tvbo import SimulationExperiment
-from tvbo.classes.network import Network
 from tvbo.cli import app
-from tvbo.multiscale import HETEROGENEOUS, SUBNETWORK_TO_VECTOR, lower, strategy_for
+from tvbo.specify.datamodel import Network
+from tvbo.specify.elaboration.multiscale import HETEROGENEOUS, SUBNETWORK_TO_VECTOR, lower, strategy_for
 
 SPEC = """
 id: 1
@@ -89,7 +89,7 @@ def test_a_network_whose_subnetworks_no_strategy_lowers_is_refused(tmp_path):
     pytest.importorskip("tvboptim")
     experiment = _experiment()
     with pytest.raises(ValueError, match=REFUSED):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
     with pytest.raises(ValueError, match=REFUSED):
         experiment.run("tvboptim")
     assert yaml.safe_load(experiment.render("yaml"))["network"]["node_template"]["subnetwork"]["label"] == "Units"

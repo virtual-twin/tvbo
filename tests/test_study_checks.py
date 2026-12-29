@@ -1,4 +1,4 @@
-"""The content checks of ``tvbo validate study`` (:mod:`tvbo.utils.study_checks`): one failing study per check, and the clean case beside it."""
+"""The content checks of ``tvbo validate study`` (:mod:`tvbo.report.checks.study`): one failing study per check, and the clean case beside it."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
-from tvbo.analysis.replication import pairs_payload
 from tvbo.cli import app
-from tvbo.data import analysis_io
-from tvbo.data.analysis_io import container_path
-from tvbo.data.dataref import sidecar_path
-from tvbo.utils import study_checks as checks
+from tvbo.report.checks import study as checks
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.replication import pairs_payload
+from tvbo.specify.sources.result_records import sidecar_path
 
 RECIPE = """\
 tvbo_class: tvbo:SimulationStudy
@@ -39,7 +39,7 @@ experiments:
           - {name: declared, callable: {name: after_skip}}
 analyses:
   - name: source
-    callable: {module: tvbo.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
     arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
   - name: reads_present
     callable: {module: numpy, name: mean}
@@ -51,10 +51,10 @@ analyses:
     callable: {module: toy_module, name: reduce}
     arguments: {x: {used: {experiment: 99, output: V}}}
   - name: reads_unrun
-    callable: {module: tvbo.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
     arguments: {score: {used: {experiment: 1, output: V}}, value: {value: 1}, direction: {value: max}}
   - name: replication_pairs
-    callable: {module: tvbo.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
     arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
 figures:
   - name: fig-1_desc-toy
@@ -162,7 +162,7 @@ def test_a_declared_reference_image_must_exist(toy):
     ],
 )
 def test_a_published_item_agrees_with_the_number_in_the_figures_name(toy, item, problem):
-    from tvbo.datamodel import PublishedItem
+    from tvbo.specify.datamodel import PublishedItem
 
     study = _load(toy)
     assert checks.published_item_problems(study) == []
@@ -258,7 +258,7 @@ def _with_analyses(root: Path, analyses: str):
 
 
 def test_a_binding_inside_a_stacked_argument_is_checked(toy):
-    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used`` (:func:`tvbo.data.analysis_io.argument_refs`), and the stack is read as the run reads it, its error naming the output its entry lacks."""
+    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used`` (:func:`tvbo.specify.elaboration.analyses.argument_refs`), and the stack is read as the run reads it, its error naming the output its entry lacks."""
     study = _with_analyses(
         toy,
         """\
@@ -301,12 +301,13 @@ def test_a_label_reference_is_checked_as_the_reference_it_labels(toy):
 
 def test_a_transform_of_the_figures_modules_is_registered_before_an_argument_is_read(toy, monkeypatch):
     """An argument whose `used:` names a transform that a figure's `code_modules` module registers passes, as its run does, which imports those modules first."""
-    from tvbo.adapters import bsplot
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
-    monkeypatch.setattr(bsplot, "TRANSFORMS", dict(bsplot.TRANSFORMS))
+    monkeypatch.setitem(TRANSFORMS, "doubled", None)
+    del TRANSFORMS["doubled"]
     (toy / "code").mkdir()
     (toy / "code" / "toy2000_doubling.py").write_text(
-        "from tvbo.adapters.bsplot import register_transform\n\nregister_transform('doubled')(lambda da: 2 * da)\n"
+        "from tvbo.report.figures import register_transform\n\nregister_transform('doubled')(lambda da: 2 * da)\n"
     )
     study = _with_analyses(
         toy,
@@ -372,16 +373,16 @@ def test_an_argument_is_read_over_the_cells_and_padding_its_run_reads_it_over(tm
     results = root / "derivatives" / "tvbo"
     study = _load(root)
     analyses = {analysis.name: analysis for analysis in study.analyses}
-    analysis_io.run_analysis(analyses["ramps"], results)
+    run_analysis(analyses["ramps"], results)
     problems, read, waiting = checks.binding_problems(study, results)
     assert (read, waiting) == (3, 0)
     (problem,) = problems
     assert problem.startswith("analysis across, argument a: cannot be read as its run reads it (ValueError: ")
     assert "different extents" in problem
     for name in ("per_ramp", "skipping"):
-        analysis_io.run_analysis(analyses[name], results)
+        run_analysis(analyses[name], results)
     with pytest.raises(ValueError, match="hold 'k' at different extents"):
-        analysis_io.run_analysis(analyses["across"], results)
+        run_analysis(analyses["across"], results)
 
 
 MACHINES = """\
@@ -435,7 +436,7 @@ def test_each_cell_an_analysis_maps_over_is_cut_as_its_run_cuts_it(tmp_path):
     results = root / "derivatives" / "tvbo"
     study = _load(root)
     analyses = {analysis.name: analysis for analysis in study.analyses}
-    analysis_io.run_analysis(analyses["timed"], results)
+    run_analysis(analyses["timed"], results)
     problems, read, waiting = checks.binding_problems(study, results)
     refused = ["per_x", "per_x_skipping", "per_x_equation", "mean_over_trials"]
     assert (read, waiting) == (5, 0)
@@ -443,14 +444,14 @@ def test_each_cell_an_analysis_maps_over_is_cut_as_its_run_cuts_it(tmp_path):
         f"analysis {name}: cannot be prepared as its run prepares it" for name in refused
     ]
     assert all("sets side by side timing records of different machines" in problem for problem in problems)
-    analysis_io.run_analysis(analyses["per_cell"], results)
+    run_analysis(analyses["per_cell"], results)
     for name in refused:
         with pytest.raises(ValueError, match="sets side by side timing records of different machines"):
-            analysis_io.run_analysis(analyses[name], results)
+            run_analysis(analyses[name], results)
 
 
 def _toy_with(toy: Path, analyses: str, datasets: str = ""):
-    """``(problems, checked, waiting, study)``: the study of *toy* with the *analyses*, YAML list entries, declared after its own and the *datasets*, YAML list entries, as its ``datasets:``, and what :func:`tvbo.utils.study_checks.binding_problems` finds for it."""
+    """``(problems, checked, waiting, study)``: the study of *toy* with the *analyses*, YAML list entries, declared after its own and the *datasets*, YAML list entries, as its ``datasets:``, and what :func:`tvbo.report.checks.study.binding_problems` finds for it."""
     if datasets:
         (toy / "Toy2000.yaml").write_text(RECIPE + f"datasets:\n{textwrap.indent(textwrap.dedent(datasets), '  ')}")
     study = _with_analyses(toy, analyses)
@@ -483,14 +484,14 @@ def test_what_the_run_refuses_once_every_argument_is_read_is_listed_for_the_anal
     assert (len(problems), read, waiting) == (3, 3, 1)
     assert problems[2].startswith(f"analysis refused: cannot be prepared as its run prepares it (ValueError: {refusal}")
     with pytest.raises(ValueError, match=re.escape(refusal)):
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
 
 
 @pytest.mark.parametrize(
     "declared, error, refusal",
     [
         (
-            "callable: {module: tvbo.analysis.statistics, name: at_optimum}\narguments: {scores: {used: {analysis: source, output: present}}, value: {value: 1}, direction: {value: max}}",
+            "callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}\narguments: {scores: {used: {analysis: source, output: present}}, value: {value: 1}, direction: {value: max}}",
             ValueError,
             "analysis 'refused': reads no argument named `scores`",
         ),
@@ -518,7 +519,7 @@ def test_what_the_run_refuses_before_it_dispatches_a_call_is_listed_for_the_anal
     assert (len(problems), read, waiting) == (3, 3, 1)
     assert problems[2].startswith(f"analysis refused: cannot be prepared as its run prepares it ({error.__name__}: {refusal}")
     with pytest.raises(error, match=re.escape(refusal)):
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
 
 
 def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(toy):
@@ -531,10 +532,10 @@ def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(
         toy,
         """\
           - name: on_xeon
-            callable: {module: tvbo.analysis.statistics, name: at_optimum}
+            callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
             arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
           - name: on_epyc
-            callable: {module: tvbo.analysis.statistics, name: at_optimum}
+            callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
             arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
           - name: compare
             callable: {module: numpy, name: allclose}
@@ -548,7 +549,7 @@ def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(
         "analysis compare: cannot be prepared as its run prepares it (ValueError: analysis 'compare': sets side by side timing records of different machines, argument 'a' from Xeon and argument 'b' from EPYC"
     )
     with pytest.raises(ValueError, match="argument 'a' from Xeon and argument 'b' from EPYC"):
-        analysis_io.run_analysis(study.analyses[-1], results)
+        run_analysis(study.analyses[-1], results)
 
 
 def test_a_cohort_not_on_this_machine_waits_beside_a_run_entry_that_is_there(toy):
@@ -652,7 +653,7 @@ def test_a_missing_file_that_no_reference_locates_is_listed_and_not_waited_for(t
     assert (len(problems), waiting) == (3, 1)
     assert problems[2].startswith(listed)
     with pytest.raises(FileNotFoundError) as refused:
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
     assert f"(FileNotFoundError: {refused.value})" in problems[2]
 
 
@@ -694,7 +695,7 @@ def test_each_path_a_command_takes_is_listed_for_its_own_argument(toy):
         "KeyError",
     ]
     with pytest.raises(FileNotFoundError, match="argument 'program'"):
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo", source_dir=toy)
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo", source_dir=toy)
 
 
 IRI_STUDY = """\

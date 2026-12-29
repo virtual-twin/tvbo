@@ -7,7 +7,7 @@
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import adapt_class_reference_for_tvboptim
+from tvbo.generate.backends.tvboptim.monitors import adapt_class_reference_for_tvboptim
 
 
 def _reference(module, name, **constructor_args):

@@ -18,9 +18,9 @@ from rdflib.compare import isomorphic
 from rdflib.namespace import PROV, RDF, RDFS
 
 import tvbo
-from tvbo import datamodel
-from tvbo.data import provenance
-from tvbo.utils.study_layout import is_tracked, load_layout, relpath, study_path
+from tvbo.run import provenance
+from tvbo.specify import datamodel
+from tvbo.specify.sources.study_layout import is_tracked, load_layout, relpath, study_path
 
 
 @pytest.fixture
@@ -153,7 +153,7 @@ def test_the_environment_names_the_machine(study):
 
 def test_the_environment_names_the_processor(study):
     """Two machines that run the same versions can still round the last digit of a result differently."""
-    from tvbo.utils.machine import cpu_model
+    from tvbo.common.machine import cpu_model
 
     _root, document = _record(study)
     assert document["provenance"]["environment"]["cpu_model"] == cpu_model() != ""
@@ -259,15 +259,15 @@ def test_a_repointed_link_marks_the_revision_and_a_cache_does_not(versioned):
 
 def test_a_commit_made_during_a_run_is_not_recorded_for_it(versioned):
     """A study run as part of a tree keeps what the tree began with."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.recording import followed_revision, one_revision
 
     root, git, _commit = versioned
     began = git("rev-parse", "HEAD")
-    with study_run._one_revision([(str(root / "Demo.yaml"), root)]):
+    with one_revision([(str(root / "Demo.yaml"), root)]):
         git("commit", "-q", "--allow-empty", "-m", "later")
-        with study_run._one_revision():
-            assert study_run.followed_revision(root / "Demo.yaml", root) == began != git("rev-parse", "HEAD")
-    assert study_run.followed_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
+        with one_revision():
+            assert followed_revision(root / "Demo.yaml", root) == began != git("rev-parse", "HEAD")
+    assert followed_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
 
 
 def test_a_platform_jax_cannot_start_leaves_the_record_without_an_accelerator(study, monkeypatch):
@@ -299,7 +299,7 @@ def test_a_plan_git_does_not_hold_has_no_revision(versioned, tmp_path_factory):
 
 
 def test_a_kit_states_the_revision_of_the_plan_it_was_written_from(versioned):
-    from tvbo.cli.workflow import _write_plan_revision
+    from tvbo.run.workflow.kit.written import _write_plan_revision
 
     root, git, _commit = versioned
     kit = root / "work" / "kit"
@@ -602,13 +602,14 @@ def test_a_graph_names_files_from_the_study_it_is_read_from(study, tmp_path):
 
 def test_a_run_of_one_session_names_the_shard_of_that_session(tmp_path):
     """A subject run by session has one shard per session, and the record names the one the run read."""
-    from tvbo.run.study import RunOptions, _experiment_inputs
+    from tvbo.run.study.options import RunOptions
+    from tvbo.run.study.recording import experiment_inputs
 
     for session in ("pre", "post"):
         (tmp_path / f"sub-01_ses-{session}_exp-7_model-X_result.h5").touch()
     reader = SimpleNamespace(id=8, declared_references=lambda: [SimpleNamespace(experiment="7", analysis=None, iri=None)])
     options = RunOptions(subject="01", session="ses-post")
-    used = _experiment_inputs(reader, str(tmp_path / "study.yaml"), tmp_path, {"study_root": tmp_path}, options)
+    used = experiment_inputs(reader, str(tmp_path / "study.yaml"), tmp_path, {"study_root": tmp_path}, options)
     assert used == ["sub-01_ses-post_exp-7_model-X_result.h5"]
 
 

@@ -1,25 +1,26 @@
-"""Tests for the report primitives every study's report shares — `md_table` and its inverse `read_md_tables`, and the figure helpers.
+"""Tests for the report primitives every study's report shares — `md_table` and its inverse `read_md_tables`, the figure helpers, and the scorecard.
 
-The reader has to survive what people actually write in a table: escaped pipes inside a cell, LaTeX, several tables under different headings.
+A replication report computes its scorecard from a hand-maintained analysis file (`report/analysis/targets.md`), so the reader is the difference between a tally that is derived and one that is typed. It has to survive what people actually write in those files: escaped pipes inside a cell, LaTeX, several tables under different headings.
+
+One implementation serves them all, so these pin the behaviour the reports rely on — the scorecard included, since it carries the report's whole claim about what reproduced and its vocabulary has to hold: a tier is not an outcome, and the three ways of falling short are not one bucket.
 """
 
 from types import SimpleNamespace
 
 import pytest
 
-from tvbo.datamodel import Figure
-from tvbo.utils import study_layout as layout_rules
-from tvbo.utils.report import (
+from tvbo.report.document.figures import (
     figure_caption,
     figure_label,
     figure_targets,
     figure_title,
     figures_in_paper_order,
     is_internal,
-    md_table,
-    read_md_tables,
     report_figure,
 )
+from tvbo.report.document.tables import md_table, read_md_tables
+from tvbo.specify.datamodel import Figure
+from tvbo.specify.sources import study_layout as layout_rules
 
 DOC = """
 # Targets
@@ -198,7 +199,7 @@ def test_the_public_build_embeds_our_figure_where_it_was_rendered(tmp_path):
 
 def test_an_embedded_figure_is_relative_to_the_render(tmp_path, monkeypatch):
     """LaTeX prefixes a bare image path with `./`, so an absolute one arrives as `./Users/…` and the build fails on an image that is plainly there."""
-    from tvbo.utils.report import embed_path
+    from tvbo.report.document.figures import embed_path
 
     figures = tmp_path / "docs" / "figures"
     figures.mkdir(parents=True)
@@ -258,7 +259,7 @@ def test_a_greyscale_scan_is_not_false_coloured(tmp_path):
     import matplotlib.image as mpimg
     import numpy as np
 
-    from tvbo.utils.figure_compare import _pane_image
+    from tvbo.report.checks.figures import _pane_image
 
     grey = tmp_path / "scan.png"
     mpimg.imsave(str(grey), np.linspace(0, 1, 400).reshape(20, 20), cmap="gray")
@@ -271,7 +272,7 @@ def test_a_transparent_original_is_laid_on_white(tmp_path):
     import matplotlib.image as mpimg
     import numpy as np
 
-    from tvbo.utils.figure_compare import _pane_image
+    from tvbo.report.checks.figures import _pane_image
 
     clear = tmp_path / "clear.png"
     mpimg.imsave(str(clear), np.zeros((4, 4, 4)))
@@ -291,9 +292,12 @@ def test_the_build_branches_on_the_entry_file_quarto_is_rendering(monkeypatch, d
     assert is_internal() is expected
 
 
+# ── Scorecard ───────────────────────────────────────────────────────────────────────────
+
+
 def test_a_computed_caption_becomes_a_crossreferenceable_float():
     """`tbl-cap` takes a literal, so a computed caption needs the cross-reference div."""
-    from tvbo.utils.report import crossref_div
+    from tvbo.report.document.recorded import crossref_div
 
     out = crossref_div("tbl-x", "| A |\n|---|\n| 1 |", "Caption with 4 items.")
     assert out.startswith("::: {#tbl-x}") and out.rstrip().endswith(":::")
@@ -306,11 +310,11 @@ def test_the_integration_time_unit_comes_from_whichever_slot_declared_it():
     Reading `unit` alone made every recipe that omits it fall back to seconds: a 0.5 ms step over 800 ms reported as 0.5 s over 800 s. Same 1000x error as the hardcoded `ms` it replaced, with the affected recipes swapped.
     """
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document.experiments import settings_sentence
 
     exp = SimulationExperiment.from_db("Delay_Speed_Synchronization")
     assert getattr(exp.integration, "unit", None) is None, "fixture must exercise the time_scale fallback"
-    sentence = report.settings_sentence(exp)
+    sentence = settings_sentence(exp)
     assert "0.5 ms" in sentence and "800 ms" in sentence, sentence
 
 
@@ -320,10 +324,10 @@ def test_a_swept_axis_reaches_the_report():
     `sweep_axes` read `parameters` (the exploration's own hyper-parameters) and iterated the `explorations` mapping's keys, so it returned {} for every curated recipe and no report ever showed a swept range.
     """
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document.experiments import sweep_axes
 
     exp = SimulationExperiment.from_db("Delay_Speed_Synchronization")
-    axes = report.sweep_axes(exp)
+    axes = sweep_axes(exp)
     assert "network.conduction_speed" in axes, axes
     assert "n=50" in axes["network.conduction_speed"]
 
@@ -359,7 +363,7 @@ def test_a_crowded_table_gives_each_column_the_width_of_its_longest_word():
 def test_a_sweep_over_whole_records_reports_their_labels():
     """An axis whose values are records prints the label of each, in the settings sentence and in the experiment's own report, and never the records."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document.experiments import sweep_axes
 
     methods = [{"method": "Heun", "step_size": step, "duration": 5.0} for step in (0.5, 0.1)]
     axis = {"parameter": "integration", "explored_values": methods, "explored_labels": ["coarse", "fine"]}
@@ -370,60 +374,9 @@ def test_a_sweep_over_whole_records_reports_their_labels():
         integration=methods[0],
         explorations={"steps": {"name": "steps", "each_cell": "run", "space": {"integration": axis}}},
     )
-    assert report.sweep_axes(exp) == {"integration": "{coarse, fine}"}
+    assert sweep_axes(exp) == {"integration": "{coarse, fine}"}
     rendered = exp.render("markdown")
     assert "{coarse, fine} | 2 |" in rendered and "explored_values" not in rendered and "'step_size'" not in rendered
-
-
-def test_a_sweep_over_a_parameter_of_two_inputs_is_told_once_and_in_words():
-    """Two inputs swept side by side over one delay give one clause, which names the delay by its description, since no table of the model holds it."""
-    from tvbo import SimulationExperiment
-    from tvbo.utils import report
-
-    delay = {"onset": {"value": 0.0, "description": "Onset of the pulse"}}
-    pulse = {
-        "event_type": "continuous",
-        "condition": {"rhs": "V"},
-        "condition_states": ["V"],
-        "affect": {"rhs": "tau - onset"},
-        "parameters": delay,
-    }
-    exp = SimulationExperiment(
-        id=9,
-        label="any",
-        dynamics={"iri": "tvbo:models/Generic2dOscillator"},
-        events={"s1": pulse, "s2": pulse},
-        integration={"method": "Heun", "step_size": 0.5, "duration": 5.0},
-        explorations={
-            "onsets": {"mode": "zip", "space": {f"{s}.onset": {"explored_values": [1.0, 2.0]} for s in ("s1", "s2")}}
-        },
-    )
-    assert report._setting_clauses(exp)["sweep"] == "sweeping the onset of the pulse over {1, 2}"
-
-
-@pytest.mark.backend_core
-@pytest.mark.parametrize(
-    ("path", "told"),
-    [
-        ("algorithms.fic.execution.random_seed", "the random seed"),
-        ("dynamics.parameters.receptor.used.output", r"the source of $\mathrm{receptor}$"),
-        ("dynamics.parameters.receptor.used.sel.draw", r"the draw of $\mathrm{receptor}$"),
-    ],
-)
-def test_a_swept_slot_of_a_record_is_told_in_words(path, told):
-    from tvbo.datamodel import SimulationExperiment
-    from tvbo.utils import report
-
-    assert report._swept_text(SimulationExperiment(id=1), path) == told
-
-
-def test_a_distribution_is_told_with_its_parameters():
-    """A normal distribution without its mean and spread would not say what was drawn."""
-    from tvbo.datamodel import Distribution
-    from tvbo.utils import report
-
-    drawn = Distribution(name="Gaussian", axis="time", parameters={"mean": {"value": 0.0}, "std": {"value": 2.0}})
-    assert report.distribution_text(drawn) == "Gaussian mean=0 std=2 along time"
 
 
 @pytest.mark.parametrize(
@@ -470,6 +423,57 @@ def test_a_main_text_figure_does_not_collect_the_supplementary_row_of_the_same_n
     assert [r["#"] for r in figure_targets(_fig("fig05_x"), _SUPP_ROWS)] == []
 
 
+def test_a_sweep_over_a_parameter_of_two_inputs_is_told_once_and_in_words():
+    """Two inputs swept side by side over one delay give one clause, which names the delay by its description, since no table of the model holds it."""
+    from tvbo import SimulationExperiment
+    from tvbo.report.document import experiments
+
+    delay = {"onset": {"value": 0.0, "description": "Onset of the pulse"}}
+    pulse = {
+        "event_type": "continuous",
+        "condition": {"rhs": "V"},
+        "condition_states": ["V"],
+        "affect": {"rhs": "tau - onset"},
+        "parameters": delay,
+    }
+    exp = SimulationExperiment(
+        id=9,
+        label="any",
+        dynamics={"iri": "tvbo:models/Generic2dOscillator"},
+        events={"s1": pulse, "s2": pulse},
+        integration={"method": "Heun", "step_size": 0.5, "duration": 5.0},
+        explorations={
+            "onsets": {"mode": "zip", "space": {f"{s}.onset": {"explored_values": [1.0, 2.0]} for s in ("s1", "s2")}}
+        },
+    )
+    assert experiments._setting_clauses(exp)["sweep"] == "sweeping the onset of the pulse over {1, 2}"
+
+
+@pytest.mark.backend_core
+@pytest.mark.parametrize(
+    ("path", "told"),
+    [
+        ("algorithms.fic.execution.random_seed", "the random seed"),
+        ("dynamics.parameters.receptor.used.output", r"the source of $\mathrm{receptor}$"),
+        ("dynamics.parameters.receptor.used.sel.draw", r"the draw of $\mathrm{receptor}$"),
+    ],
+)
+def test_a_swept_slot_of_a_record_is_told_in_words(path, told):
+    from tvbo.report.document import experiments
+    from tvbo.specify.datamodel import SimulationExperiment
+
+    assert experiments._swept_text(SimulationExperiment(id=1), path) == told
+
+
+def test_a_distribution_is_told_with_its_parameters():
+    """A normal distribution without its mean and spread would not say what was drawn."""
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Distribution
+
+    drawn = Distribution(name="Gaussian", axis="time", parameters={"mean": {"value": 0.0}, "std": {"value": 2.0}})
+    assert report.distribution_text(drawn) == "Gaussian mean=0 std=2 along time"
+
+
 def test_a_link_takes_the_width_of_its_text():
     linked, plain = (
         md_table(["", "Claim"], [[cell, "a claim of several words"]]) for cell in ("[T1](#sec-t1-of-the-report)", "T1")
@@ -497,15 +501,15 @@ def test_a_cell_of_several_paragraphs_stays_one_row():
     ],
 )
 def test_a_unit_put_together_from_others_is_their_fraction(unit, latex):
-    from tvbo.utils.units import unit_to_latex
+    from tvbo.specify.units.spellings import unit_to_latex
 
     assert unit_to_latex(unit) == latex
 
 
 @pytest.mark.backend_core
 def test_an_event_states_every_effect_and_what_it_sets():
-    from tvbo.datamodel import Event
-    from tvbo.utils import report
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Event
 
     events = {
         "spike_in": Event(name="spike_in", affect={"rhs": "u = u + U; v = v + u*x"}),
@@ -520,8 +524,8 @@ def test_an_event_states_every_effect_and_what_it_sets():
 def test_networks_of_cells_state_their_populations_and_connections():
     from types import SimpleNamespace as Record
 
-    from tvbo.datamodel import Edge, Node
-    from tvbo.utils import report
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Edge, Node
 
     def network(weight):
         edge = {"dynamics": "Syn", "connectivity": "all_to_all", "parameters": {"weight": {"value": weight}}}
@@ -539,7 +543,7 @@ def test_networks_of_cells_state_their_populations_and_connections():
 def test_swept_values_keep_the_decimals_that_tell_them_apart():
     from types import SimpleNamespace
 
-    from tvbo.utils import report
+    from tvbo.report import document as report
 
     assert report.range_text(SimpleNamespace(explored_values=[-1.76128, -1.76131])) == "{-1.76128, -1.76131}"
 
@@ -548,8 +552,8 @@ def test_swept_values_keep_the_decimals_that_tell_them_apart():
 def test_a_component_and_a_model_that_share_states_are_two_systems():
     from types import SimpleNamespace
 
-    from tvbo.datamodel import Dynamics
-    from tvbo.utils import report
+    from tvbo.report import document as report
+    from tvbo.specify.datamodel import Dynamics
 
     def experiment(name, iri=None):
         states = {s: {"equation": {"rhs": f"-{s}"}} for s in ("u", "x")}

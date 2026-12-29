@@ -1,0 +1,141 @@
+name: HH_KineticScheme
+model_type: spiking
+source: 'NeuroML2 example: Ex4_KS'
+iri: neuroml:pointCellCondBased
+description: 'Cell with HH Na channel and kinetic-scheme K channel, matching NeuroML2 Ex4.
+
+  '
+parameters:
+  C:
+    value: 1
+    unit: pF
+  v0:
+    value: -65
+    unit: mV
+  thresh:
+    value: -20
+    unit: mV
+  pulse_delay:
+    value: 100
+    unit: ms
+  pulse_duration:
+    value: 100
+    unit: ms
+  I_amp:
+    value: 0.005
+    unit: nA
+components:
+  na:
+    iri: neuroml:ionChannelHH
+    parameters:
+      conductance:
+        value: 20
+        unit: pS
+      number:
+        value: 6000
+      erev:
+        value: 50
+        unit: mV
+    components:
+      m:
+        iri: neuroml:gateHHrates
+        parameters:
+          instances:
+            value: 3
+        components:
+          forwardRate:
+            iri: neuroml:HHExpLinearRate
+            parameters:
+              rate:
+                value: 1
+                unit: per_ms
+              midpoint:
+                value: -40
+                unit: mV
+              scale:
+                value: 10
+                unit: mV
+          reverseRate:
+            iri: neuroml:HHExpRate
+            parameters:
+              rate:
+                value: 4
+                unit: per_ms
+              midpoint:
+                value: -65
+                unit: mV
+              scale:
+                value: -18
+                unit: mV
+      h:
+        iri: neuroml:gateHHrates
+        parameters:
+          instances:
+            value: 1
+        components:
+          forwardRate:
+            iri: neuroml:HHExpRate
+            parameters:
+              rate:
+                value: 0.07
+                unit: per_ms
+              midpoint:
+                value: -65
+                unit: mV
+              scale:
+                value: -20
+                unit: mV
+          reverseRate:
+            iri: neuroml:HHSigmoidRate
+            parameters:
+              rate:
+                value: 1
+                unit: per_ms
+              midpoint:
+                value: -35
+                unit: mV
+              scale:
+                value: 10
+                unit: mV
+  k_vh:
+    iri: neuroml:ionChannelKS
+    parameters:
+      conductance:
+        value: 8
+        unit: pS
+      number:
+        value: 1800
+      erev:
+        value: -77
+        unit: mV
+    components:
+      n:
+        iri: neuroml:gateKS
+        parameters:
+          instances:
+            value: 1
+        components:
+          c1:
+            iri: neuroml:closedState
+          o1:
+            iri: neuroml:openState
+          vh1:
+            iri: neuroml:vHalfTransition
+            parameters:
+              from:
+                description: c1
+              to:
+                description: o1
+              vHalf:
+                value: 0
+                unit: mV
+              z:
+                value: 1.5
+              gamma:
+                value: 0.75
+              tau:
+                value: 3.2
+                unit: ms
+              tauMin:
+                value: 0.3
+                unit: ms

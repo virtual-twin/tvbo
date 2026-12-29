@@ -17,32 +17,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.templates.tvboptim.utils import (
-    analysis_settings,
-    emission_time_period,
-    emission_times,
-    get_observation_dependencies,
-    get_transitive_observations_from_algo,
-    set_literal,
-    streaming_time_periods,
-)
+from tvbo.generate.backends.tvboptim.analyses import analysis_settings
+from tvbo.generate.backends.tvboptim.literals import set_literal
+from tvbo.generate.backends.tvboptim.losses import get_observation_dependencies
+from tvbo.generate.backends.tvboptim.stream_periods import emission_time_period
 
 # ── 1. generated code is the same bytes under every hash seed ──────────────────────────────
-
-
-def _include(name, mode="combined"):
-    return SimpleNamespace(algorithm=SimpleNamespace(name=name), mode=mode, arguments=None)
-
-
-def test_transitive_observations_follow_the_declarations():
-    """Includes first (recursively, in include order), then the algorithm's own; each name once; nested includes skipped."""
-    algorithms = {
-        "inner": SimpleNamespace(observations=["c", "a"], includes=None),
-        "mid": SimpleNamespace(observations=["b", "a"], includes=[_include("inner")]),
-        "solo": SimpleNamespace(observations=["z"], includes=None),
-        "outer": SimpleNamespace(observations=["d", "b"], includes=[_include("mid"), _include("solo", mode="nested")]),
-    }
-    assert get_transitive_observations_from_algo(algorithms["outer"], algorithms) == ["c", "a", "b", "d"]
 
 
 def test_observation_dependencies_keep_their_declared_order():
@@ -60,7 +40,7 @@ _RENDER = textwrap.dedent(
     import copy, os, sys
     os.environ.setdefault("JAX_PLATFORMS", "cpu")
     from tvbo import SimulationExperiment
-    from tvbo.data.registry import database_dir
+    from tvbo.explore.database import database_dir
 
     exp = SimulationExperiment.from_file(str(database_dir("SimulationExperiment") / "EI_Tuning_FIC_EIB_Optimization.yaml"))
     for suffix in ("b", "c", "d"):
@@ -68,7 +48,7 @@ _RENDER = textwrap.dedent(
         clone.name = f"fc_target_{suffix}"
         exp.observations[clone.name] = clone
         exp.algorithms["fic_eib"].observations.append(clone.name)
-    sys.stdout.write(exp.render_code("tvboptim"))
+    sys.stdout.write(exp.render("tvboptim"))
     """
 )
 
@@ -103,16 +83,6 @@ def test_generated_code_does_not_depend_on_the_hash_seed():
 )
 def test_only_a_time_axis_has_an_emission_period(red, period):
     assert emission_time_period(red) == period
-    assert (emission_times(red, 3, 0.5) is None) is (period is None)
-
-
-def test_the_stamping_table_leaves_a_wave_unstamped():
-    obs_list = [
-        {"name": "waves", "reduction": {"kind": "wave", "period_steps": 5}},
-        {"name": "raw"},
-        {"name": "bold", "reduction": {"kind": "convolution", "ds_steps": 5, "tr_stride": 100}},
-    ]
-    assert streaming_time_periods(obs_list) == {"waves": None, "bold": 500}
 
 
 _STREAMED = """
@@ -172,20 +142,25 @@ observations:
 
 
 def test_the_generated_module_stamps_only_the_windowed_monitor():
-    """The emitted table and `_stream_axes` give the wave and the running mean no times, and the 10 ms monitor its window ends."""
+    """The wave reports neither a variable nor times, the running mean its variable, and the 10 ms monitor both."""
     pytest.importorskip("tvboptim")
     import jax.numpy as jnp
 
     from tvbo import SimulationExperiment
 
     namespace = {"__name__": "streamed_time_axes"}
-    code = SimulationExperiment.from_string(_STREAMED).render_code("tvboptim")
+    code = SimulationExperiment.from_string(_STREAMED).render("tvboptim")
     # dont_inherit: this file's future import would turn the module's annotations into strings.
     exec(compile(code, "<streamed>", "exec", dont_inherit=True), namespace)
-    assert namespace["_STREAMING_PERIODS"] == {"waves": None, "total": 10, "mean_x": None}
-    axes = namespace["_stream_axes"]({"waves": jnp.zeros((2, 3)), "total": jnp.zeros((5, 4)), "mean_x": jnp.zeros(4)})
-    assert set(axes) == {"total"}
-    np.testing.assert_allclose(axes["total"], [10.0, 20.0, 30.0, 40.0, 50.0])
+    observed = {
+        name: namespace["_folded_observation"](name, value, 1.0)
+        for name, value in {"waves": jnp.zeros((2, 3)), "total": jnp.zeros((5, 4)), "mean_x": jnp.zeros(4)}.items()
+    }
+    assert observed["waves"].shape == (2, 3)
+    assert observed["mean_x"].ts is None and observed["mean_x"].ys.shape == (1, 4)
+    assert observed["total"].ys.shape == (5, 1, 4)
+    assert observed["total"].variable_names == observed["mean_x"].variable_names == ("x",)
+    np.testing.assert_allclose(observed["total"].ts, [10.0, 20.0, 30.0, 40.0, 50.0])
 
 
 def test_a_streamed_wave_and_recurrence_carry_no_time_while_a_windowed_monitor_keeps_its_times():
@@ -226,19 +201,19 @@ def test_other_analysis_types_keep_their_defaults():
 def test_every_lyapunov_renderer_rejects_a_missing_segment_time():
     """The analysis renderer and the warm-start restart read the same settings, so neither measures on an undeclared segment."""
     from tvbo import SimulationExperiment
-    from tvbo.data.registry import database_dir
+    from tvbo.explore.database import database_dir
 
     exp = SimulationExperiment.from_file(str(database_dir("SimulationExperiment") / "TBPTT_JansenRit_FC_Optimization.yaml"))
     del exp.observations["lyapunov"].analysis.parameters["segment_time"]
     with pytest.raises(ValueError, match=r"'lyapunov'.*segment_time"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 # ── 4. the propagation gate is declared on the partition ───────────────────────────────────
 
 
 def _gated_observation(gate=None, period=5.0):
-    from tvbo.datamodel import DerivedVariable, Dynamics, Equation, Observation, Parameter, Partition
+    from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Observation, Parameter, Partition
 
     grp = [[0, 1, 2], [3, 4, 5]]
     dvs = {
@@ -265,7 +240,7 @@ def _gated_observation(gate=None, period=5.0):
 
 
 def _gate(**overrides):
-    from tvbo.datamodel import PropagationGate
+    from tvbo.specify.datamodel import PropagationGate
 
     return PropagationGate(**{"direction": ["d0", "d1"], "mask": "elements", "min_dispersion": 0.25, **overrides})
 
@@ -275,12 +250,9 @@ def _experiment():
 
 
 def _reducer(red):
-    from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+    from .reducer_harness import reducer_factory, reducer_source
 
-    src = OBS_TEMPLATE.get_def("render_reduction").render(red=red, name="waves", s_idx=0, dt=1.0)
-    ns = reducer_namespace()
-    exec(compile(src, "<wave-reducer>", "exec"), ns)
-    return ns["_reduction_waves"], src
+    return reducer_factory(red, "waves"), reducer_source(red, "waves")
 
 
 def _fold(red, data):
@@ -298,7 +270,7 @@ def _phases(T=200):
 
 
 def test_an_undeclared_gate_emits_the_plain_reducer():
-    from tvbo.templates.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 
     red = resolve_reduction(_gated_observation(), _experiment())
     assert red["propagation"] is None
@@ -310,7 +282,7 @@ def test_a_declared_gate_zeroes_only_the_standing_group():
     import jax
 
     jax.config.update("jax_enable_x64", True)
-    from tvbo.templates.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 
     data = _phases()
     plain = _fold(resolve_reduction(_gated_observation(), _experiment()), data)
@@ -336,7 +308,7 @@ def test_a_declared_gate_zeroes_only_the_standing_group():
     [({"direction": ["d0", "ghost"]}, "ghost"), ({"mask": "nowhere"}, "nowhere")],
 )
 def test_a_gate_must_name_what_the_observer_defines(overrides, message):
-    from tvbo.templates.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 
     with pytest.raises(ValueError, match=message):
         resolve_reduction(_gated_observation(_gate(**overrides)), _experiment())

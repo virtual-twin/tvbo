@@ -10,7 +10,7 @@ This script creates two brain-lobe–level networks:
     SC+FC network where both structural (weight, length) and functional connectivity are aggregated from the DesikanKilliany 84-node avgMatrix (tvboptim dk_average).  BrainStem is excluded (no DK parcellation) giving 8 lobes × 2 hemispheres = 16 nodes.
 
 Pipeline:
-1. Building a lobar atlas NIfTI from the DesikanKilliany (DKT31) segmentation in MNI152NLin2009cAsym space (from TemplateFlow) 2. Running MRtrix ``tck2connectome`` to compute streamline counts (weights) and mean tract lengths between lobes → Lobar SC 3. Aggregating the DK 84-node avgMatrix SC+FC to lobar level → Lobar8 SCFC 4. Writing tvbo-compliant HDF5+YAML networks into ``tvbo/database/networks/``
+1. Building a lobar atlas NIfTI from the DesikanKilliany (DKT31) segmentation in MNI152NLin2009cAsym space (from TemplateFlow) 2. Running MRtrix ``tck2connectome`` to compute streamline counts (weights) and mean tract lengths between lobes → Lobar SC 3. Aggregating the DK 84-node avgMatrix SC+FC to lobar level → Lobar8 SCFC 4. Writing tvbo-compliant HDF5+YAML networks into ``tvbo/explore/database/networks/``
 
 The resulting network has anatomical brain lobes as nodes:
 
@@ -39,18 +39,19 @@ Usage
     # Custom output directory
     python scripts/create_lobar_network.py \\
         --tractogram /path/to/dTOR.tck \\
-        --output-dir tvbo/database/networks/
+        --output-dir tvbo/explore/database/networks/
 """
 
 from __future__ import annotations
 
 import argparse
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
 import nibabel as nib
 import numpy as np
@@ -491,7 +492,7 @@ def build_network(
     fc : ndarray (N, N), optional
         Functional connectivity matrix (mean Pearson correlation).
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     network = Network.from_matrix(
         weights=weights,
@@ -563,7 +564,7 @@ def build_lobar8_network(
     centroids : dict
         Lobe label → (x, y, z) MNI coordinates for node positions.
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     n_full = len(LOBE_ORDER)
     bs_idx = LOBE_ORDER.index("BrainStem")
@@ -770,8 +771,8 @@ def build_surface_network(
     _precomputed : tuple, optional
         (vertices, triangles, hemi_index, region_mapping) to skip reloading and remapping.
     """
-    from tvbo.classes.network import Network
-    from tvbo.datamodel import tvbo_datamodel
+    from tvbo.specify import datamodel as tvbo_datamodel
+    from tvbo.specify.datamodel import Network
 
     if _precomputed is not None:
         vertices, triangles, hemi_index, region_mapping = _precomputed
@@ -856,7 +857,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path(__file__).resolve().parent.parent / "tvbo" / "database" / "networks",
+        default=Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "networks",
         help="Output directory for HDF5+YAML.",
     )
     parser.add_argument(
@@ -875,7 +876,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    from tvbo.data.connectome_build import ensure_mrtrix, run_tck2connectome
+    from tvbo.specify.sources.mrtrix import ensure_mrtrix, tck2connectome_commands
 
     args = parse_args()
 
@@ -927,13 +928,8 @@ def main() -> None:
             print(f"[skip] Using cached CSVs from {workdir}")
         else:
             print("[run ] tck2connectome (weights + lengths) ...")
-            run_tck2connectome(
-                args.tractogram,
-                atlas_nii,
-                weights_csv,
-                lengths_csv,
-                assignments_csv,
-            )
+            for command in tck2connectome_commands(args.tractogram, atlas_nii, weights_csv, lengths_csv, assignments_csv):
+                subprocess.run(command, check=True)
 
         # Parse matrices — tck2connectome outputs N_labels × N_labels CSV where N_labels = max(atlas_label). Our lobar atlas has labels 1..17 so the matrix is 17×17, but tck2connectome may pad to max_label.
         raw_weights = np.loadtxt(weights_csv, delimiter=",")

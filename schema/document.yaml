@@ -34,7 +34,7 @@ enums:
       prose: {description: "A place the author fills: `prompt` states the question the text answers and `length` how long it is. An unfilled one stops the public build of a report."}
 
   ReplicationPart:
-    description: "A part of a replication's report that is written from the study (:mod:`tvbo.utils.replication_report`)."
+    description: "A part of a replication's report that is written from the study (:mod:`tvbo.report.document.replication`)."
     permissible_values:
       procedure: {description: "What was done and from which sources, in short."}
       verdicts: {description: "How many claims of the title and the abstract are replicated, how many of the text, which are not, and which figures are drawn again."}
@@ -125,7 +125,7 @@ classes:
         description: "Heading depth."
       stage:
         range: string
-        description: "The lifecycle stage the section walks through, by its key in `tvbo/plot/lifecycle.yaml` (`explore` … `share`); its heading then opens with the stage's icon in the stage's colour."
+        description: "The lifecycle stage the section walks through, by its key in `tvbo/report/plot/lifecycle.yaml` (`explore` … `share`); its heading then opens with the stage's icon in the stage's colour."
       collapsed:
         range: boolean
         description: "Render the body folded under its heading (an HTML `<details>`), so a long document reads short above the fold."

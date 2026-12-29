@@ -42,3 +42,11 @@ prob = ODEProblem(JansenRit!, u0, tspan, p)
 
 # Solve
 sol = solve(prob, Tsit5(); saveat=0.01)
+
+
+recorded = Dict{String,Any}(
+    "time" => collect(sol.t),
+    "data" => permutedims(reshape(Array(sol), 1, 6, 1, :), (4, 2, 3, 1)),
+    "variables" => ["y0", "y1", "y2", "y3", "y4", "y5"],
+    "sol" => sol,
+)

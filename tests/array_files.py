@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import scipy.io
 
-from tvbo.data import matrix_io
+from tvbo.specify.sources import matrix_io
 
 TEXT = {"csv": ",", "tsv": "\t", "txt": " "}
 

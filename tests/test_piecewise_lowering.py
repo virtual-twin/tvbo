@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from tvbo.codegen.code import get_printer
+from tvbo.generate.printing.code import get_printer
 
 x, mu, thr, a, b, c, d = sp.symbols("x mu thr a b c d")
 SYMBOLS = (x, mu, thr, a, b, c, d)
@@ -165,30 +165,19 @@ def test_lems_takes_one_branch_where_the_operands_are_equal(relation, holds_at_e
 
 
 @pytest.mark.backend_core
-@pytest.mark.parametrize(
-    "module, names",
-    [
-        (
-            "tvbo.classes.equation",
-            [
-                "piecewise2numpy",
-                "convert_ifelse_to_np_where",
-                "convert_numpy_where_to_sympy",
-                "extract_parts_from_numpy_where",
-                "get_latex_equation",
-                "render_latex_equations",
-            ],
-        ),
-        ("tvbo.codegen.templater", ["boolean2bitwise", "equation2class", "model2class", "get_model_info"]),
-    ],
-)
-def test_no_second_lowering_path_survives(module: str, names: list[str]):
+def test_no_second_lowering_path_survives():
     """Nothing may re-enter the string-rewriting path a `Piecewise` used to take.
 
-    A `Piecewise` is now built in exactly one place (`parse_eq`), printed in exactly one place (`print_Piecewise`, through each printer's `_where3`), and rendered for humans in exactly one place (`sympy.latex`). Each of these names was the second of one of those, reachable by importing it — which is how the two spellings drifted apart in the first place. Asserting their absence is what keeps the count at one.
+    A `Piecewise` is now built in exactly one place (`parse_eq`), printed in exactly one place (`_print_Piecewise`, through each printer's `_where3`), and rendered for humans in exactly one place (`sympy.latex`). Each of these names was the second of one of those, reachable by importing it — which is how the two spellings drifted apart in the first place. Asserting their absence is what keeps the count at one.
     """
-    import importlib
+    from tvbo.specify.equations import dependencies
 
-    imported = importlib.import_module(module)
-    present = [name for name in names if hasattr(imported, name)]
-    assert not present, f"{module} still exposes {present}"
+    names = (
+        "piecewise2numpy",
+        "convert_ifelse_to_np_where",
+        "convert_numpy_where_to_sympy",
+        "extract_parts_from_numpy_where",
+        "get_latex_equation",
+        "render_latex_equations",
+    )
+    assert not [name for name in names if hasattr(dependencies, name)]

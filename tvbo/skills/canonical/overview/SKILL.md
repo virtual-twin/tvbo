@@ -15,7 +15,7 @@ metadata:
 
 ## Pillar 1 — LinkML datamodel
 
-`schema/*.yaml` defines the structured metadata for `SimulationExperiment`, `SimulationStudy`, `Dynamics`, `Network`, `Atlas`, and friends. The Python types in `tvbo/datamodel/` are *generated* from this schema. Users consume them through the higher-level classes in `tvbo/classes/`.
+`schema/*.yaml` defines the structured metadata for `SimulationExperiment`, `SimulationStudy`, `Dynamics`, `Network`, `Atlas`, and friends. The Python types in `tvbo/specify/datamodel/` are *generated* from this schema. Users consume them through the higher-level classes in `tvbo/specify/methods/`.
 
 ## Pillar 2 — Ontology
 
@@ -25,7 +25,7 @@ metadata:
 - `Network` and `DynamicalSystem`
 - `Software` used to specify and run **Dynamical Network Models**
 
-Loaded via `owlready2` from `tvbo.ontology`.
+Loaded via `owlready2` from `tvbo.explore.ontology`.
 
 ## Pillar 3 — Python package
 

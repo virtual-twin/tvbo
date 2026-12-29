@@ -11,7 +11,7 @@ from scipy import sparse
 
 pytest.importorskip("tvboptim")
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.classes.network import Network  # noqa: E402
+from tvbo.specify.datamodel import Network  # noqa: E402
 
 N = 6
 RING = sparse.csr_matrix(np.roll(np.eye(N), 1, axis=1) + np.roll(np.eye(N), -1, axis=1))
@@ -65,7 +65,7 @@ def _experiment(representation=None, weights=RING, transform=None, **network):
 
 
 def _graph_line(exp):
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     return next((ln.strip() for ln in code.splitlines() if "graph = " in ln and "Graph(" in ln), "")
 
 
@@ -90,7 +90,7 @@ def test_stored_format_reads_the_header():
 def test_a_csr_store_reaches_the_solver_as_bcoo(no_densify):
     from jax.experimental.sparse import BCOO
 
-    from tvbo.adapters.tvboptim import solver_weights
+    from tvbo.generate.backends.tvboptim.adapter import solver_weights
 
     weights = solver_weights(_experiment("sparse").network)
     assert isinstance(weights, BCOO) and weights.nse == RING.nnz
@@ -113,7 +113,7 @@ def test_auto_follows_the_store():
 
 
 def test_auto_never_overrides_lengths_or_transforms():
-    from tvbo.adapters.tvboptim import solver_weights
+    from tvbo.generate.backends.tvboptim.adapter import solver_weights
 
     delayed = _experiment(coupling={"c": {**SPEC["network"]["coupling"]["c"], "delayed": True}})
     delayed.network.set_matrix("length", np.full((N, N), 10.0))
@@ -126,15 +126,15 @@ def test_sparse_against_lengths_or_transforms_is_refused_by_name():
     delayed = _experiment("sparse", coupling={"c": {**SPEC["network"]["coupling"]["c"], "delayed": True}})
     delayed.network.set_matrix("length", np.full((N, N), 10.0))
     with pytest.raises(ValueError, match="tract lengths"):
-        delayed.render_code("tvboptim")
+        delayed.render("tvboptim")
     with pytest.raises(ValueError, match="weight transforms"):
-        _experiment("sparse", transform="weight / 2").render_code("tvboptim")
+        _experiment("sparse", transform="weight / 2").render("tvboptim")
 
 
 def test_the_standalone_graph_is_sparse_too(no_densify):
     from tvboptim.experimental.network_dynamics.graph import SparseGraph
 
-    from tvbo.adapters.tvboptim import to_tvboptim
+    from tvbo.generate.backends.tvboptim.adapter import to_tvboptim
 
     net = Network.from_matrix(RING, graph_representation="sparse")
     assert isinstance(to_tvboptim(net, delays=False, return_type="graph"), SparseGraph)

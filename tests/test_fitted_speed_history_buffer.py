@@ -98,7 +98,7 @@ def _experiment(tmp_path, build_speed=3.0, domain="domain: {lo: 1.0, hi: 6.0}"):
     spec = tmp_path / f"fitted_speed_{build_speed}.yaml"
     spec.write_text(_FITTED_SPEED_SPEC.replace("BUILD_SPEED", str(build_speed)).replace("DOMAIN", domain))
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 
@@ -125,7 +125,7 @@ def _final_loss(result):
 
 def test_a_fitted_speed_sizes_the_buffer_from_its_lower_bound(tmp_path):
     """The base network is built for the slowest speed the fit can reach, the domain's 1.0, not the build speed's 3.0."""
-    builds = _network_builds(_experiment(tmp_path).render_code("tvboptim"))
+    builds = _network_builds(_experiment(tmp_path).render("tvboptim"))
     assert builds, "no create_network call found in the emitted run"
     assert "max_delay=float(jnp.max(distances))/1.0*(1.0+1e-4)" in builds[0], builds[0][:300]
 
@@ -138,26 +138,26 @@ def test_the_buffer_of_a_fitted_speed_is_sized_on_the_integrations_clock(tmp_pat
     )
     assert in_seconds != _FITTED_SPEED_SPEC
     spec.write_text(in_seconds.replace("BUILD_SPEED", "3.0").replace("DOMAIN", "domain: {lo: 1.0, hi: 6.0}"))
-    code = SimulationExperiment.from_file(str(spec)).render_code("tvboptim")
+    code = SimulationExperiment.from_file(str(spec)).render("tvboptim")
     assert "max_delay=float(jnp.max(distances))*0.001/1.0*(1.0+1e-4)" in _network_builds(code)[0]
     assert "distances = distances * 0.001" in code
 
 
 def test_a_lower_bound_above_the_build_speed_keeps_the_build_buffer(tmp_path):
     """A fit that cannot go below the build speed needs no longer buffer than the build speed's."""
-    builds = _network_builds(_experiment(tmp_path, domain="domain: {lo: 4.0, hi: 6.0}").render_code("tvboptim"))
+    builds = _network_builds(_experiment(tmp_path, domain="domain: {lo: 4.0, hi: 6.0}").render("tvboptim"))
     assert "max_delay=float(jnp.max(distances))/3.0*(1.0+1e-4)" in builds[0], builds[0][:300]
 
 
 def test_an_infinite_build_speed_with_a_fitted_speed_renders(tmp_path):
     """A network built at an infinite speed whose fit frees the speed renders: the buffer size is computed from the speed's value, not from the `jnp.inf` the emitted code spells it as."""
-    assert _network_builds(_experiment(tmp_path, build_speed=".inf").render_code("tvboptim"))
+    assert _network_builds(_experiment(tmp_path, build_speed=".inf").render("tvboptim"))
 
 
 def test_a_fitted_speed_without_a_lower_bound_is_refused(tmp_path):
     """No positive lower bound, no longest delay to size the buffer from: refused at render, not clamped at run time."""
     with pytest.raises(Exception, match="positive `lo`"):
-        _experiment(tmp_path, domain="domain: {hi: 6.0}").render_code("tvboptim")
+        _experiment(tmp_path, domain="domain: {hi: 6.0}").render("tvboptim")
 
 
 def test_a_fit_below_the_build_speed_reads_the_right_history(tmp_path):
@@ -188,14 +188,14 @@ def _fitted_lengths(tmp_path, clock="", domain="domain: {lo: 10.0, hi: 40.0}"):
 
 def test_fitted_tract_lengths_size_the_buffer_from_their_upper_bound(tmp_path):
     """The buffer holds the longest tract the fit's domain allows, the 40 mm of its `hi`, over the build speed."""
-    code = "".join(_fitted_lengths(tmp_path).render_code("tvboptim").split())
+    code = "".join(_fitted_lengths(tmp_path).render("tvboptim").split())
     assert "max_delay=max(float(jnp.max(distances)),40.0)/3.0*(1.0+1e-4)" in _network_builds(code)[0]
 
 
 @pytest.mark.parametrize("hi", ["", "hi: .inf"])
 def test_fitted_tract_lengths_without_a_finite_upper_bound_are_refused(tmp_path, hi):
     with pytest.raises(Exception, match="finite `hi`"):
-        _fitted_lengths(tmp_path, domain=f"domain: {{lo: 10.0{', ' + hi if hi else ''}}}").render_code("tvboptim")
+        _fitted_lengths(tmp_path, domain=f"domain: {{lo: 10.0{', ' + hi if hi else ''}}}").render("tvboptim")
 
 
 def test_fitted_tract_lengths_on_another_clock_are_refused_by_name(tmp_path):
@@ -204,4 +204,4 @@ def test_fitted_tract_lengths_on_another_clock_are_refused_by_name(tmp_path):
     with pytest.raises(
         NotImplementedError, match="the free parameter network.edges.length of fit.*0.001 units of the integration's clock"
     ):
-        seconds.render_code("tvboptim")
+        seconds.render("tvboptim")

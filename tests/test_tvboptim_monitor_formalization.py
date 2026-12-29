@@ -28,8 +28,8 @@ from tvboptim.observations.tvb_monitors import (
 )
 
 from tvbo import Coupling, Dynamics, Network, Observation, SimulationExperiment
-from tvbo.datamodel import Argument, Equation, Function, FunctionCall, Parameter
-from tvbo.templates.tvboptim.utils import monitor_class_name
+from tvbo.generate.backends.tvboptim.monitors import monitor_class_name
+from tvbo.specify.datamodel import Argument, Equation, Function, FunctionCall, Parameter
 
 pytestmark = pytest.mark.backend_tvboptim
 
@@ -78,7 +78,7 @@ def _experiment(spec, dt, duration, functions=None, **declared):
 def _generated(spec, sol, history=None, functions=None, **declared):
     """The monitor tvbo generates for *spec* with *declared* set on it, for an experiment that measures exactly *sol* (a longer trajectory would carry its excess as the settle) and declares *functions*, warm-started on *history* when one is given."""
     module = types.ModuleType(f"generated_{spec}")
-    code = _experiment(spec, sol.dt, sol.ts.shape[0] * sol.dt, functions, **declared).render_code("tvboptim")
+    code = _experiment(spec, sol.dt, sol.ts.shape[0] * sol.dt, functions, **declared).render("tvboptim")
     exec(compile(code, f"<generated {spec}>", "exec"), module.__dict__)
     monitor = getattr(module, monitor_class_name(spec))
     return monitor() if history is None else monitor(history=history)
@@ -282,7 +282,7 @@ def test_a_settle_run_as_its_own_scan_warms_a_streaming_monitor_as_an_in_band_se
     ],
 )
 def test_generated_code_uses_only_abstract_tvboptim_classes(spec):
-    code = _experiment(spec, 1.0, 1000.0).render_code("tvboptim")
+    code = _experiment(spec, 1.0, 1000.0).render("tvboptim")
     assert f"class {monitor_class_name(spec)}(AbstractMonitor)" in code, "the monitor is not generated from its spec"
     imports = [
         line.strip() for line in code.splitlines() if line.lstrip().startswith(("import ", "from ")) and "tvboptim" in line
@@ -331,7 +331,7 @@ def _strided(scaling):
 def test_a_streamed_bold_emits_its_pipelines_own_scaling_step(scaling):
     """The Volterra scaling is a step of the pipeline like any other: the streamed reducer emits that step as the materialised monitor emits it, the inline equation in its authored order or the call to the declared Function, and no scaling where the pipeline declares none."""
     dt, period, streamed = CARRYING["BOLD_HRF_strided"]
-    code = _experiment("BOLD_HRF_strided", dt, 30 * period, **_strided(scaling), **streamed).render_code("tvboptim")
+    code = _experiment("BOLD_HRF_strided", dt, 30 * period, **_strided(scaling), **streamed).render("tvboptim")
     assert [line.strip() for line in code.splitlines() if line.strip().startswith("_samples =")] == [SCALINGS[scaling]]
 
 
@@ -344,7 +344,7 @@ def test_a_streamed_bold_refuses_a_scaling_function_whose_equation_the_convoluti
         "BOLD_HRF_strided", dt, 30 * period, {"volterra_transform": centring}, pipeline=strided["pipeline"], **streamed
     )
     with pytest.raises(ValueError, match="'volterra_transform'.*write the scaling as the step's own equation"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 @pytest.mark.parametrize("scaling", list(SCALINGS))

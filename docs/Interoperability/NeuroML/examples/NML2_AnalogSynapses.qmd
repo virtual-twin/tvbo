@@ -12,7 +12,7 @@ Demonstrates graded synaptic transmission using `<gradedSynapse>` — the postsy
 
 ```{python}
 
-from tvbo.adapters.neuroml import read_neuroml_example
+from tvbo.run.runtimes.lems_examples import read_neuroml_example
 
 text = read_neuroml_example("NML2_AnalogSynapses.nml")
 

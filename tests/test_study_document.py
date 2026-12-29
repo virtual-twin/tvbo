@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from tvbo import SimulationStudy
-from tvbo.plot import backends, lifecycle
-from tvbo.utils import document
+from tvbo.report.document import study_document
+from tvbo.report.plot import backends, lifecycle
 
 REPO = Path(__file__).resolve().parents[1]
 LIFECYCLE = REPO / "docs" / "0-SimulationStudyLifecycle"
@@ -67,10 +67,10 @@ def test_text_and_collapsed_section(tmp_path):
 
 def test_spec_cuts_the_authors_lines_through_an_include(tmp_path):
     _study(tmp_path)
-    cut = document.cut(tmp_path / "study.yaml", "studies.Inner.experiments.1")
+    cut = study_document.cut(tmp_path / "study.yaml", "studies.Inner.experiments.1")
     assert cut.splitlines()[0] == "id: 1"
     assert "# the curated model, unchanged" in cut
-    assert document.cut(tmp_path / "study.yaml", "studies.Inner").startswith("citekey: Inner")
+    assert study_document.cut(tmp_path / "study.yaml", "studies.Inner").startswith("citekey: Inner")
 
 
 @pytest.mark.parametrize(
@@ -79,7 +79,7 @@ def test_spec_cuts_the_authors_lines_through_an_include(tmp_path):
 def test_spec_selector_that_matches_nothing_fails_by_name(tmp_path, select, message):
     _study(tmp_path)
     with pytest.raises(ValueError, match=message):
-        document.cut(tmp_path / "inner" / "study.yaml", select)
+        study_document.cut(tmp_path / "inner" / "study.yaml", select)
 
 
 def test_usage_is_cumulative_and_resolves(tmp_path):
@@ -93,23 +93,25 @@ def test_usage_is_cumulative_and_resolves(tmp_path):
     )
     snippets = [b.split("```python\n")[1] for b in study.report("gfm").split("```\n") if "```python" in b]
     assert snippets[0] == 'from tvbo import SimulationStudy\n\nstudy = SimulationStudy.from_file("inner/study.yaml")\n'
-    assert snippets[1] == 'print(study.get_experiment(1).render_code("jax"))\n'
-    assert snippets[2].startswith("from tvbo.platform import TVBOPlatform\n\nplatform = TVBOPlatform(")
+    assert snippets[1] == 'print(study.get_experiment(1).render("jax"))\n'
+    assert snippets[2].startswith("from tvbo.explore.platform import TVBOPlatform\n\nplatform = TVBOPlatform(")
 
 
 def test_every_usage_operation_parses_and_names_real_attributes():
-    from tvbo.classes.study import StudyResult
-    from tvbo.platform import TVBOPlatform
+    from tvbo.explore.platform import TVBOPlatform
+    from tvbo.run.results.study import StudyResult
 
     owners = {"study": SimulationStudy, "result": StudyResult, "platform": TVBOPlatform}
-    assert list(document.USAGE) == ["load", "generate", "run", "figure", "report", "share"]
+    assert list(study_document.USAGE) == ["load", "generate", "run", "figure", "report", "share"]
     shown = (set(), {})
-    for operation in document.USAGE:
-        code = document.usage(operation, path="s.yaml", experiment=1, backend="jax", figure="f", shown=shown)
+    for operation in study_document.USAGE:
+        code = study_document.usage(operation, path="s.yaml", experiment=1, backend="jax", figure="f", shown=shown)
         for node in ast.walk(ast.parse(code)):
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in owners:
                 assert hasattr(owners[node.value.id], node.attr), f"{operation}: {node.value.id}.{node.attr}"
-    assert 'get_experiment("baseline")' in document.usage("generate", path="s.yaml", experiment="baseline", backend="jax")
+    assert 'get_experiment("baseline")' in study_document.usage(
+        "generate", path="s.yaml", experiment="baseline", backend="jax"
+    )
 
 
 def test_usage_missing_a_slot_is_refused(tmp_path):
@@ -120,11 +122,11 @@ def test_usage_missing_a_slot_is_refused(tmp_path):
 
 def test_symbol_source_keeps_decorators_and_dedents():
     code = "import x\n\nclass A:\n    @staticmethod\n    def f():\n        return 1\n"
-    assert document.symbol_source(code, "A.f") == "@staticmethod\ndef f():\n    return 1"
+    assert study_document.symbol_source(code, "A.f") == "@staticmethod\ndef f():\n    return 1"
     with pytest.raises(ValueError, match="defines no 'A.g'"):
-        document.symbol_source(code, "A.g")
+        study_document.symbol_source(code, "A.g")
     with pytest.raises(ValueError, match="not Python"):
-        document.symbol_source("function f() end", "f", "julia")
+        study_document.symbol_source("function f() end", "f", "julia")
 
 
 def test_generated_code_block(tmp_path):
@@ -264,22 +266,22 @@ def test_spec_excerpt_stops_before_the_comments_of_the_next_item(tmp_path):
     recipe.write_text(
         "experiments:\n  - id: 1\n    label: a\n\n  # the second doubles the step\n  - id: 2\n    label: b\n# figures follow\nfigures: []\n"
     )
-    assert document.cut(recipe, "experiments.1") == "id: 1\nlabel: a"
-    assert document.cut(recipe, "experiments.2") == "id: 2\nlabel: b"
+    assert study_document.cut(recipe, "experiments.1") == "id: 1\nlabel: a"
+    assert study_document.cut(recipe, "experiments.2") == "id: 2\nlabel: b"
 
 
 def test_usage_reloads_a_study_the_name_no_longer_holds_and_needs_its_run():
     shown = (set(), {})
-    document.usage("load", path="a.yaml", shown=shown)
-    document.usage("load", path="b.yaml", shown=shown)
-    assert document.usage("generate", path="a.yaml", experiment=1, backend="jax", shown=shown).startswith(
+    study_document.usage("load", path="a.yaml", shown=shown)
+    study_document.usage("load", path="b.yaml", shown=shown)
+    assert study_document.usage("generate", path="a.yaml", experiment=1, backend="jax", shown=shown).startswith(
         'study = SimulationStudy.from_file("a.yaml")'
     )
     with pytest.raises(ValueError, match="a report usage reads `result`; put a run usage of a.yaml before it"):
-        document.usage("report", path="a.yaml", shown=shown)
-    document.usage("run", path="b.yaml", shown=shown)
+        study_document.usage("report", path="a.yaml", shown=shown)
+    study_document.usage("run", path="b.yaml", shown=shown)
     with pytest.raises(ValueError, match="run usage of a.yaml"):
-        document.usage("figure", path="a.yaml", figure="f", shown=shown)
+        study_document.usage("figure", path="a.yaml", figure="f", shown=shown)
 
 
 @pytest.mark.parametrize("selector", ["one node", "1"])
@@ -315,7 +317,7 @@ def test_a_rerun_figure_replaces_the_one_before_and_reuse_names_it_alike(tmp_pat
 @pytest.mark.parametrize("still, shown", [("still: 2", "png"), ("frames: 4", "gif")])
 def test_an_animated_figure_shows_the_still_it_declares(tmp_path, still, shown):
     """A figure block shows the still an animation declares, which `figure_still` names as the render loop does, and the movie otherwise."""
-    from tvbo.run.study import figure_still
+    from tvbo.report.figures.render import figure_still
 
     _study(tmp_path, _blocks("{kind: figure, study: Inner}"))
     root = tmp_path / "inner"
@@ -347,9 +349,8 @@ def test_reuse_writes_nothing_and_refuses_a_stale_drawing(tmp_path):
 
 
 def test_a_run_returns_every_nested_result_at_every_depth(tmp_path, monkeypatch):
-    from tvbo.run import study as study_run
 
-    monkeypatch.setattr(study_run, "run_tree", lambda *a, **k: None)
+    monkeypatch.setattr("tvbo.run.study.run.run_tree", lambda *a, **k: None)
     (tmp_path / "mid").mkdir()
     (tmp_path / "mid" / "inner.yaml").write_text("citekey: Inner\ntitle: Inner\nexperiments: []\n")
     (tmp_path / "mid" / "study.yaml").write_text("citekey: Mid\ntitle: Mid\nstudies:\n  - !include inner.yaml\n")
@@ -360,4 +361,4 @@ def test_a_run_returns_every_nested_result_at_every_depth(tmp_path, monkeypatch)
 
 def test_a_block_of_a_report_is_refused_in_a_document():
     with pytest.raises(ValueError, match="a prose block belongs to the outline of a report"):
-        document._block(None, SimpleNamespace(kind="prose"), 1)
+        study_document._block(None, SimpleNamespace(kind="prose"), 1)

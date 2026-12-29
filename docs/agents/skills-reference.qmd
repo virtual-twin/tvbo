@@ -26,7 +26,7 @@ These are the five skills `pip install tvbo && tvbo skills install` puts on your
 
 The three-pillar mental model:
 
-1. **LinkML datamodel** — structured metadata in `schema/*.yaml`, generated Python types in `tvbo/datamodel/` (never hand-edited).
+1. **LinkML datamodel** — structured metadata in `schema/*.yaml`, generated Python types in `tvbo/specify/datamodel/` (never hand-edited).
 2. **Ontology** — `tvbo.owl` carries axioms about `SimulationExperiment`,
    `SimulationStudy`, `Network`, `DynamicalSystem`, `Software`.
 3. **TVBO Python package** — specifies models, loads experiments, generates code for every backend, and executes them.
@@ -46,7 +46,7 @@ Teaches:
 - That `lhs` is LaTeX (not Python) — `\dot{X}` for time derivatives
 - That `rhs` is SymPy-parseable, names must match parameters/state variables
 - That parameters carry `value`, state variables carry `equation` — never both
-- That `tvbo/datamodel/**` is generated; don't hand-edit it
+- That `tvbo/specify/datamodel/**` is generated; don't hand-edit it
 
 ### `tvbo-running-simulations`
 
@@ -57,7 +57,7 @@ Teaches:
 Teaches:
 
 - The `SimulationExperiment(dynamics).run(duration).plot()` pattern
-- How to render code without executing (`render_code('jax')`)
+- How to render code without executing (`render('jax')`)
 - Which extra to install per backend (`tvbo[jax]`, `tvbo[tvb]`,
   `tvbo[pyrates]`, `tvbo[julia]`, `tvbo[neuroml]`, `tvbo[tvboptim]`)
 - Intel-Mac pinning quirks (numba/llvmlite/jax)
@@ -112,7 +112,7 @@ Behavioural guidelines: think before coding, simplicity first, surgical changes,
 
 ### `linkml-schema`
 
-The `tvbo/datamodel/**` directory is **generated** from `schema/*.yaml` by the LinkML pipeline. Hand-editing the generated dir will silently break on the next regeneration. `pyproject.toml` excludes it from `ruff` and `mypy` to make this explicit.
+The `tvbo/specify/datamodel/**` directory is **generated** from `schema/*.yaml` by the LinkML pipeline. Hand-editing the generated dir will silently break on the next regeneration. `pyproject.toml` excludes it from `ruff` and `mypy` to make this explicit.
 
 The skill encodes: where the canonical source lives, the regeneration workflow, the lint exclusions, and the LinkML 1.11+ version requirement.
 
@@ -120,10 +120,10 @@ The skill encodes: where the canonical source lives, the regeneration workflow, 
 
 How TVBO compiles a `Dynamics` to runnable backend code:
 
-- `tvbo/templates/` holds per-backend template trees (Mako-based).
-- `tvbo/codegen/` dispatches to the right template per backend.
-- `tvbo/adapters/` wraps external simulators (TVB, Julia, NeuroML,
-  PyRates, BifurcationKit, ModelingToolkit, NetworkDynamics, openMINDS, tvboptim). Contract: `tvbo/adapters/base.py`.
+- `tvbo/generate/backends/` holds per-backend template trees (Mako-based).
+- `tvbo/generate/printing/` dispatches to the right template per backend.
+- `tvbo/generate/backends/` wraps external simulators (TVB, Julia, NeuroML,
+  PyRates, BifurcationKit, ModelingToolkit, NetworkDynamics, openMINDS, tvboptim). Contract: `tvbo/generate/backends/base.py`.
 
 Includes the new-backend checklist (adapter, template tree, pytest marker, dispatch, optional dependency).
 

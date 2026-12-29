@@ -1,6 +1,6 @@
 """A length computed from axis lengths and literals stays a Python number in the generated code, so it can set a window or a segment length under ``jit``.
 
-``Min``, ``Max`` and ``floor`` over values known when the code is generated (``tvbo.codegen.dims.is_static``) print as Python's ``min``, ``max`` and an integer floor division, and over anything else as the backend's elementwise functions. That is what lets a Welch spectrum shorten its segments to a signal shorter than them, as ``scipy.signal.welch`` and ``jax.scipy.signal.welch`` do when ``nperseg`` exceeds the signal.
+``Min``, ``Max`` and ``floor`` over values known when the code is generated (``tvbo.specify.elaboration.axis_rules.is_static``) print as Python's ``min``, ``max`` and an integer floor division, and over anything else as the backend's elementwise functions. That is what lets a Welch spectrum shorten its segments to a signal shorter than them, as ``scipy.signal.welch`` and ``jax.scipy.signal.welch`` do when ``nperseg`` exceeds the signal.
 """
 
 import warnings
@@ -10,8 +10,8 @@ import pytest
 import scipy.signal
 import sympy as sp
 
-from tvbo.codegen import render_expression
-from tvbo.parse.expression import parse_eq
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.equations.expression import parse_eq
 
 jax = pytest.importorskip("jax")
 jax.config.update("jax_enable_x64", True)
@@ -75,7 +75,7 @@ def test_a_traced_operand_keeps_the_elementwise_functions(fmt, module):
 
 
 def test_static_means_literals_and_axis_lengths_only():
-    from tvbo.codegen.dims import is_static
+    from tvbo.specify.elaboration.axis_rules import is_static
 
     x, y = sp.Symbol("x"), sp.Symbol("y")
     shape, hann = sp.Function("shape"), sp.Function("hann")
@@ -88,7 +88,7 @@ def test_static_means_literals_and_axis_lengths_only():
 @pytest.mark.parametrize("fmt", ["jax", "numpy"])
 def test_a_pipeline_step_in_its_authored_order_keeps_a_static_length_python(fmt):
     """An ``equation`` pipeline step is printed in its authored operation order, call by call (``render_verbatim``), and a static length in it stays Python there too."""
-    from tvbo.codegen.code import render_verbatim
+    from tvbo.generate.printing.verbatim import render_verbatim
 
     code = render_verbatim(f"rfftfreq({N}, 1 / 100.0) + Min(y, 3)", format=fmt)
     assert "min(256, X.shape[0])" in code and ".minimum(3, y)" in code

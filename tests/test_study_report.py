@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo import SimulationStudy
+from tvbo import Network, SimulationStudy
+from tvbo.specify.records import slot_of
 
 RECIPE = """
 title: A study whose experiments share one model
@@ -158,33 +159,16 @@ def test_a_variant_contributes_only_its_delta(study):
     assert "drive" in changes[1].split("## ")[0]
 
 
-def test_a_variant_is_described_from_the_model_it_differs_from_least():
-    """The third model repeats the second one's equation with another rate, so only the rate is stated, and against the second."""
-    from tvbo import Dynamics
-    from tvbo.utils import report
-
-    def model(rhs, rate):
-        return Dynamics(name="M", state_variables={"x": {"equation": {"rhs": rhs}}}, parameters={"k": {"value": rate}})
-
-    models = [model("-k*x", 1.0), model("-k*x**3", 1.0), model("-k*x**3", 2.0)]
-    exps = [SimpleNamespace(id=i, dynamics=m) for i, m in enumerate(models, 1)]
-    (family,) = report.model_families(exps)
-    second, third = family.variants
-    assert second.reference is family.base and second.change.eq_svars == {"x"}
-    assert third.reference is second and not third.change.eq_svars
-    assert report.changed_parameters(third) == "$k$ = 2"
-
-
 def test_sharing_an_auxiliary_variable_does_not_merge_two_systems(study):
     """A shared readout variable is not evidence of a shared model.
 
     Membership is subset-or-superset of the family's first model, never bare overlap.
     Overlap merged Pang2023's wave field with its BEI mass model because both carry the four Balloon-Windkessel haemodynamic variables, and the report then presented a mass model the paper never published as a *variant* of the wave field.
     """
-    from tvbo.utils import report
+    from tvbo.report.document.models import model_families
 
     exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    families = report.model_families(exps)
+    families = model_families(exps)
     assert len(families) == 2, [str(f.label) for f in families]
     decay, oscillator = families
     assert {e.id for e in decay.experiments} == {1, 2, 3, 4}
@@ -193,11 +177,11 @@ def test_sharing_an_auxiliary_variable_does_not_merge_two_systems(study):
 
 def test_a_superset_of_the_state_stays_in_the_family(study):
     """Adding a state variable extends a model; it does not make a new one."""
-    from tvbo.utils import report
+    from tvbo.report.document.models import model_families
 
     exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    decay = report.model_families(exps)[0]
-    labels = [str(report.slot(m.model, "label", "")) for m in decay.models]
+    decay = model_families(exps)[0]
+    labels = [str(slot_of(m.model, "label", "")) for m in decay.models]
     assert "Linear decay with a readout" in labels, labels
 
 
@@ -303,11 +287,12 @@ def test_every_display_equation_carries_a_number(study):
 
 def test_the_coupling_equation_is_numbered_with_the_rest(study):
     """The bug this pins: the coupling rendered through its own template, which had no access to the report's numbering, so it emitted bare `$$`."""
-    from tvbo.utils import report
+    from tvbo.report.document.equations import Equations
+    from tvbo.report.document.models import coupling_prose
 
     exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    assert _unnumbered(report.coupling_prose(exps)), "fixture must exercise the coupling path"
-    assert not _unnumbered(report.coupling_prose(exps, report.Equations("semantic", "qmd")))
+    assert _unnumbered(coupling_prose(exps)), "fixture must exercise the coupling path"
+    assert not _unnumbered(coupling_prose(exps, Equations("semantic", "qmd")))
 
 
 def test_a_declared_state_variable_always_renders_its_equation(study):
@@ -315,13 +300,15 @@ def test_a_declared_state_variable_always_renders_its_equation(study):
 
     Heterogeneous networks declare their models as plain datamodel objects, which lack the symbolic machinery; treating that as "no equations" gave Mongillo2008's twenty-nine experiments a Methods section with no mathematics at all.
     """
-    from tvbo.utils import report
+    from tvbo.report.document.equations import model_equations
+    from tvbo.report.document.models import model_families
+    from tvbo.report.document.values import name_items
 
     exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    for family in report.model_families(exps):
+    for family in model_families(exps):
         for entry in family.models:
-            declared = set(dict(report.name_items(report.slot(entry.model, "state_variables", {}) or {})))
-            rendered = {name for name, _ in report.model_equations(entry.model, "state")}
+            declared = set(dict(name_items(slot_of(entry.model, "state_variables", {}) or {})))
+            rendered = {name for name, _ in model_equations(entry.model, "state")}
             assert declared <= rendered, f"{family.label}: {declared - rendered} never rendered"
 
 
@@ -353,7 +340,7 @@ def test_a_label_does_not_repeat_the_id_the_heading_carries(study):
 
     Six of Schirner2023's ten read that way, and the dash the recipe used to attach the number went with it.
     """
-    from tvbo.utils.report import experiment_title
+    from tvbo.report.document.experiments import experiment_title
 
     exp = SimpleNamespace(id=30, label="Exp 30 — FIC+EIB tuning (group-avg)")
     assert experiment_title(exp) == "FIC+EIB tuning (group-avg)"
@@ -364,19 +351,12 @@ def test_a_label_does_not_repeat_the_id_the_heading_carries(study):
 
 def test_an_identity_half_of_the_coupling_is_a_clause_not_an_equation(study):
     """`c_pre = local_states` and `c_post = gx` state nothing, and `local_states` is an alias token `symbolic()` substitutes — printed raw it typesets as a variable."""
-    from tvbo.utils import report
+    from tvbo.report.document.equations import Equations, coupling_of
 
-    coupling = report.coupling_of([study.get_experiment(i) for i in study.experiment_ids()])[0]
-    prose = coupling.report(equations=report.Equations("semantic", "qmd"))
+    coupling = coupling_of([study.get_experiment(i) for i in study.experiment_ids()])[0]
+    prose = coupling.report(equations=Equations("semantic", "qmd"))
     assert "no post-synaptic transformation" in prose
     assert "local_states" not in prose and "c_{\\text{post}}" not in prose
-
-
-def test_a_study_prints_the_coupling_equation_without_its_two_halves(study):
-    from tvbo.utils import report
-
-    prose = report.coupling_prose([study.get_experiment(i) for i in study.experiment_ids()])
-    assert "$$" in prose and "synaptic transformation" not in prose and "Incoming states" not in prose
 
 
 # ── An equation reaches the report by being rendered, never by being typed ──────────────
@@ -384,7 +364,7 @@ def test_a_study_prints_the_coupling_equation_without_its_two_halves(study):
 
 def test_a_hand_written_equation_is_reported(tmp_path):
     """Pang2023 hand-set the paper's PDE above a section explaining it is not integrated."""
-    from tvbo.utils.report import unrendered_equations
+    from tvbo.report.document.equations import unrendered_equations
 
     qmd = tmp_path / "report.qmd"
     qmd.write_text("# Methods\n\nThe model is\n\n$$\\dot{x} = -k x.$$\n\nand so on.\n")
@@ -394,7 +374,7 @@ def test_a_hand_written_equation_is_reported(tmp_path):
 
 def test_a_generated_equation_is_not_reported(tmp_path):
     """Equations `study.report()` emits live inside an executable cell and are the point."""
-    from tvbo.utils.report import unrendered_equations
+    from tvbo.report.document.equations import unrendered_equations
 
     qmd = tmp_path / "report.qmd"
     qmd.write_text('# Methods\n\n```{python}\n#| echo: false\nprint(STUDY.report("qmd"))   # emits $$\\dot{x} = -k x$$\n```\n')
@@ -403,7 +383,7 @@ def test_a_generated_equation_is_not_reported(tmp_path):
 
 def test_the_reported_line_number_survives_a_stripped_cell(tmp_path):
     """The cell is replaced by its own newlines, so a later equation keeps its true line."""
-    from tvbo.utils.report import unrendered_equations
+    from tvbo.report.document.equations import unrendered_equations
 
     qmd = tmp_path / "report.qmd"
     qmd.write_text("```{python}\na = 1\nb = 2\n```\n\n$$E = mc^2$$\n")
@@ -425,13 +405,13 @@ def test_a_grid_too_small_to_be_a_float_is_written_as_a_sentence(rows, expected)
 
     Pang2023 spent a numbered table on the fact that its model declares one event, and Schirner2023 spent one on two experiments differing only in duration.
     """
-    from tvbo.utils.report import table_or_prose
+    from tvbo.report.document.tables import table_or_prose
 
     assert table_or_prose(["Event", "Type"], rows) == expected
 
 
 def test_a_grid_large_enough_stays_a_table():
-    from tvbo.utils.report import table_or_prose
+    from tvbo.report.document.tables import table_or_prose
 
     assert table_or_prose(["Event", "Type"], [["a", "1"], ["b", "2"], ["c", "3"]]).startswith("|")
 
@@ -441,7 +421,7 @@ def test_a_one_row_table_still_renders_as_a_table():
 
     `state_variable_table`, `param_table` and the scorecard have no subject column for a sentence to name, and `read_md_tables` is documented as md_table's inverse.
     """
-    from tvbo.utils.report import md_table, read_md_tables
+    from tvbo.report.document.tables import md_table, read_md_tables
 
     one_row = md_table(["Parameter", "Value"], [["sigma", "0.01"]])
     assert one_row.startswith("|")
@@ -453,7 +433,7 @@ def test_a_grid_down_to_one_column_is_a_list_not_a_table():
 
     Column dropping gets there on its own: a coupling whose terms carry no value, unit or description leaves `| Term |` and nothing else.
     """
-    from tvbo.utils.report import md_table
+    from tvbo.report.document.tables import md_table
 
     assert md_table(["Term", "Value"], [["$c_1$", ""], ["$c_2$", ""]]) == "$c_1$, $c_2$"
     assert md_table(["A", "B"], [["", ""], ["", ""]]) == ""
@@ -464,7 +444,7 @@ def test_prose_keeps_its_caption_as_a_lead_in():
 
     Dropping it on the prose path took `time_scale = ms` — chosen by nobody, stated nowhere else — out of the report entirely.
     """
-    from tvbo.utils.report import captioned
+    from tvbo.report.document.tables import captioned
 
     out = captioned("Observation bold (Source: S).", "What each records. Throughout, time_scale = ms.", "obs", "qmd")
     assert out == "What each records. Throughout, time_scale = ms.\n\nObservation bold (Source: S).\n"
@@ -473,14 +453,14 @@ def test_prose_keeps_its_caption_as_a_lead_in():
 
 def test_experiment_ids_are_listed_in_numeric_order():
     """Ordering ids as text gives 1, 2, 20, 21, 3 — Deco2014 listed ten exactly that way."""
-    from tvbo.utils.report import _id_text
+    from tvbo.report.document.values import id_text
 
-    assert _id_text([1, 2, 20, 21, 3, 30]) == "1, 2, 3, 20, 21, 30"
+    assert id_text([1, 2, 20, 21, 3, 30]) == "1, 2, 3, 20, 21, 30"
 
 
 def test_a_pipeline_step_is_named_by_what_the_recipe_calls_it():
     """Reading `callable` first printed Deco2014's five named steps as `? → ? → fftconvolve → ? → ?`."""
-    from tvbo.utils.report import pipeline_text
+    from tvbo.report.document.experiments import pipeline_text
 
     steps = [
         SimpleNamespace(name="hemodynamic_response"),
@@ -491,7 +471,7 @@ def test_a_pipeline_step_is_named_by_what_the_recipe_calls_it():
 
 def test_a_step_table_names_the_function_each_step_runs():
     """The per-step table's Function column says how a step is computed, so a named step still shows its implementation, and one that names none shows its name."""
-    from tvbo.utils.report import step_function, step_name
+    from tvbo.report.document.experiments import step_function, step_name
 
     convolve = SimpleNamespace(name="convolve", callable=SimpleNamespace(name="fftconvolve"))
     named = SimpleNamespace(name="hemodynamic_response")
@@ -503,12 +483,91 @@ def test_a_step_table_names_the_function_each_step_runs():
 
 def test_a_setting_every_observation_shares_is_stated_once(study):
     """A study declares its clock once, so `time_unit` was printed on all 34 rows of one study's table and all 29 of another — the same value, on every line."""
-    from tvbo.utils import report
+    from tvbo.report.document.experiments import observation_table
 
     exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    obs = report.observation_table(exps)
+    obs = observation_table(exps)
     assert "scale = s" in obs.shared
     assert "scale = s" not in obs.table
+
+
+# ── The coupling's symbols live in the model's glossary ─────────────────────────────────
+
+
+def _param(value, unit="", description=""):
+    return SimpleNamespace(value=value, unit=unit, description=description)
+
+
+def test_a_coupling_parameter_the_model_already_declares_is_not_listed_twice():
+    """Jansen1995's coupling restates the model's sigmoid constants at the model's values.
+
+    They were a second, uncaptioned table after the coupling block — three rows the reader had just read in the glossary.
+    """
+    from tvbo.report.document.models import symbol_table
+
+    model = SimpleNamespace(state_variables={}, derived_parameters={}, parameters={"e0": _param(2.5), "r": _param(0.56)})
+    coupling = SimpleNamespace(parameters={"e0": _param(2.5), "K": _param(1.0, description="gain")})
+    table = symbol_table(model, couplings=[coupling])
+    assert table.count("$e_{0}$") == 1
+    assert "| $K$ | coupling |" in table
+
+
+def test_a_value_written_two_ways_is_one_setting():
+    """`6` and `6.0` compared as text are two settings, and the report then invents a difference: Jansen1995's glossary listed $v_0$ twice, once as a symbol the coupling supposedly introduces."""
+    from tvbo.report.document.models import symbol_table
+
+    model = SimpleNamespace(state_variables={}, derived_parameters={}, parameters={"v0": _param(6)})
+    coupling = SimpleNamespace(parameters={"v0": _param(6.0)})
+    assert symbol_table(model, couplings=[coupling]).count("$v_{0}$") == 1
+
+
+def _delay_experiment(net):
+    return SimpleNamespace(
+        id=1,
+        references=[],
+        network=net,
+        connectivity=None,
+        part="main",
+        integration=SimpleNamespace(unit="ms", method="Heun", step_size=None, duration=None, transient_time=None),
+        dynamics=SimpleNamespace(parameters={}),
+        explorations=None,
+    )
+
+
+def test_a_delay_stated_on_an_edge_is_reported_beside_a_distance():
+    """The comparison table says what the backend integrates: a delay an edge states is the one every backend runs (`Network.delay_source`), whatever distance the edge states beside it."""
+    from tvbo.report.document.experiments import experiment_facts
+
+    def connected_by(**stated):
+        edge = {"source": 0, "target": 1, "weight": 0.5, "delay": 2.0, **stated}
+        return _delay_experiment(Network(nodes=[{"id": 0}, {"id": 1}], edges=[edge]))
+
+    on_edges, beside = connected_by(), connected_by(distance=30.0)
+    assert experiment_facts(on_edges)["Delays"] == experiment_facts(beside)["Delays"] == "2 ms"
+
+
+def test_a_variant_is_described_from_the_model_it_differs_from_least():
+    """The third model repeats the second one's equation with another rate, so only the rate is stated, and against the second."""
+    from tvbo import Dynamics
+    from tvbo.report import document as report
+
+    def model(rhs, rate):
+        return Dynamics(name="M", state_variables={"x": {"equation": {"rhs": rhs}}}, parameters={"k": {"value": rate}})
+
+    models = [model("-k*x", 1.0), model("-k*x**3", 1.0), model("-k*x**3", 2.0)]
+    exps = [SimpleNamespace(id=i, dynamics=m) for i, m in enumerate(models, 1)]
+    (family,) = report.model_families(exps)
+    second, third = family.variants
+    assert second.reference is family.base and second.change.eq_svars == {"x"}
+    assert third.reference is second and not third.change.eq_svars
+    assert report.changed_parameters(third) == "$k$ = 2"
+
+
+def test_a_study_prints_the_coupling_equation_without_its_two_halves(study):
+    from tvbo.report import document as report
+
+    prose = report.coupling_prose([study.get_experiment(i) for i in study.experiment_ids()])
+    assert "$$" in prose and "synaptic transformation" not in prose and "Incoming states" not in prose
 
 
 def _recording(ident, **observations):
@@ -517,7 +576,7 @@ def _recording(ident, **observations):
 
 def test_a_recorded_quantity_is_told_in_the_words_of_the_recipe():
     """A described observation reads as described, with the expression it reads and its sampling; the name of the function that computes it is no part of the text."""
-    from tvbo.utils.report import observation_table
+    from tvbo.report.document.experiments import observation_table
 
     described = SimpleNamespace(
         label="Rate", source=["r"], period=10.0, pipeline=[SimpleNamespace(name="subsample")], description="Every tenth step."
@@ -530,7 +589,7 @@ def test_a_recorded_quantity_is_told_in_the_words_of_the_recipe():
 
 
 def test_quantities_obtained_alike_share_one_row():
-    from tvbo.utils.report import observation_table
+    from tvbo.report.document.experiments import observation_table
 
     bands = {
         band: SimpleNamespace(label=f"Similarity, {band} band", description="Of the two matrices.")
@@ -545,7 +604,7 @@ def test_quantities_obtained_alike_share_one_row():
 
 def test_an_experiment_names_its_noise_and_the_time_before_its_measurement():
     """The time left out precedes the measured one, so the two are not to be subtracted; times of a second or more read in seconds."""
-    from tvbo.utils.report import settings_sentence, shared_settings
+    from tvbo.report.document.experiments import settings_sentence, shared_settings
 
     def experiment(ident, sigma):
         return SimpleNamespace(
@@ -574,69 +633,9 @@ def test_an_experiment_names_its_noise_and_the_time_before_its_measurement():
     "value, text", [(0.00256, "0.00256"), (0.0316227, "0.0316"), (0.8333333, "0.8333"), (40000.0, "40000"), (1e-6, "1e-6")]
 )
 def test_a_small_number_keeps_three_significant_digits(value, text):
-    from tvbo.utils.report import format_number
+    from tvbo.report.document.values import format_number
 
     assert format_number(value) == text
-
-
-# ── The coupling's symbols live in the model's glossary ─────────────────────────────────
-
-
-def _param(value, unit="", description=""):
-    return SimpleNamespace(value=value, unit=unit, description=description)
-
-
-def test_a_coupling_parameter_the_model_already_declares_is_not_listed_twice():
-    """Jansen1995's coupling restates the model's sigmoid constants at the model's values.
-
-    They were a second, uncaptioned table after the coupling block — three rows the reader had just read in the glossary.
-    """
-    from tvbo.utils.report import symbol_table
-
-    model = SimpleNamespace(state_variables={}, derived_parameters={}, parameters={"e0": _param(2.5), "r": _param(0.56)})
-    coupling = SimpleNamespace(parameters={"e0": _param(2.5), "K": _param(1.0, description="gain")})
-    table = symbol_table(model, couplings=[coupling])
-    assert table.count("$e_{0}$") == 1
-    assert "| $K$ | coupling |" in table
-
-
-def test_a_value_written_two_ways_is_one_setting():
-    """`6` and `6.0` compared as text are two settings, and the report then invents a difference: Jansen1995's glossary listed $v_0$ twice, once as a symbol the coupling supposedly introduces."""
-    from tvbo.utils.report import symbol_table
-
-    model = SimpleNamespace(state_variables={}, derived_parameters={}, parameters={"v0": _param(6)})
-    coupling = SimpleNamespace(parameters={"v0": _param(6.0)})
-    assert symbol_table(model, couplings=[coupling]).count("$v_{0}$") == 1
-
-
-def _edge(**kw):
-    """An explicit edge stub: the attributes the readers ask for, absent ones as None."""
-    return SimpleNamespace(parameters=None, weight=0.5, **{"delay": None, "distance": None, **kw})
-
-
-def _delay_experiment(net):
-    return SimpleNamespace(
-        id=1,
-        references=[],
-        network=net,
-        connectivity=None,
-        part="main",
-        integration=SimpleNamespace(unit="ms", method="Heun", step_size=None, duration=None, transient_time=None),
-        dynamics=SimpleNamespace(parameters={}),
-        explorations=None,
-    )
-
-
-def test_a_delay_stated_on_an_edge_is_reported_beside_a_distance():
-    """The comparison table says what the backend integrates: a delay an edge states is the one every backend runs (`Network.delay_source`), whatever distance the edge states beside it."""
-    from tvbo.utils.report import experiment_facts
-
-    speed = SimpleNamespace(value=3.0, unit="mm_per_ms")
-    on_edges = _delay_experiment(SimpleNamespace(number_of_nodes=2, edges=[_edge(delay=2.0)], conduction_speed=speed))
-    beside = _delay_experiment(
-        SimpleNamespace(number_of_nodes=2, edges=[_edge(delay=2.0, distance=30.0)], conduction_speed=speed)
-    )
-    assert experiment_facts(on_edges)["Delays"] == experiment_facts(beside)["Delays"] == "2 ms"
 
 
 def _paired(ident, delay, strength):
@@ -671,7 +670,7 @@ def _paired(ident, delay, strength):
 
 def test_experiments_that_differ_in_their_connections_alone_say_so():
     """The coupling strength is named as the coupling's where the model has a parameter of that name, and a network without delays states none."""
-    from tvbo.utils.report import settings_sentence, shared_settings
+    from tvbo.report.document.experiments import settings_sentence, shared_settings
 
     pair = [_paired(1, 1.0, 0.05), _paired(2, 5.0, 0.5)]
     first, second = (settings_sentence(exp, shared_settings(pair)) for exp in pair)
@@ -683,7 +682,7 @@ def test_experiments_that_differ_in_their_connections_alone_say_so():
 
 def test_the_noise_of_a_network_with_a_model_per_node_is_stated():
     from tvbo import SimulationExperiment
-    from tvbo.utils.report import settings_sentence
+    from tvbo.report.document.experiments import settings_sentence
 
     model = {
         name: {"name": name, "state_variables": {state: {"equation": {"rhs": f"-{state}"}}}}

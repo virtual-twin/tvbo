@@ -23,9 +23,9 @@ import numpy as np
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE_ATLAS_DIR = ROOT / "tvbo" / "data" / "tvbo_data" / "atlas"
-TARGET_ATLAS_DIR = ROOT / "tvbo" / "database" / "atlases"
-NETWORK_DIR = ROOT / "tvbo" / "database" / "networks"
+SOURCE_ATLAS_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases"
+TARGET_ATLAS_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases"
+NETWORK_DIR = ROOT / "tvbo" / "explore" / "database" / "networks"
 
 
 def parse_args() -> argparse.Namespace:

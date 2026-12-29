@@ -4,8 +4,10 @@ The run replaces a sourced parameter's declared `value` with the other run's out
 """
 
 from tvbo import SimulationExperiment
-from tvbo.datamodel import DataRef, Parameter
-from tvbo.utils.report import _param_signature, _value_text, experiment_table, format_number
+from tvbo.report.document.experiments import experiment_table
+from tvbo.report.document.models import _param_signature
+from tvbo.report.document.values import format_number, value_text
+from tvbo.specify.datamodel import DataRef, Parameter
 
 
 def _sourced():
@@ -13,15 +15,15 @@ def _sourced():
 
 
 def test_a_sourced_parameter_is_reported_by_its_source():
-    assert _value_text(_sourced()) == "from Experiment 6"
+    assert value_text(_sourced()) == "from Experiment 6"
 
 
 def test_a_sweep_still_replaces_the_source():
-    assert _value_text(_sourced(), swept="[0, 1], n=3") == "[0, 1], n=3"
+    assert value_text(_sourced(), swept="[0, 1], n=3") == "[0, 1], n=3"
 
 
 def test_a_set_parameter_is_reported_by_its_value():
-    assert _value_text(Parameter(name="a", value=-0.5)) == "-0.5"
+    assert value_text(Parameter(name="a", value=-0.5)) == "-0.5"
 
 
 def test_the_source_makes_a_variant():
@@ -30,7 +32,7 @@ def test_the_source_makes_a_variant():
 
 def test_a_long_list_of_values_is_reported_by_its_count_and_span():
     values = [0.5 + i / 10 for i in range(9)]
-    assert _value_text(Parameter(name="a", value=values)) == "9 values, 0.5 to 1.3"
+    assert value_text(Parameter(name="a", value=values)) == "9 values, 0.5 to 1.3"
     assert format_number([float("nan"), *values]) == "10 values, 0.5 to 1.3, 1 not finite"
     assert format_number([True] * 9) == [True] * 9
 
@@ -51,4 +53,4 @@ def test_two_long_lists_of_one_span_are_told_apart():
 
 
 def test_a_short_list_of_values_is_reported_whole():
-    assert _value_text(Parameter(name="a", value=[0.5, 0.25])) == "[0.5, 0.25]"
+    assert value_text(Parameter(name="a", value=[0.5, 0.25])) == "[0.5, 0.25]"

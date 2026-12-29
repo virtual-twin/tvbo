@@ -166,4 +166,4 @@ def test_a_carried_on_sweep_refuses_an_argument_it_does_not_hold():
     """The sweep holds the settled rollout alone, so an argument that reads the network stops with its name rather than being dropped."""
     observations = {"x_node": _mean_over_time(where={"value": "network.weight"})}
     with pytest.raises(ValueError, match="argument 'where' reads network.weight"):
-        _experiment(network=NODES, observations=observations, explorations=_carried_on("x_node")).render_code("tvboptim")
+        _experiment(network=NODES, observations=observations, explorations=_carried_on("x_node")).render("tvboptim")

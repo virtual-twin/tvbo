@@ -1,0 +1,486 @@
+name: study
+description: 'Directory layout of a TVBO simulation study, as a BIDS study dataset.
+  This record is the single ground truth: `tvbo study init` builds the tree from it,
+  the path resolvers ask it where results and figures go, the `.gitignore` and `.bidsignore`
+  writers derive their contents from it, `tvbo validate study` checks a study against
+  it, and the documentation renders its tree from it. Nothing restates the layout.
+
+  One record covers every kind of study. The unmarked entries are that study; an entry
+  marked `in_templates` belongs only to the named `tvbo study init --template` kinds,
+  which `templates` declares.'
+dataset_type: study
+bids_version: 1.11.1
+subdirs:
+- name: LICENSES
+  description: The full text of every licence `REUSE.toml` names, one file per SPDX
+    identifier.
+  level: recommended
+  opaque: false
+  bids: out_of_scope
+  tracked: all
+- name: spec
+  description: 'Recipe fragments the entry recipe includes, each named for what it
+    specifies: `model-<name>_dynamics.yaml`, `atlas-<name>_network.yaml`, `exp-<id>_experiment.yaml`,
+    `ana-<name>_analysis.yaml`, `fig-<id>_figure.yaml`, and `desc-<name>_<class>.yaml`
+    for a piece several records share, such as `desc-<name>_parameter.yaml` or `desc-<name>_noise.yaml`.
+    Every fragment carries its entities from the start, so adding a second instance
+    renames nothing.'
+  role: spec
+  level: recommended
+  opaque: false
+  bids: unsanctioned
+  tracked: all
+  expires_with: BEP034+, which proposes `spec/` as a study-root directory for the
+    model and experiment definitions a run reads.
+- name: code
+  description: 'Callables the recipe references by bare `module:` name: builders,
+    transforms, observation and analysis functions. Opaque to BIDS, which specifies
+    nothing here.'
+  role: code_source
+  level: optional
+  opaque: true
+  bids: sanctioned
+  tracked: all
+- name: sourcedata
+  description: Inputs the study did not compute. Only the README is tracked, so third-party
+    and copyrighted material is documented without being redistributed.
+  role: sourcedata
+  level: optional
+  opaque: true
+  bids: sanctioned
+  tracked: declared_files
+  files:
+  - name: README.md
+    description: Where each input comes from and how to obtain it.
+    role: readme
+    level: required
+    bids: sanctioned
+    tracked: all
+    template: sourcedata-README.md.tmpl
+    generated: false
+    template_variants:
+      replication:
+        variant: replication
+        template: sourcedata-README.replication.md.tmpl
+  subdirs:
+  - name: original_study
+    description: 'Material published by the work being reproduced: its PDF, figures,
+      released data and code. Kept apart from the study''s own inputs so it is never
+      mistaken for an output, and never tracked.'
+    role: original_study
+    level: optional
+    opaque: false
+    bids: sanctioned
+    tracked: none
+    in_templates:
+    - replication
+    subdirs:
+    - name: fig_comparisons
+      description: 'A/B composites placing one of the paper''s figures beside ours.
+        They live under the original-study directory they embed rather than beside
+        our own figures: one directory then holds everything the publisher owns, so
+        the rule that keeps the original out of the repository covers every composite
+        made from it too.'
+      role: figures_restricted
+      level: optional
+      opaque: false
+      bids: sanctioned
+      tracked: none
+      in_templates:
+      - replication
+- name: docs
+  description: The report and everything it reads. Human-readable names here; BIDS
+    names live in `spec/` and `derivatives/`.
+  role: docs
+  level: optional
+  opaque: true
+  bids: sanctioned
+  tracked: all
+  files:
+  - name: report.qmd
+    description: The report, every number computed from the run.
+    level: recommended
+    bids: sanctioned
+    tracked: all
+    template: report.qmd.tmpl
+    generated: false
+    not_in_templates:
+    - collection
+    template_variants:
+      replication:
+        variant: replication
+        template: report.replication.qmd.tmpl
+  - name: _quarto.yml
+    level: optional
+    bids: sanctioned
+    tracked: all
+    template: _quarto.yml.tmpl
+    generated: false
+    template_variants:
+      replication:
+        variant: replication
+        template: _quarto.replication.yml.tmpl
+      collection:
+        variant: collection
+        template: _quarto.collection.yml.tmpl
+  - name: references.bib
+    level: recommended
+    bids: sanctioned
+    tracked: all
+    template: references.bib.tmpl
+    generated: false
+  - name: manuscript.qmd
+    description: 'The document, in place of one study''s report: a spine of `{{< include
+      >}}` lines over `sections/`, quoting every number from the results manifest
+      rather than from the prose.'
+    level: required
+    bids: sanctioned
+    tracked: all
+    template: manuscript.qmd.tmpl
+    generated: false
+    in_templates:
+    - collection
+  - name: manuscript.pdf
+    description: Rendered from `manuscript.qmd`, so it is a product like any other.
+    level: optional
+    bids: sanctioned
+    tracked: none
+    generated: false
+    in_templates:
+    - collection
+  - name: report_internal.qmd
+    description: The A/B wrapper that places our figure beside the original. Renders
+      locally only, since the composite embeds copyrighted material.
+    level: optional
+    bids: sanctioned
+    tracked: all
+    template: report_internal.qmd.tmpl
+    generated: false
+    in_templates:
+    - replication
+  - name: report.pdf
+    description: Rendered from `report.qmd`, so it is a product like any other. Shareable
+      as a file without being carried in the history.
+    level: optional
+    bids: sanctioned
+    tracked: none
+    generated: false
+    not_in_templates:
+    - collection
+  - name: report_internal.pdf
+    description: 'Rendered from `report_internal.qmd`, which draws the paper''s own
+      figures beside ours. Never tracked: `sourcedata/original_study/` being untracked
+      does not protect a rendering that embeds it.'
+    level: optional
+    bids: sanctioned
+    tracked: none
+    generated: false
+    in_templates:
+    - replication
+  subdirs:
+  - name: .quarto
+    description: Quarto's own cache for this project, rewritten on every render.
+    level: optional
+    opaque: false
+    bids: hidden
+    tracked: none
+  - name: figures
+    description: Render target for the declarative figures, each named `fig-<id>_desc-<descriptor>`
+      -- the identifier the document prints and a camelCase descriptor -- so a figure's
+      record, the script that draws it, its image and its caption all carry one name.
+      Untracked, because a run reproduces them. Inside the report's own project directory,
+      so a report embeds a figure where it was rendered rather than staging a second
+      copy of it.
+    role: figures
+    level: optional
+    opaque: false
+    bids: sanctioned
+    tracked: none
+    subdirs:
+    - name: scripts
+      description: The plotting script each figure generates, kept beside what it
+        renders.
+      role: figure_scripts
+      level: optional
+      opaque: false
+      bids: sanctioned
+      tracked: none
+  - name: analysis
+    description: 'What the study commits to and how it is checked, written down before
+      the run rather than read off it: a preregistration for a study proposing something
+      of its own, and for a reproduction the figure inventory, the divergence register
+      and the backend comparison the files below carry, its targets and the values
+      the paper publishes being declared in the recipe''s `targets:`.'
+    role: analysis
+    level: optional
+    opaque: false
+    bids: sanctioned
+    tracked: all
+    files:
+    - name: figures.md
+      description: The paper's figure inventory, which released file produces each
+        figure, and which of them this study reproduces.
+      level: required
+      bids: sanctioned
+      tracked: all
+      template: analysis/figures.md.tmpl
+      generated: false
+      in_templates:
+      - replication
+    - name: methods-vs-code.md
+      description: The divergence register, one table of the places where the paper's
+        Methods and its published code differ, read by `divergence_register`.
+      level: optional
+      bids: sanctioned
+      tracked: all
+      template: analysis/methods-vs-code.md.tmpl
+      generated: false
+      in_templates:
+      - replication
+    - name: backend-fit.md
+      description: Why this backend was chosen, from the targets' feature needs rather
+        than by default, and what the alternatives could not do.
+      level: optional
+      bids: sanctioned
+      tracked: all
+      template: analysis/backend-fit.md.tmpl
+      generated: false
+      in_templates:
+      - replication
+  - name: sections
+    description: One file per section of the document, included by `manuscript.qmd`
+      in the order it names them. Split so a section can be rewritten without touching
+      the rest, and so the order lives in one place rather than being implied by the
+      prose.
+    role: manuscript_sections
+    level: optional
+    opaque: false
+    bids: sanctioned
+    tracked: all
+    in_templates:
+    - collection
+    files:
+    - name: _introduction.qmd
+      description: What the collection asks, and what is at stake in the answer.
+      level: optional
+      bids: sanctioned
+      tracked: all
+      template: sections/_introduction.qmd.tmpl
+      generated: false
+    - name: _methods.qmd
+      description: 'Only what holds across the members: each nested study states its
+        own model, network and protocol in its own report.'
+      level: optional
+      bids: sanctioned
+      tracked: all
+      template: sections/_methods.qmd.tmpl
+      generated: false
+    - name: _results.qmd
+      description: One subsection per claim, every number quoted from the results
+        manifest.
+      level: optional
+      bids: sanctioned
+      tracked: all
+      template: sections/_results.qmd.tmpl
+      generated: false
+    - name: _discussion.qmd
+      description: What the collection establishes, and what it does not.
+      level: optional
+      bids: sanctioned
+      tracked: all
+      template: sections/_discussion.qmd.tmpl
+      generated: false
+  - name: notes
+    description: The gap register and open threads, kept local so a note can be blunt.
+    role: notes
+    level: optional
+    opaque: false
+    bids: sanctioned
+    tracked: none
+- name: derivatives
+  description: Nested derivative datasets. A run reproduces everything in them except
+    the description that declares each one, which is tracked so a fresh checkout validates.
+  role: derivatives
+  level: optional
+  opaque: true
+  bids: sanctioned
+  tracked: declared_files
+  subdirs:
+  - name: tvbo
+    description: 'One flat derivative dataset holding every container this study computes:
+      `exp-<id>_model-<name>_result.h5` for a run, `ana-<name>_result.h5` for an analysis,
+      each beside one `.yaml` sidecar: the frozen, re-runnable spec that produced
+      it. That YAML is the only metadata file per container — a second JSON copy of
+      a few of its fields would be one more thing to keep in agreement with it. Flat
+      and single, so a cross-reference from an analysis to an experiment resolves
+      against one base directory. The directory is named for the tool, never for the
+      backend, which the sidecar records instead.'
+    role: results
+    level: optional
+    opaque: false
+    bids: nested_dataset
+    tracked: all
+    files:
+    - name: dataset_description.json
+      description: Declares the derivative type, the generating tool, and the source
+        dataset, which is the study root two levels up.
+      role: dataset_description
+      level: required
+      bids: sanctioned
+      tracked: all
+      generated: true
+    subdirs:
+    - name: constants
+      description: 'The arrays that arguments bound with `used:` read, each staged
+        once in a file named by a hash of its content (`bound.<hash>.h5`). Safe to
+        delete: a render stages them again.'
+      level: optional
+      opaque: false
+      bids: unsanctioned
+      tracked: all
+      expires_with: 'A BEP sanctioning the inputs a derivative pipeline stages for
+        its own code. None is under review: these files are staged inputs, not results.'
+- name: logs
+  description: Run logs.
+  role: logs
+  level: optional
+  opaque: true
+  bids: sanctioned
+  tracked: none
+- name: .tvbo
+  description: 'Build root. Everything here is a pure product of the spec and reproduces
+    from it, so it is hidden rather than published: dot-prefixed, which validators
+    skip by convention.'
+  role: build
+  level: optional
+  opaque: false
+  bids: hidden
+  tracked: none
+  subdirs:
+  - name: kits
+    description: Self-contained runnable kits packaged from the spec, each with its
+      own shards under `<kit>/shards/`, named `split-<index>`.
+    role: kits
+    level: optional
+    opaque: false
+    bids: sanctioned
+    tracked: all
+  - name: cache
+    description: Cached intermediate results, keyed on their inputs.
+    role: cache
+    level: optional
+    opaque: false
+    bids: sanctioned
+    tracked: all
+files:
+- name: dataset_description.json
+  description: Declares the dataset type, its name, and the BIDS version it was written
+    against.
+  role: dataset_description
+  level: required
+  bids: sanctioned
+  tracked: all
+  generated: true
+- name: README.md
+  description: What the study does, and how to run it.
+  role: readme
+  level: required
+  bids: sanctioned
+  tracked: all
+  template: README.md.tmpl
+  generated: false
+  template_variants:
+    replication:
+      variant: replication
+      template: README.replication.md.tmpl
+    collection:
+      variant: collection
+      template: README.collection.md.tmpl
+- name: CITATION.cff
+  description: How to cite the study, in the Citation File Format.
+  role: citation
+  level: recommended
+  bids: sanctioned
+  tracked: all
+  template: CITATION.cff.tmpl
+  generated: false
+- name: CHANGES
+  description: The dataset's version history, in the BIDS `CHANGES` format.
+  role: changelog
+  level: recommended
+  bids: sanctioned
+  tracked: all
+  template: CHANGES.tmpl
+  generated: false
+- name: AGENTS.md
+  description: 'What a coding agent needs before it edits the study: who does what,
+    the commands, the rules, and this layout.'
+  level: recommended
+  bids: out_of_scope
+  tracked: all
+  template: AGENTS.md.tmpl
+  generated: false
+- name: REUSE.toml
+  description: 'Which licence covers which path, in the REUSE format: the study''s
+    data, documents and results under the licence `tvbo study init --license` names,
+    `code/` under MIT.'
+  level: recommended
+  bids: out_of_scope
+  tracked: all
+  template: REUSE.toml.tmpl
+  generated: false
+- name: '{study}.yaml'
+  description: 'The entry recipe: the one specification a run is given. Includes the
+    fragments under `spec/`, so the output root resolves to this file''s own directory.'
+  role: recipe
+  level: required
+  bids: unsanctioned
+  expires_with: BEP034+, which would sanction a recipe at the study root. A named
+    entry rather than a `*.yaml` glob, so a root YAML that later ought to be validated
+    is not silently exempt.
+  tracked: all
+  template: recipe.yaml.tmpl
+  generated: false
+  template_variants:
+    collection:
+      variant: collection
+      template: recipe.collection.yaml.tmpl
+- name: manuscript_results.yml
+  description: The study's `results:` bindings, resolved to values. Committed, because
+    the document reads it through Quarto `metadata-files` and a build checkout has
+    no run containers to resolve against. Emitted by a run that nests studies; a study
+    reporting nothing has none.
+  role: results_manifest
+  level: optional
+  bids: unsanctioned
+  expires_with: 'A BEP sanctioning derived values at a dataset root. None is under
+    review: BIDS carries data, and this file carries the numbers a document quotes.'
+  tracked: all
+  generated: true
+  in_templates:
+  - collection
+- name: .gitignore
+  role: gitignore
+  level: optional
+  bids: sanctioned
+  tracked: all
+  generated: true
+- name: .bidsignore
+  role: bidsignore
+  level: optional
+  bids: sanctioned
+  tracked: all
+  generated: true
+templates:
+  replication:
+    name: replication
+    description: Reproduces published work. Adds the material it is checked against
+      (`sourcedata/original_study/`), the internal report that places the paper's
+      figures beside ours, and the claims the reproduction commits to, so the verdict
+      is read from written criteria rather than asserted.
+  collection:
+    name: collection
+    description: 'A study of studies: it nests the studies a document reports and
+      owns the document itself. Adds the document in place of one study''s report,
+      and the results manifest carrying the numbers the prose quotes, so the build
+      never transcribes a value by hand.'

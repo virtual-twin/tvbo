@@ -11,8 +11,9 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.adapters import bsplot
-from tvbo.data import study_manifest as I
+from tvbo.report.figures.captions import compose_caption
+from tvbo.report.figures.render import render_figures
+from tvbo.run.study import manifest as I
 
 
 def _write_container(root: Path, name: str, var: str, value) -> None:
@@ -20,7 +21,7 @@ def _write_container(root: Path, name: str, var: str, value) -> None:
 
     Through `analysis_container_path`, so the fixture cannot name the container differently from the code under test.
     """
-    from tvbo.data.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
 
     path = analysis_container_path(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -31,15 +32,16 @@ def _write_digest(root: Path, name: str, analysis) -> None:
     """Record ``analysis``'s declaration digest in its container's sidecar, as a run would."""
     import yaml
 
-    from tvbo.data.dataref import analysis_container_path, sidecar_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     sidecar = sidecar_path(analysis_container_path(root, name))
-    sidecar.write_text(yaml.safe_dump({"declaration_digest": I._analysis_fingerprint(analysis)}))
+    sidecar.write_text(yaml.safe_dump({"declaration_digest": I.analysis_fingerprint(analysis)}))
 
 
 def _nested_results(tmp_path: Path) -> Path:
     """Where the ``toy`` sub-study keeps its results, asked of the layout rather than spelled out."""
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     return study_path("results", root=tmp_path / "nested")
 
@@ -256,14 +258,14 @@ def figure(tmp_path):
 
 
 def test_caption_walks_layout_order_not_declaration_order(figure):
-    caption = bsplot.compose_caption(figure)
+    caption = compose_caption(figure)
     assert caption.index("(a)") < caption.index("(b)")  # layout ab, though b declared first
     assert caption.startswith("Overview.")  # authored lead first
 
 
 def test_a_caption_states_what_a_panel_draws_only_where_nobody_described_it(figure):
     """The layers' own account beside an authored sentence says one thing twice."""
-    assert bsplot.compose_caption(figure) == (
+    assert compose_caption(figure) == (
         "Overview. **(a)** Time series. line of rate vs time from experiment sweep. **(b)** FC. reproduces the gradient."
     )
 
@@ -276,7 +278,7 @@ def test_a_caption_lists_its_panels_by_letter(tmp_path):
         f"title: T\ncitekey: t\nfigures:\n  - name: fig-1\n    layout: ac/bc\n    panels:\n{panels}", encoding="utf-8"
     )
     figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
-    assert bsplot.compose_caption(figure) == "**(a)** Panel a. **(b)** Panel b. **(c)** Panel c."
+    assert compose_caption(figure) == "**(a)** Panel a. **(b)** Panel b. **(c)** Panel c."
 
 
 def test_a_figure_described_as_a_whole_gets_no_derived_panel_clauses(tmp_path):
@@ -287,7 +289,7 @@ def test_a_figure_described_as_a_whole_gets_no_derived_panel_clauses(tmp_path):
         encoding="utf-8",
     )
     figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
-    assert bsplot.compose_caption(figure) == "Rates of both models (a, b)."
+    assert compose_caption(figure) == "Rates of both models (a, b)."
 
 
 def test_a_cell_without_a_description_adds_nothing_to_a_described_letter(tmp_path):
@@ -298,7 +300,7 @@ def test_a_cell_without_a_description_adds_nothing_to_a_described_letter(tmp_pat
         encoding="utf-8",
     )
     figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
-    assert bsplot.compose_caption(figure) == "**(a)** Both rates."
+    assert compose_caption(figure) == "**(a)** Both rates."
 
 
 @pytest.fixture
@@ -331,7 +333,7 @@ def test_a_grid_names_each_source_once_not_once_per_cell(grid_figure):
 
     The same map drawn laterally and medially is ONE binding seen twice, and a caption that repeats it per cell buries the authored sentence behind identical phrases.
     """
-    caption = bsplot.compose_caption(grid_figure)
+    caption = compose_caption(grid_figure)
     assert caption.count("analysis lag_data") == 1
     assert caption.count("analysis lag_wave") == 1
     assert "surface from analysis lag_data; surface from analysis lag_wave" in caption
@@ -339,7 +341,7 @@ def test_a_grid_names_each_source_once_not_once_per_cell(grid_figure):
 
 def test_an_output_that_repeats_its_analysis_name_is_not_printed_twice(grid_figure):
     """``analysis lag_data (lag_data)`` says one thing twice."""
-    assert "(lag_data)" not in bsplot.compose_caption(grid_figure)
+    assert "(lag_data)" not in compose_caption(grid_figure)
 
 
 @pytest.fixture
@@ -374,7 +376,7 @@ def test_a_sibling_cell_keeps_its_prose_even_though_it_draws_no_letter(sibling_f
 
     `f1` and `f2` are one panel (f) seen twice, so the figure letters it once — but the caption skipped every cell that drew no letter, and each one's authored label and description went with it. What a human wrote about the right hemisphere never reached the page.
     """
-    caption = bsplot.compose_caption(sibling_figure)
+    caption = compose_caption(sibling_figure)
     assert caption.count("**(") == 1, caption
     for phrase in ("Left hemisphere", "gradient runs anterior", "Right hemisphere", "mirror gradient is weaker"):
         assert phrase in caption, f"{phrase!r} missing from {caption!r}"
@@ -410,14 +412,14 @@ def test_layers_sharing_one_analysis_name_it_once(multi_output_figure):
 
     Naming it per layer pushed the authored caption behind the same phrase repeated, and a reader cannot tell from it that the three lines describe a single result.
     """
-    caption = bsplot.compose_caption(multi_output_figure)
+    caption = compose_caption(multi_output_figure)
     assert caption.count("analysis dist") == 1
     assert "area of density vs value, rule at mean, rule at reference from analysis dist" in caption
 
 
 def test_a_rule_is_described_by_the_value_it_stands_at(multi_output_figure):
     """``rule of value`` names the axis; what a reader needs is WHICH value."""
-    assert "rule of value" not in bsplot.compose_caption(multi_output_figure)
+    assert "rule of value" not in compose_caption(multi_output_figure)
 
 
 # ------------------------------------------------- gaps the code review surfaced
@@ -472,8 +474,8 @@ def _analysis(name="tally", rhs="1 + 1"):
 
 def test_fingerprint_tracks_the_declaration_not_the_file():
     """Two analyses differing only in their own body get different digests."""
-    assert I._analysis_fingerprint(_analysis()) == I._analysis_fingerprint(_analysis())
-    assert I._analysis_fingerprint(_analysis()) != I._analysis_fingerprint(_analysis(rhs="2 + 2"))
+    assert I.analysis_fingerprint(_analysis()) == I.analysis_fingerprint(_analysis())
+    assert I.analysis_fingerprint(_analysis()) != I.analysis_fingerprint(_analysis(rhs="2 + 2"))
 
 
 def test_an_unrelated_spec_edit_does_not_mark_an_analysis_stale(tmp_path):
@@ -517,7 +519,7 @@ def test_a_missing_container_is_still_reported(tmp_path):
 
 def test_run_analysis_records_the_fingerprint_it_will_be_checked_against(tmp_path):
     """The write and the read must agree, or the gate never fires (or always does)."""
-    from tvbo.data.analysis_io import run_analysis
+    from tvbo.run.analysis.execute import run_analysis
 
     analysis = SimpleNamespace(
         name="tally",
@@ -535,10 +537,10 @@ def test_run_analysis_records_the_fingerprint_it_will_be_checked_against(tmp_pat
     path = run_analysis(analysis, tmp_path / "output")
     import yaml
 
-    from tvbo.data.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     record = yaml.safe_load(sidecar_path(path).read_text())
-    assert record["declaration_digest"] == I._analysis_fingerprint(analysis)
+    assert record["declaration_digest"] == I.analysis_fingerprint(analysis)
 
 
 # ------------------------------------------------------- `tvbo verify --manuscript`
@@ -618,30 +620,28 @@ def test_a_caption_failure_does_not_abort_the_render_loop(tmp_path, monkeypatch)
 
     An exception composing figure 1's caption stopped the loop, so every later figure went unrendered even though the images written so far were fine.
     """
-    from tvbo.adapters import bsplot
-    from tvbo.run import study as study_run
-
     rendered: list = []
-    monkeypatch.setattr(bsplot, "render", lambda fig, **kw: rendered.append(getattr(fig, "name", None)))
-    monkeypatch.setattr(bsplot, "compose_caption", lambda fig: (_ for _ in ()).throw(AttributeError("bad panel shape")))
+    monkeypatch.setattr("tvbo.report.figures.script.render", lambda fig, **kw: rendered.append(getattr(fig, "name", None)))
+    monkeypatch.setattr(
+        "tvbo.report.figures.captions.compose_caption", lambda fig: (_ for _ in ()).throw(AttributeError("bad panel shape"))
+    )
 
     figs = [SimpleNamespace(name="fig-a", format="png"), SimpleNamespace(name="fig-b", format="png")]
-    written = study_run.render_figures(figs, tmp_path, tmp_path / "figures")
+    written = render_figures(figs, tmp_path, tmp_path / "figures")
     assert rendered == ["fig-a", "fig-b"]
     assert len(written) == 2
 
 
 def test_a_figure_that_fails_to_render_leaves_no_earlier_image(tmp_path, monkeypatch):
     """A failed render kept the previous run's image, and `StudyResult.figure` then returned it as this run's."""
-    from tvbo.adapters import bsplot
-    from tvbo.run import study as study_run
-
-    monkeypatch.setattr(bsplot, "render", lambda fig, **kw: (_ for _ in ()).throw(ImportError("view_coords")))
+    monkeypatch.setattr(
+        "tvbo.report.figures.script.render", lambda fig, **kw: (_ for _ in ()).throw(ImportError("view_coords"))
+    )
     figures = tmp_path / "figures"
     figures.mkdir()
     (figures / "fig-a.png").write_bytes(b"last run")
     with pytest.raises(RuntimeError, match="1 of 1 figures did not render"):
-        study_run.render_figures([SimpleNamespace(name="fig-a", format="png")], tmp_path, figures)
+        render_figures([SimpleNamespace(name="fig-a", format="png")], tmp_path, figures)
     assert not (figures / "fig-a.png").exists()
 
 
@@ -650,11 +650,12 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
 
     Emitting anyway reported numbers the run did not produce, and exited 0. Every study's run reports whether its analysis stage held, and a tree run must act on that.
     """
-    from tvbo.data import study_manifest
-    from tvbo.run import study as study_run
+    from tvbo.run.study import manifest as study_manifest
+    from tvbo.run.study.errors import StudyRunError
+    from tvbo.run.study.run import run_tree
 
     emitted: list = []
-    monkeypatch.setattr(study_run, "run_study", lambda *a, **k: False)
+    monkeypatch.setattr("tvbo.run.study.run.run_study", lambda *a, **k: False)
     monkeypatch.setattr(study_manifest, "emit_manifest", lambda *a, **k: emitted.append(a) or (tmp_path / "m.yml", []))
 
     spec = tmp_path / "collection.yaml"
@@ -664,14 +665,14 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
         "title: Demo\nstudies:\n  - !include nested/toy.yaml\nresults:\n  - {key: parcels, value: '379', source: s}\n"
     )
     obj = tvbo.SimulationStudy.from_file(str(spec))
-    with pytest.raises(study_run.StudyRunError, match="manifest was NOT written"):
-        study_run.run_tree(obj, str(spec), tmp_path / "output")
+    with pytest.raises(StudyRunError, match="manifest was NOT written"):
+        run_tree(obj, str(spec), tmp_path / "output")
     assert not emitted, "the manifest was written from a failed run"
 
 
 def test_a_tree_named_by_curie_runs_its_nested_studies_in_their_own_directories(tmp_path):
     """A curated study is run by name (``study:<name>``), which is no path, so where its nested studies write is decided by the file it was loaded from."""
-    from tvbo.run.study import nested_places
+    from tvbo.run.study.run import nested_places
 
     (tmp_path / "nested").mkdir()
     (tmp_path / "nested" / "toy.yaml").write_text("title: Toy\nexperiments: []\n")
@@ -685,14 +686,14 @@ def test_a_tree_named_by_curie_runs_its_nested_studies_in_their_own_directories(
 @pytest.mark.parametrize("results, written", [("", False), ("results:\n  - {key: parcels, value: '379', source: s}\n", True)])
 def test_only_a_study_that_declares_results_writes_a_manifest(tmp_path, monkeypatch, results, written):
     """A study of studies with no `results:` has nothing for a manuscript to read, and an earlier run's manifest is removed rather than left reporting keys the recipe dropped."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.run import run_tree
 
-    monkeypatch.setattr(study_run, "run_study", lambda *a, **k: True)
+    monkeypatch.setattr("tvbo.run.study.run.run_study", lambda *a, **k: True)
     (tmp_path / "nested").mkdir()
     (tmp_path / "nested" / "toy.yaml").write_text("title: Toy\nexperiments: []\n")
     spec = tmp_path / "collection.yaml"
     spec.write_text("title: Demo\nstudies:\n  - !include nested/toy.yaml\n" + results)
     (tmp_path / "manuscript_results.yml").write_text("results: {parcels: '1'}\n")
-    study_run.run_tree(tvbo.SimulationStudy.from_file(str(spec)), str(spec))
+    run_tree(tvbo.SimulationStudy.from_file(str(spec)), str(spec))
     assert (tmp_path / "manuscript_results.yml").exists() is written
     assert not written or "379" in (tmp_path / "manuscript_results.yml").read_text()

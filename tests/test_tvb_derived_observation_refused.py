@@ -47,7 +47,7 @@ def _render(observations):
     pytest.importorskip("tvb")
     spec = copy.deepcopy(_undelayed())
     spec["observations"] = copy.deepcopy(observations)
-    return SimulationExperiment(**spec).render_code("tvb")
+    return SimulationExperiment(**spec).render("tvb")
 
 
 @pytest.mark.backend_tvb

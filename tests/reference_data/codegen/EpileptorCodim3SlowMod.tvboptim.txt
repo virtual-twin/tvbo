@@ -64,9 +64,7 @@ class EpileptorCodim3SlowMod(AbstractDynamics):
         nu_Bin=0.3144,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1}
 
     def dynamics(
         self,
@@ -223,13 +221,11 @@ class EpileptorCodim3SlowMod(AbstractDynamics):
             )
             ** 2
         )
-
         x = state[0]
         y = state[1]
         z = state[2]
         uA = state[3]
         uB = state[4]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -282,9 +278,7 @@ class EpileptorCodim3SlowMod(AbstractDynamics):
         duA_dt = cA + 0 * uA
         duB_dt = cB + 0 * uB
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dx_dt).shape
 
         derivatives = jnp.stack(

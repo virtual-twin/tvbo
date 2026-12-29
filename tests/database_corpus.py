@@ -1,4 +1,4 @@
-"""Which schema class each directory of ``tvbo/database/`` holds.
+"""Which schema class each directory of ``tvbo/explore/database/`` holds.
 
 Shared by the two tests that walk the whole database — schema validation and the golden dump — so a new directory cannot be covered by one and silently invisible to the other.
 That is not hypothetical: ``coordinate_spaces`` and ``reducers`` were absent from the validation map, and neither their missing ``description`` slot nor their missing class was caught until something tried to load them.
@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-DB = REPO / "tvbo" / "database"
+DB = REPO / "tvbo" / "explore" / "database"
 
 #: Database subdirectory -> the LinkML class every file in it is an instance of.
 TARGETS = {
@@ -30,6 +30,8 @@ TARGETS = {
     "coordinate_spaces": "CommonCoordinateSpace",
     "reducers": "Reducer",
     "themes": "Theme",
+    "study_layouts": "StudyLayout",
+    "study_documents": "StudyDocument",
 }
 
 

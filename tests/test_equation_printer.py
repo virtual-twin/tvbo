@@ -6,8 +6,8 @@
 import pytest
 from sympy import Symbol
 
-from tvbo.parse.expression import parse_eq
-from tvbo.utils.report import equation_latex
+from tvbo.report.document.equations import equation_latex
+from tvbo.specify.equations.expression import parse_eq
 
 
 @pytest.mark.parametrize(

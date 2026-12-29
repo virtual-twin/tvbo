@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tvbo.utils import yaml_loader as Y
+from tvbo.specify.sources import yaml_loader as Y
 
 
 def _expand(doc: str) -> dict:

@@ -129,9 +129,9 @@ def test_an_equation_over_two_sources_is_evaluated_on_a_single_column():
     result = SimulationExperiment.from_string(COLUMN + EEG + PAIR + TWICE).run("tvboptim")
     eeg, pair, twice = (result.integration.observations[name] for name in ("eeg", "pair", "twice"))
     assert eeg.variable_names == ("eeg",) and pair.variable_names == ("y2", "y1") and twice.variable_names == ("twice",)
-    y1, y2 = _columns(result, "y1", "y2").T
+    y1, y2 = _columns(result, "y1", "y2")[:, :, 0].T
     np.testing.assert_array_equal(np.asarray(eeg.ys)[:, 0, 0], y1 - y2)
-    np.testing.assert_array_equal(np.asarray(pair.ys)[:, :, 0], _columns(result, "y2", "y1"))
+    np.testing.assert_array_equal(np.asarray(pair.ys), _columns(result, "y2", "y1"))
     np.testing.assert_array_equal(np.asarray(twice.ys)[:, 0, 0], 2 * y2)
 
 
@@ -165,13 +165,13 @@ def test_a_tuning_window_across_periods_that_the_monitor_cannot_carry_is_refused
     experiment = SimulationExperiment.from_string(COLUMN + TUNING)
     experiment.observations["eeg_mean"].tail_duration = 60.0
     with pytest.raises(ValueError, match="averages over 3 simulation periods, but its monitor"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 @pytest.mark.parametrize(("observation", "backend", "error", "match"), REFUSED.values(), ids=REFUSED.keys())
 def test_a_computation_that_cannot_read_every_source_is_refused(observation, backend, error, match):
     with pytest.raises(error, match=match):
-        SimulationExperiment.from_string(f"{COLUMN}  m: {observation}\n").render_code(backend)
+        SimulationExperiment.from_string(f"{COLUMN}  m: {observation}\n").render(backend)
 
 
 @pytest.mark.backend_jax
@@ -180,4 +180,4 @@ def test_the_jax_backend_selects_every_source():
     result = SimulationExperiment.from_string(COLUMN + pair).run("jax")
     observed = result.integration.observations["pair"]
     assert [str(s) for s in observed.state_names] == ["y2", "y1"]
-    np.testing.assert_array_equal(np.asarray(observed.data).reshape(len(observed.data), 2), _columns(result, "y2", "y1"))
+    np.testing.assert_array_equal(np.asarray(observed.data), _columns(result, "y2", "y1"))

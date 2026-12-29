@@ -24,4 +24,4 @@ arguments:
     value: 0
 callable:
   name: bootstrap_weights
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics.reductions

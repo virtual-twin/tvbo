@@ -10,11 +10,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
-from tvbo.data.cohort import network_array
-from tvbo.data.dataref import network_file
-from tvbo.data.network_io import load_declared_network
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
+from tvbo.specify.sources.cohort import network_array
+from tvbo.specify.sources.files import network_file
+from tvbo.specify.sources.network_io import load_declared_network
 
 CURATED = "tvbo:networks/SmileyNetwork"
 LABELS = ["A", "B", "C"]
@@ -25,7 +25,7 @@ WEIGHTS = np.array([[0.0, 1.0, 2.0], [0.5, 0.0, 3.0], [4.0, 0.25, 0.0]])
 def study(tmp_path):
     """A study root holding a network sidecar under ``spec/``, as a recipe's network fragment sits."""
     from tvbo import Network
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     study_path("results", root=tmp_path).mkdir(parents=True)
     (tmp_path / "spec").mkdir()
@@ -49,22 +49,20 @@ def test_a_curated_network_gives_its_layer(study):
     """A curated network named by its IRI paints the layer that network delivers."""
     path = network_file(CURATED)
     expected = network_array(load_declared_network(path), "weight", path.name)
-    fig = bsplot.render(_figure({"iri": CURATED, "output": "weight"}), str(study), str(study / "out.png"))
+    fig = render(_figure({"iri": CURATED, "output": "weight"}), str(study), str(study / "out.png"))
     np.testing.assert_allclose(_mesh(fig), np.asarray(expected.values))
 
 
 def test_the_recipes_network_fragment_gives_its_layer(study):
     """A network sidecar beside the study is named by its path relative to the study root."""
-    fig = bsplot.render(_figure({"iri": "spec/atlas-toy_network.yaml", "output": "weight"}), str(study), str(study / "o.png"))
+    fig = render(_figure({"iri": "spec/atlas-toy_network.yaml", "output": "weight"}), str(study), str(study / "o.png"))
     np.testing.assert_allclose(_mesh(fig), WEIGHTS)
 
 
 def test_a_node_is_selected_by_its_label(study):
     """A selection on the node axis takes the row of the node it names, whatever position the network stores it at."""
     used = {"iri": "spec/atlas-toy_network.yaml", "output": "weight", "sel": {"node_i": P.Argument(name="node_i", value="C")}}
-    fig = bsplot.render(
-        _figure(used, kind="cartesian", mark="bar", encoding={"x": "node_j"}), str(study), str(study / "o.png")
-    )
+    fig = render(_figure(used, kind="cartesian", mark="bar", encoding={"x": "node_j"}), str(study), str(study / "o.png"))
     heights = [p.get_height() for p in fig.axes[0].patches]
     np.testing.assert_allclose(heights, WEIGHTS[2])
     assert [t.get_text() for t in fig.axes[0].get_xticklabels()] == LABELS
@@ -72,7 +70,7 @@ def test_a_node_is_selected_by_its_label(study):
 
 def test_a_network_reference_is_no_container_for_the_render_rule(study):
     """A network is source, not a product of the study, so a figure's render rule does not wait on a container for it."""
-    from tvbo.adapters import figure_workflow
+    from tvbo.run.workflow.kit import figures as figure_workflow
 
     fig = _figure({"iri": CURATED, "output": "weight"})
     assert figure_workflow._figure_inputs(fig, study, {}, {}) == []

@@ -7,23 +7,25 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from matplotlib import rc_context
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
 
-from tvbo.plot import divergences as wheel_of
+from tvbo.report.plot import divergences as wheel_of
 
 
 def _divergences(count: int, where: str, between: str, effect: str) -> list:
     return [SimpleNamespace(id=f"D{i + 1}", where=where, between=between, effect=effect) for i in range(count)]
 
 
-def _drawn(divergences, side: float, **options):
-    """The polar axes of a wheel of *divergences*, *side* inches wide."""
+def _drawn(divergences, side: float, type_size: float = 6, **options):
+    """The polar axes of a wheel of *divergences*, *side* inches wide, its labels in *type_size* points."""
     figure = Figure(figsize=(side, side))
     FigureCanvasAgg(figure)
     ax = figure.add_axes((0, 0, 1, 1), projection="polar")
-    wheel_of.wheel(ax, divergences, **options)
+    with rc_context({"axes.labelsize": type_size, "xtick.labelsize": type_size}):
+        wheel_of.wheel(ax, divergences, **options)
     return ax
 
 
@@ -45,3 +47,8 @@ def test_a_mark_has_the_colour_of_its_effect_and_the_number_of_its_id():
     ax = _drawn(entries, 4.0)
     assert [to_hex(line.get_color()) for line in ax.lines] == [to_hex(c) for c in wheel_of._colours().values()]
     assert [text.get_text() for text in ax.texts] == ["1"] * len(entries)
+
+
+def test_a_wheel_too_small_for_its_labels_is_refused():
+    with pytest.raises(ValueError, match="no room for marks"):
+        _drawn(_divergences(1, "data", "paper_and_code", "number"), 2.0, type_size=12)

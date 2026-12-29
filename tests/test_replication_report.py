@@ -7,8 +7,8 @@ import pytest
 import yaml
 
 import tvbo
-from tvbo.datamodel import ReplicationPart
-from tvbo.utils import replication_report as R
+from tvbo.report.document import replication as R
+from tvbo.specify.datamodel import ReplicationPart
 
 from .test_replication_targets import STUDY, _couplings, toy  # noqa: F401
 
@@ -54,7 +54,7 @@ def test_a_part_the_outline_lacks_is_refused(report):
 
 def test_the_introduction_defines_the_terms_as_the_ontology_does(report):
     """Each definition is the one the schema gives the class, readable without the schema's field names, and stands before the ids it explains."""
-    from tvbo.datamodel import Criterion
+    from tvbo.specify.datamodel import Criterion
 
     text = report.part("framework")
     assert "A [claim](https://w3id.org/tvbo/Claim) is a proposition that a publication asserts" in text
@@ -100,7 +100,7 @@ def test_the_summary_counts_the_claims_of_the_title_and_the_abstract_apart_from_
 
 
 def test_the_summary_names_the_figures_of_the_paper_drawn_again(report, tmp_path):
-    from tvbo.datamodel import Figure, Panel
+    from tvbo.specify.datamodel import Figure, Panel
 
     report.figures_dir = tmp_path
     report.study.figures = [
@@ -150,7 +150,7 @@ def test_the_overview_gives_the_number_behind_a_verdict(report):
 
 
 def test_the_first_figure_has_a_panel_for_what_the_study_has(report):
-    from tvbo.plot.replication import panels
+    from tvbo.report.plot.replication import panels
 
     assert panels(report) == ["claims", "values", "divergences"]
     assert "**c** The divergences" in report.part("overview")
@@ -183,7 +183,7 @@ def test_a_title_inside_a_sentence_keeps_the_capital_of_an_abbreviation(report):
 def test_averages_over_participants_are_named_as_a_limit(report):
     """An input that holds means over people limits the replication, because nothing before the means is repeated."""
     assert "averages over participants" not in report.part("data") + report.part("limits")
-    provenance = tvbo.datamodel.Provenance(derived_from="a table", participants=45, averaged=True)
+    provenance = tvbo.specify.datamodel.Provenance(derived_from="a table", participants=45, averaged=True)
     report.inputs = [("Group connectivity", provenance)]
     assert "The step from the measurements to these averages is not repeated here." in report.part("data")
     assert "would not be seen: Group connectivity." in report.part("limits")
@@ -287,7 +287,7 @@ def test_an_input_without_a_label_is_still_named_with_its_origin(tmp_path):
 
 def test_many_claims_of_one_theme_continue_on_further_lines():
     """Every claim stands once, in order, and no line is longer than its panel."""
-    from tvbo.plot.replication import _GAP, _STEP, _lines
+    from tvbo.report.plot.replication import _GAP, _STEP, _lines
 
     lines = _lines([(n, [f"{n}a"]) for n in range(20)], 126)
     assert [target for line in lines for target, _ in line] == [t for n in range(20) for t in (n, f"{n}a")]
@@ -297,7 +297,7 @@ def test_many_claims_of_one_theme_continue_on_further_lines():
 
 
 def test_the_figure_of_a_study_with_many_claims_is_drawn(report, tmp_path):
-    from tvbo.plot.replication import draw
+    from tvbo.report.plot.replication import draw
 
     report.themes = [("", [(target, []) for _ in range(8) for target in report.targets])]
     assert draw(report, tmp_path / "many.png").stat().st_size
@@ -345,7 +345,7 @@ def test_the_scaffold_is_complete_once_its_texts_and_runs_are(report, monkeypatc
     report.study.targets[3].status, report.study.targets[3].reason = "blocked", "no data"
     _again(report)
     report.study.report_texts = {
-        n: tvbo.datamodel.ReportText(name=n, text=f"About the {n}.") for n in ("original", "conclusion", "background")
+        n: tvbo.specify.datamodel.ReportText(name=n, text=f"About the {n}.") for n in ("original", "conclusion", "background")
     }
     report.shown, report.unwritten = set(), []
     edited = (
@@ -382,15 +382,8 @@ def test_a_report_the_author_edited_is_overwritten_on_request_only(tmp_path):
     assert "todo     synthesis" in again.output and "todo     background" not in again.output
 
 
-def test_the_outline_is_the_record_authored_beside_the_schema():
-    from pathlib import Path
-
-    authored = Path(tvbo.__file__).resolve().parents[1] / "schema" / "replication_report.yaml"
-    assert yaml.safe_load(authored.read_text())["sections"] == yaml.safe_load(R.RECORD_PATH.read_text())["sections"]
-
-
 def test_the_recipe_is_found_from_inside_the_study(tmp_path, monkeypatch):
-    from tvbo.utils.replication_report import recipe_path
+    from tvbo.report.document.replication import recipe_path
 
     (tmp_path / "Study2020").mkdir()
     monkeypatch.chdir(tmp_path / "Study2020")

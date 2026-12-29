@@ -1,0 +1,2 @@
+- A BifurcationKit continuation repeats: its solvers start from random vectors, which are now drawn by the experiment's `execution.random_seed`. Unseeded, two runs could differ in their steps and in the branches they found.
+- `BifurcationResult.animate` draws the moving periodic orbit on the orbits of the diagram, and no plot marks the point where a curve leaves its domain as a bifurcation.

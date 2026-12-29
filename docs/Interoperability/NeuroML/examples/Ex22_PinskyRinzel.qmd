@@ -173,7 +173,7 @@ for line in xml.split('\n'):
 ## 3. Run Reference
 
 ```{python}
-from tvbo.adapters.neuroml import run_lems_example
+from tvbo.run.runtimes.lems_examples import run_lems_example
 
 ref_outputs = run_lems_example("LEMS_NML2_Ex22_PinskyRinzelCA3.xml")
 for name, arr in ref_outputs.items():
@@ -191,6 +191,6 @@ print(f"TVBO: {da.dims}, shape={da.shape}")
 ## 5. Compare & Plot
 
 ```{python}
-from tvbo.adapters.neuroml import plot_lems_comparison
-plot_lems_comparison("LEMS_NML2_Ex22_PinskyRinzelCA3.xml", ref_outputs, result.integration.data, title_prefix="Ex22")
+from tvbo.report.plot.lems import plot_lems_comparison
+plot_lems_comparison("LEMS_NML2_Ex22_PinskyRinzelCA3.xml", ref_outputs, result, title_prefix="Ex22")
 ```

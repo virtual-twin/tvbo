@@ -69,7 +69,7 @@ The generator is not specific to figures. It takes any datamodel class:
 
 ```{python}
 from tvbo import SimulationExperiment
-from tvbo.codegen.python_source import python_source
+from tvbo.generate.printing.python_source import python_source
 
 print(python_source("""
 dynamics: {iri: tvbo:models/JansenRit}

@@ -12,7 +12,7 @@ import yaml
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from tvbo.data.registry import _IRI_SCOPES, _curie, database_dir, interface_iri, record_iri
+from tvbo.explore.database import IRI_SCOPES, as_curie, database_dir, interface_iri, record_iri
 
 INTERFACE = "SoftwareInterface"
 """The kind `explore` gives a framework name the generated code uses, recorded under a software entry's `interfaces:`."""
@@ -31,7 +31,7 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 def _rows() -> tuple[dict, ...]:
     """One row per curated record and per recorded software interface: `iri`, `kind`, `name`, `description` and the `record` it was read from."""
     rows = []
-    for folder, kind in _IRI_SCOPES.items():
+    for folder, kind in IRI_SCOPES.items():
         for path in sorted(database_dir(kind).rglob("*.yaml")):
             if path.stem.startswith("_"):
                 continue
@@ -111,7 +111,7 @@ def describe(iri: str) -> dict:
     Returns:
         The row's `iri`, `kind`, `name` and `description`, and its `record` as YAML; `{found: false}` with a hint when no record has the IRI.
     """
-    curie = unquote(_curie(iri))
+    curie = unquote(as_curie(iri))
     for row in _rows():
         if unquote(row["iri"]) == curie:
             return _summary(row) | {"record": yaml.safe_dump(row["record"], sort_keys=False, allow_unicode=True, width=10_000)}
@@ -126,9 +126,9 @@ def render(model: str, format: str) -> str:
         model: A curated `Dynamics` by name, e.g. `JansenRit`.
         format: The code format: `jax`, `numpy`, `tvb`, `tvboptim`, `julia`, `neuroml`, or another format the model supports.
     """
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
-    return Dynamics.from_db(model).render_code(format)
+    return Dynamics.from_db(model).render(format)
 
 
 @server.tool(annotations=READ_ONLY)
@@ -141,7 +141,7 @@ def check_backend(model: str, format: str) -> list[dict]:
         model: A curated `Dynamics` by name, e.g. `JansenRit`.
         format: One of `jax`, `numpy`, `tvb`, `tvboptim`, `julia` or `neuroml`.
     """
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     return [
         {"state_variable": verdict.name, "status": verdict.status, "detail": verdict.detail}
