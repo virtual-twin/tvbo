@@ -159,8 +159,8 @@ class OptimizationResult(Extras):
         """
         from tvbo.report.plot.utils import use_tvbo_style
 
-        use_tvbo_style()
-
+        if ax is None or type != "loss":
+            use_tvbo_style()
         if type == "loss":
             return self._plot_loss(ax=ax, figsize=figsize, **kwargs)
         if type == "parameters":
@@ -187,17 +187,17 @@ class OptimizationResult(Extras):
         loss = self._get_loss_values()
         if loss is None:
             raise ValueError("No loss trajectory available")
-        if ax is None:
-            fig, ax = plt.subplots(figsize=figsize or (8, 3))
-        else:
-            fig = ax.get_figure()
-        steps = np.arange(len(loss))
-        ax.plot(steps, loss, **kwargs)
+        given = ax is not None
+        if not given:
+            ax = plt.subplots(figsize=figsize or (8, 3))[1]
+        fig = ax.get_figure()
+        ax.plot(np.arange(len(loss)), loss, **kwargs)
         ax.set_xlabel("Step")
         ax.set_ylabel("Loss")
         ax.set_title(self.name or "Loss")
-        fig.tight_layout()
-        plt.close(fig)
+        if not given:
+            fig.tight_layout()
+            plt.close(fig)
         return fig
 
     # --- parameter trajectories ---------------------------------------

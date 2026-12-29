@@ -3,7 +3,7 @@
 Each printer subclasses a SymPy code printer and layers on TVBO's array-function vocabulary (defined in `tvbo.specify.equations.expression`), the backend-abstracted array primitives of `tvbo.generate.printing.arrays` (slicing, reductions, broadcasting), and per-backend syntax fixes. `get_printer` selects a printer by target format (`numpy`, `jax`, `julia`, `mtk`, `fortran`, `python`, `lems`, `sympy`), and `render_expression` is the high-level entry point that parses a string or SymPy expression and prints it for the chosen backend.
 """
 
-from sympy import Basic, S, Symbol, latex
+from sympy import Basic, S, Symbol
 from sympy.core.function import AppliedUndef
 from sympy.printing import StrPrinter
 
@@ -16,6 +16,7 @@ from tvbo.specify.datamodel import Equation
 from tvbo.specify.elaboration.axis_pairing import broadcast_by_name
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.equations.inlining import inline_functions
+from tvbo.specify.equations.latex import latex
 from tvbo.specify.equations.python_syntax import piecewise_of
 
 _PRINTERS = {

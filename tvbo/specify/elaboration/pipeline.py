@@ -1,15 +1,17 @@
 """What an observation computes, step by step: its sources, the steps of its pipeline, and what each of them reads, is called and returns."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from tvbo.specify.elaboration.connections import edge_label
-from tvbo.specify.elaboration.observations import canonical_observation_ref
 from tvbo.specify.elaboration.values import iter_parameter_values, to_numeric
 from tvbo.specify.records import as_list, keyed_items, slot_of
 
 # Import roots whose callables are JAX-traceable, so a pipeline stage calling one still fits inside a jitted/vmapped observable; anything else is host code (numpy/scipy/sklearn/...).
 _JAX_TRACEABLE_MODULE_ROOTS = ("jax", "jnp", "jaxlib", "tvboptim", "tvbo", "equinox", "optax", "diffrax")
+
+TVB_MONITORS = "tvb.simulator.monitors"
+"""The module of TVB's monitor classes, which a ``class_reference`` names for every backend: the tvb backend runs the class, the tvboptim backend its own equivalent."""
 
 
 def pipeline_stage_is_host(stage: Any) -> bool:
@@ -25,40 +27,6 @@ def pipeline_stage_is_host(stage: Any) -> bool:
     if not module:
         return False
     return module.split(".", 1)[0] not in _JAX_TRACEABLE_MODULE_ROOTS
-
-
-def observation_closure(observations: Mapping, roots: Iterable[str]) -> set:
-    """*roots* and every observation of *observations* they reach through a ``source`` or a pipeline argument, so an observable traces only what it reads.
-
-    *observations* maps each declared observation's name to its member. A pipeline argument reaches an observation by its bare name or by a dotted reference to one of its named outputs.
-    """
-
-    def reads(observation: Any) -> set:
-        sources = (str(s.name) if hasattr(s, "name") else str(s) for s in (getattr(observation, "source", None) or []))
-        found = {name for name in sources if name in observations}
-        for stage in getattr(observation, "pipeline", None) or []:
-            for argument in (getattr(stage, "arguments", None) or {}).values():
-                if getattr(argument, "value", None) is None:
-                    continue
-                value = str(canonical_observation_ref(argument.value, observations))
-                base = value.split(".", 1)[0]
-                if value in observations:
-                    found.add(value)
-                elif base in observations:
-                    found.add(base)
-        return found
-
-    needed: set = set()
-    stack = list(roots)
-    while stack:
-        name = stack.pop()
-        if name in needed:
-            continue
-        needed.add(name)
-        observation = observations.get(name)
-        if observation is not None:
-            stack.extend(reads(observation) - needed)
-    return needed
 
 
 def data_source_arrays(experiment: Any) -> dict:
@@ -267,6 +235,11 @@ def step_input(declared: Any, names: Sequence[str], outputs: Sequence[Sequence[s
     return None if parse_reference(declared)[0] == "integration" else str(declared).strip()
 
 
+def observations_by_name(experiment: Any) -> dict[str, Any]:
+    """The experiment's observations keyed by name, whichever form the slot holds."""
+    return {str(k): v for k, v in keyed_items(slot_of(experiment, "observations"), "observations")}
+
+
 def functions_by_name(experiment: Any) -> dict[str, Any]:
     """The experiment's functions keyed by name, whichever form the slot holds."""
     return {str(k): v for k, v in keyed_items(slot_of(experiment, "functions"), "functions")}
@@ -349,6 +322,15 @@ SOURCE_ARG_NAMES = ("data", "X", "x", "input", "timeseries", "a")
 def argument_values(arguments: Any) -> dict[str, Any]:
     """Each of a pipeline stage's *arguments* by name, to its ``value``, ``None`` where it declares none."""
     return {str(name): slot_of(argument, "value") for name, argument in keyed_items(arguments, "arguments")}
+
+
+def names_read(obs: Any, functions: Mapping[str, Any]) -> set[str]:
+    """Every text *obs* may read something by: its sources and the values its steps' arguments carry, those a step states and the defaults of the experiment function it names or is named after (:func:`pipeline_step_name`)."""
+    read = set(source_names(obs))
+    for index, step in enumerate(as_list(slot_of(obs, "pipeline"))):
+        for holder in (step, functions.get(pipeline_step_name(step, index))):
+            read |= {v for v in argument_values(slot_of(holder, "arguments")).values() if isinstance(v, str)}
+    return read
 
 
 def literal_arguments(values: Mapping) -> dict[str, Any]:

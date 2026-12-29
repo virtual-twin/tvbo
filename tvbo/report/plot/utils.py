@@ -28,6 +28,14 @@ def use_tvbo_style():
     palette.use(palette.PATH)
 
 
+def styled_axes(**figure):
+    """The axes of a new figure in TVB-O's own look, *figure* the keywords of ``plt.subplots``. A plot drawn on axes it is given keeps the look of the figure they stand in, since the look is global and would change every other panel of it."""
+    import matplotlib.pyplot as plt
+
+    use_tvbo_style()
+    return plt.subplots(**figure)[1]
+
+
 def extract_svg_colors(svg_path):
     """Extracts colors from an SVG file and returns them as a list of hex codes."""
     # Parse the SVG file

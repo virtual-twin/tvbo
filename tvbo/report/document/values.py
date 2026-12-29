@@ -25,7 +25,7 @@ def present(value):
 
 @cache
 def symbol_latex(text):
-    r"""Render ``text`` as an inline-LaTeX symbol via the reports' printer, memoised per name.
+    r"""Render ``text`` as an inline-LaTeX symbol, memoised per name.
 
     sympy is a heavy import deliberately kept out of this module's import path (as are the other local imports here), so it is imported on first use; a report renders the same few names in every table, so each is rendered once.
 
@@ -33,15 +33,15 @@ def symbol_latex(text):
     """
     from sympy import Symbol
 
-    from tvbo.specify.equations.latex_printer import EquationPrinter
+    from tvbo.specify.equations.latex import latex
 
-    return re.sub(r"(?<!\\)([%#&$])", r"\\\1", EquationPrinter().doprint(Symbol(text)))
+    return re.sub(r"(?<!\\)([%#&$])", r"\\\1", latex(Symbol(text)))
 
 
 def display_symbol(obj, name):
     """Inline-LaTeX symbol for a report row, preferring an explicit ``symbol`` override.
 
-    When a parameter / variable carries a ``symbol`` slot (e.g. ``w_+`` for an identifier ``w_plus``, or ``S^{(E)}`` for ``S_e``), render *that* symbol so the report matches the source's own notation; otherwise fall back to the element's name. Fully sympy-native — the override string is itself rendered via ``sympy.latex(Symbol(...))``, so it inherits Greek/subscript/superscript handling.
+    When a parameter / variable carries a ``symbol`` slot (e.g. ``w_+`` for an identifier ``w_plus``, or ``S^{(E)}`` for ``S_e``), render *that* symbol so the report matches the source's own notation; otherwise fall back to the element's name. Fully sympy-native — the override string is itself rendered by `symbol_latex`, so it inherits Greek/subscript/superscript handling.
     """
     sym = slot_of(obj, "symbol", None)
     return symbol_latex(sym) if sym else symbol_latex(name)
@@ -217,8 +217,7 @@ def unit_latex(unit):
 
     Propagation yields `kilogram*meter**2/(1000*ampere*second**3)`; that is `mV`, and reads far better said that way. Only where no curated unit matches does the base-unit product itself get typeset. Upright roman either way — a unit is not a variable, and italic `mV` reads as `m` times `V`.
     """
-    from sympy import latex
-
+    from tvbo.specify.equations.latex import latex
     from tvbo.specify.units import unit_named
     from tvbo.specify.units.spellings import unit_to_latex
 

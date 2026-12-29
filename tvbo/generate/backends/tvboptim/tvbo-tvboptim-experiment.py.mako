@@ -1031,6 +1031,16 @@ ${fn.function_def(function, format='jax', user_functions=user_functions, laid_ax
 _OWN_HISTORY = object()
 
 
+% if loss_variable_names is not None:
+def _recording(network, names):
+    """The same network, its solves recording the variables *names* alone."""
+    _network = copy.copy(network)
+    _network.dynamics = copy.copy(network.dynamics)
+    _network.dynamics.set_variables_of_interest(tuple(names))
+    return _network
+
+
+% endif
 def _rebuilt_on(network, graph, history=_OWN_HISTORY):
     """The same network over a rebuilt graph, keeping everything the graph does not carry.
 
@@ -2137,11 +2147,22 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
 
 % if loss_call:
+% if loss_variable_names is None:
+            _loss_model_fn = _opt_model_fn
+% else:
+            # The fit's window once more, recording only what the loss's observations read: a gradient carries every recorded trajectory, forward mode once per free parameter.
+            _loss_model_fn, _ = prepare(
+% if opt_integration is None:
+                _recording(network, ${loss_variable_names}), get_solver(block_size=${solver_block}), t0=${scan_t0}, t1=${t1_default}, dt=${dt})
+% else:
+                _recording(${'network' if opt_depends_on else 'opt_network'}, ${loss_variable_names}), ${opt_solver}, t0=${scan_t0}, t1=${opt_t1}, dt=${opt_dt})
+% endif
+% endif
             # Loss via the declarative observation pipeline. The objective is built from the
             # SAME compute_all_observations path as the diagnostics, so it is byte-identical to
             # the `loss` observation and stays backend-independent (no monitor-class references).
             def loss_fn(state):
-                _obs = compute_all_observations(_opt_model_fn(state), state, settle=result_transient${asks_for(loss_reads)})
+                _obs = compute_all_observations(_loss_model_fn(state), state, only=${set_literal(loss_observations)}, settle=result_transient)
 % if loss_over:
                 return ${loss_call}.${loss_over}()
 % else:
@@ -2214,7 +2235,7 @@ ${search.refine_body(refine_info)}\
                 name='${stage['name']}',
                 state=_fitted_${stage['name']},
                 history=_history_${stage['name']},
-                simulation=SimulationResult(result=_post_${stage['name']}, observations=_post_${stage['name']}_obs, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
+                simulation=SimulationResult(result=_post_${stage['name']}, observations=_post_${stage['name']}_obs, state_names=${recorded_variable_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=kwargs.get('max_steps_${stage['name']}', kwargs.get('max_steps', ${stage['max_iterations']})),
                 hyperparameters=_stage_hyperparams,
                 parameter_dims=${repr(stage['parameter_dims'])},
@@ -2276,7 +2297,7 @@ ${search.refine_body(refine_info)}\
                 name=_opt_name,
                 state=fitted_params,
                 history=Bunch(wall_time=np.asarray(_lane_record['wall_time']), stopped_at=_lane_record['stopped_at']),
-                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
+                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${recorded_variable_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=_max_steps,
                 hyperparameters=Bunch(learning_rate=_learning_rate, optimizer=_optimizer, max_steps=_max_steps),
                 starts=_starts,
@@ -2327,7 +2348,7 @@ ${search.refine_body(refine_info)}\
                 name=_opt_name,
                 state=fitted_params,
                 history=fitting_data,
-                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
+                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${recorded_variable_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=kwargs.get('max_steps', ${max_steps}),
                 hyperparameters=_opt_hyperparams,
                 parameter_dims=${repr(optimization_stages[0]['parameter_dims'] if optimization_stages else {})},

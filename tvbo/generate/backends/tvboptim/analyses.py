@@ -9,7 +9,8 @@ from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
 from tvbo.generate.backends.tvboptim.literals import set_literal
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.linear_response import LINEAR_RESPONSE_TYPES
-from tvbo.specify.elaboration.pipeline import observation_closure
+from tvbo.specify.elaboration.observation_axes import observation_closure
+from tvbo.specify.elaboration.pipeline import observations_by_name
 from tvbo.specify.elaboration.values import to_numeric
 from tvbo.specify.records import keyed_items, slot_of
 
@@ -137,11 +138,12 @@ def symbol_rows(ctx: dict, matrix) -> list[str]:
     return [f"[{', '.join(symbol_code(ctx, entry) for entry in row)}]" for row in matrix.tolist()]
 
 
-def linear_responses(observations: Mapping, names: Iterable[str]) -> list[str]:
-    """The linear-response analyses that *names* read, sorted."""
+def linear_responses(experiment: Any, names: Iterable[str]) -> list[str]:
+    """The linear-response analyses of *experiment* that *names* read, sorted."""
+    observations = observations_by_name(experiment)
     return sorted(
         name
-        for name in observation_closure(observations, names)
+        for name in observation_closure(experiment, names)
         if str(getattr(getattr(observations.get(name), "analysis", None), "type", None)) in LINEAR_RESPONSE_TYPES
     )
 

@@ -58,7 +58,7 @@ def varies_with(study, ref) -> str:
 def _solved(experiment, output: str) -> bool:
     """Whether *output* of *experiment* is computed from the linearised model and the data of the network alone (:data:`tvbo.specify.elaboration.linear_response.LINEAR_RESPONSE_TYPES`), without a simulated trajectory and with nothing else drawn, so that a declared noise makes it no random number."""
     from tvbo.specify.elaboration.linear_response import LINEAR_RESPONSE_TYPES
-    from tvbo.specify.elaboration.pipeline import observation_closure
+    from tvbo.specify.elaboration.observation_axes import observation_closure
 
     observations = {str(o.name): o for o in as_list(experiment.observations)}
     linearised = {name for name, o in observations.items() if o.analysis and str(o.analysis.type) in LINEAR_RESPONSE_TYPES}
@@ -74,8 +74,7 @@ def _solved(experiment, output: str) -> bool:
     root, model = output.removeprefix("observation__"), experiment.dynamics
     if root not in observations:
         return root.startswith("network.") and not _draws([experiment.network])
-    followed = {name: None if name in linearised else o for name, o in observations.items()}
-    return all(map(settled, observation_closure(followed, [root]))) and not _draws(
+    return all(map(settled, observation_closure(experiment, [root], stop_at=linearised))) and not _draws(
         [experiment.network, experiment.coupling, getattr(model, "parameters", None)]
     )
 

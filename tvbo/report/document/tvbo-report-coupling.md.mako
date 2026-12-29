@@ -26,7 +26,8 @@ Context variables:
   - reorder: print the terms in SymPy's canonical order rather than as written
 </%doc>
 <%
-from sympy import latex, Symbol
+from sympy import Symbol
+from tvbo.specify.equations.latex import latex
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.report import document as report
 

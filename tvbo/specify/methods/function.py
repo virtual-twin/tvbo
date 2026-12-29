@@ -193,7 +193,7 @@ class FunctionMethods(Catalogued):
         expr = self.sympy_expression
         if expr is None:
             return ""
-        from sympy import latex
+        from tvbo.specify.equations.latex import latex
 
         return latex(expr)
 

@@ -28,6 +28,7 @@ from matplotlib.transforms import Bbox
 
 from tvbo.report.plot import palette
 from tvbo.specify.equations.dependencies import dependency_tree
+from tvbo.specify.equations.latex import latex
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -296,7 +297,7 @@ def plot_equation_graph(
     ax.axis("off")
     focus = graph.subgraph(places)
     colors = dict.fromkeys(graph, palette.base()) | dict(colors or {})
-    names = {node: sympy.latex(sympy.Symbol(PRINTED.get(node, node))) for node in graph} | dict(names or {})
+    names = {node: latex(sympy.Symbol(PRINTED.get(node, node))) for node in graph} | dict(names or {})
     draw_context(ax, graph, focus, draw_variables(ax, focus.edges, places, colors, names, filled), colors, names)
     if figure is not None:
         plt.close(figure)
@@ -340,7 +341,7 @@ def plot_equation_tree(
     else:
         places = nx.kamada_kawai_layout(graph)
 
-    labels = {node: f"${sympy.latex(node)}$" for node in graph.nodes}
+    labels = {node: f"${latex(node)}$" for node in graph.nodes}
     draw_custom_nodes(
         graph, places, **{"labels": labels, "alpha": 1, "facecolor": "white", **kwargs}, ax=ax, edgecolor=edgecolor
     )

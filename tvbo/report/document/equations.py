@@ -19,13 +19,13 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
         eq: A SymPy ``Eq`` or expression, parsed unevaluated unless *reorder*; a derivative left-hand side gets dot notation, over the state alone where the state is written as a function of time.
         derivative_notation: ``"dot"`` for ``\\dot{x}``, anything else for ``dx/dt``.
         symbol_names: ``{Symbol: latex}`` display overrides (``Dynamics.symbol_map()``).
-        mul_symbol: Passed through to SymPy's LaTeX printer.
+        mul_symbol: Passed through to the printer.
         reorder: Print the terms in SymPy's canonical order rather than as written.
     """
-    from sympy import Derivative, Eq, Float, Integer, Mul, Symbol, evaluate, latex
+    from sympy import Derivative, Eq, Float, Integer, Mul, Symbol, evaluate
     from sympy.core.function import AppliedUndef
 
-    from tvbo.specify.equations.latex_printer import EquationPrinter, is_word
+    from tvbo.specify.equations.latex import latex
 
     settings = {**PRINTING, "order": None if reorder else "none", "mul_symbol": mul_symbol, "symbol_names": symbol_names or {}}
     with evaluate(reorder):
@@ -34,9 +34,12 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
     if not reorder:
         eq = as_written(eq)
     factors = {factor for product in eq.atoms(Mul) for factor in product.args if factor.is_Symbol} - set(symbol_names or {})
-    if mul_symbol is None and any(is_word(latex(factor)) for factor in factors):
+    if mul_symbol is None and any(latex(factor).startswith(r"\mathrm") for factor in factors):
         settings["mul_symbol"] = "dot"
-    printed = EquationPrinter(settings).doprint
+
+    def printed(part):
+        return latex(part, **settings)
+
     if derivative_notation == "dot" and isinstance(eq, Eq) and isinstance(eq.lhs, Derivative):
         deriv = eq.lhs
         state = Symbol(deriv.expr.func.__name__) if isinstance(deriv.expr, AppliedUndef) else deriv.expr
@@ -202,8 +205,10 @@ def network_equations_latex(experiment, reorder=False) -> list[str]:
 
 def _named_at_node(eq, names) -> tuple:
     """*eq*, an equation of a network whose states are functions of time (``theta_i(t)``), with the display overrides *names* (``Dynamics.symbol_map()``) reaching them: each state one names is a symbol standing for it, returned in the overrides beside the equation, since SymPy prints a function by its own name."""
-    from sympy import Symbol, evaluate, latex
+    from sympy import Symbol, evaluate
     from sympy.core.function import AppliedUndef
+
+    from tvbo.specify.equations.latex import latex
 
     shown, stand_in = dict(names), {}
     for read in eq.atoms(AppliedUndef):
@@ -222,7 +227,9 @@ def coupling_latex(coupling, inputs=(), reorder=False) -> str:
 
     The symbolic form (:meth:`Coupling.symbolic`) reads every state at its time where the coupling declares ``delayed``, so a delayed coupling does not read as its instantaneous twin, and is printed as written unless *reorder* (:func:`equation_latex`), as a network's equation (:func:`network_equations_latex`) prints the coupling it substitutes; a coupling it cannot build falls back to :attr:`Coupling.equation`, and one neither can build prints no equation.
     """
-    from sympy import Symbol, latex
+    from sympy import Symbol
+
+    from tvbo.specify.equations.latex import latex
 
     try:
         assembled = coupling.symbolic(delays=bool(getattr(coupling, "delayed", False)))

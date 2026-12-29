@@ -3,7 +3,7 @@
 from typing import Any
 
 from tvbo.specify.elaboration.observations import pipeline_argument, time_argument_ms
-from tvbo.specify.elaboration.pipeline import pipeline_equation_parameters
+from tvbo.specify.elaboration.pipeline import TVB_MONITORS, pipeline_equation_parameters
 from tvbo.specify.elaboration.values import parameter_value, to_numeric
 
 
@@ -43,7 +43,7 @@ def adapt_class_reference_for_tvboptim(class_info: dict[str, Any], obs: Any, dt:
 
     module = str(class_info.get("module") or "")
     class_name = str(class_info.get("name") or "")
-    if module != "tvb.simulator.monitors":
+    if module != TVB_MONITORS:
         return class_info
 
     if class_name == "Bold":
