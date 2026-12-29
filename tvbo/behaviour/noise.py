@@ -104,6 +104,21 @@ class NoiseBehaviour(Pytree):
         return BUILTIN_SHADOW.extend(dt=dt, sigma=sigma_sym, xi=xi).parse(str(equation.rhs))
 
     @property
+    def correlation_time(self) -> float | None:
+        """The time over which an Ornstein-Uhlenbeck noise is correlated, its parameter ``ntau`` or ``tau``, or ``None`` for white noise, which declares none or 0.
+
+        Raises:
+            ValueError: The noise is declared Ornstein-Uhlenbeck and states no correlation time.
+        """
+        from tvbo.utils import normalize_params
+
+        declared = normalize_params(self.parameters)
+        time = next((float(declared[name].value) for name in ("ntau", "tau") if name in declared), 0.0)
+        if self.canonical_type == "ou" and not time:
+            raise ValueError("an Ornstein-Uhlenbeck noise needs its correlation time: declare the parameter `ntau`")
+        return time or None
+
+    @property
     def nsig(self):
         r"""The noise dispersion `nsig`, $0.5\,\sigma^2$ of the amplitude `sigma` reads.
 

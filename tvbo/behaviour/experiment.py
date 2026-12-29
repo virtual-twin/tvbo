@@ -808,14 +808,21 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def run_noise(self):
         """The noise process a run draws from, or ``None`` for a deterministic run.
 
-        The integration's declared noise when it declares one; otherwise, when only state variables declare an amplitude, a default `Noise` standing for them, which carries the process settings (additive, seed) every backend then applies. Built on each read and never stored, so reading it cannot change what the experiment serialises to or what a later reader of `integration.noise` sees.
-        """
-        declared = self.integration.noise_wrapper
-        if declared is not None or not any(sigma > 0 for sigma in self.noise_sigma_array):
-            return declared
-        from tvbo.classes.noise import Noise
+        That on the state variables a noise drives (`tvbo.utils.noise_processes`), whose amplitudes may differ and whose process is one per run, and the integration's as declared where none is driven.
 
-        return Noise()
+        Raises:
+            NotImplementedError: The state variables are driven by processes of different kinds or correlation times.
+        """
+        from tvbo.utils import noise_processes
+
+        declared = self.integration.noise_wrapper
+        processes = noise_processes(self.dynamics, declared)
+        driving = [processes[name] for name in self.noise_driven]
+        if len({(process.additive, process.correlation_time) for process in driving}) > 1:
+            raise NotImplementedError(
+                f"the state variables {', '.join(self.noise_driven)} are driven by noises of different kinds or correlation times, and a run draws one process. Declare one `additive` and one `ntau` for them."
+            )
+        return driving[0] if driving else declared
 
     def __str__(self):
         """The label, else ``SimulationExperiment<id>``."""
