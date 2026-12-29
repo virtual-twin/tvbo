@@ -148,6 +148,23 @@ def test_concatenate_keeps_the_labels_of_the_axes_it_does_not_join():
     np.testing.assert_array_equal(axes["node"], regions)
 
 
+@pytest.mark.parametrize(
+    ("left", "right", "joined"),
+    [
+        (["L_V1", "L_V2"], ["R_V1", "R_V2"], ["L_V1", "L_V2", "R_V1", "R_V2"]),
+        ([0, 1], [0, 1], None),
+        (["L_V1", "L_V2"], None, None),
+        ([0, 1], ["R_V1", "R_V2"], None),
+    ],
+    ids=["two hemispheres", "repeated labels", "an unlabelled part", "numbers beside names"],
+)
+def test_concatenate_joins_labels_that_stay_unique(left, right, joined):
+    """Two parts end to end keep the name of every entry; labels that repeat, differ in type, or that a part lacks, name nothing."""
+    env = {name: (("node", None if labels is None else np.array(labels)),) for name, labels in (("x", left), ("y", right))}
+    labels = dict(expression_axes(_expr("concatenate(x, y, 0)", "x", "y"), env))["node"]
+    assert labels is None if joined is None else labels.tolist() == joined
+
+
 def test_concatenate_refuses_parts_that_label_an_axis_it_does_not_join_differently():
     """Parts whose regions differ would be stacked by position, so the join is refused naming the axis, as an elementwise combination is."""
     env = {

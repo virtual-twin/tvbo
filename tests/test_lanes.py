@@ -13,6 +13,7 @@ pytest.importorskip("tvboptim")
 
 from tvbo.run import lanes
 from tvbo.specify.datamodel import SimulationExperiment
+from tvbo.specify.sources.yaml_loader import load_as_dict
 
 _SPEC = """
 id: 1
@@ -147,6 +148,17 @@ def test_lanes_must_name_event_parameters(tmp_path):
     bogus = xr.Dataset({"drive.gain": (("programme", "node"), GAINS)}, coords={"node": ["r0", "r1", "r2"]})
     with pytest.raises(ValueError, match="not event parameters"):
         lanes.lane_parameters(_experiment(tmp_path), bogus)
+
+
+def test_lanes_under_an_observation_that_reads_a_linear_response_are_refused(tmp_path):
+    """The linear response reads no event parameter, so every lane would hold the value of the undriven network."""
+    path = _container(tmp_path / "drive.h5")
+    spec = load_as_dict(_SPEC.replace("USED", f"used: {{iri: {path}, output: amplitude, reconcile: by_label}}"))
+    spec["functions"]["widest"] = {"source_code": "jnp.max(cov, axis=0)", "arguments": {"cov": {}}}
+    spec["observations"]["spread"] = {"analysis": {"type": "covariance"}}
+    spec["observations"]["reach"] = {"source": ["spread"], "dims": ["node"], "pipeline": [{"function": "widest"}]}
+    with pytest.raises(ValueError, match=r"a lane run varies \['x.amplitude'\].*\['spread'\]"):
+        lanes.run_lanes(SimulationExperiment(**spec), observations=["reach"])
 
 
 def test_a_node_axis_out_of_model_order_is_refused(tmp_path):

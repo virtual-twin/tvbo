@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.axes import observation_axes
+from tvbo.generate.backends.tvboptim.literals import set_literal
 from tvbo.generate.backends.tvboptim.losses import get_observation_refs
 from tvbo.generate.backends.tvboptim.reductions import resolve_reductions, streaming_post_eval_plan
 from tvbo.generate.backends.tvboptim.stream_periods import streaming_block_size
@@ -15,6 +16,7 @@ from tvbo.specify.elaboration.pipeline import (
     forward_traced_observations,
     functions_by_name,
     has_host_pipeline,
+    observation_closure,
     step_output_names,
 )
 from tvbo.specify.records import as_list
@@ -48,6 +50,26 @@ def observations_by_kind(experiment) -> dict[str, Any]:
         "has_host_pipeline_obs": has_host_pipeline([*raw.values(), *derived.values()]),
         "data_sources": data_source_arrays(experiment),
         "traced_observation_names": forward_traced_observations(raw, functions_by_name(experiment)),
+    }
+
+
+def analyses_read(all_observations, derived_observation_names, analysis_observations_dict) -> dict[str, Any]:
+    """The analyses the derived observations read, evaluated ahead of them on the network (``sourced_analyses``), the derived observations that read one (``analysis_readers``), and what a call of ``compute_all_observations`` states for them, nothing where there are none: the network (``hands_network``), and through ``asks_for(names)`` the restriction to what *names* read, so a caller that holds no network reaches no analysis it does not need. ``analyses_behind(names)`` are the analyses among what *names* read, themselves included."""
+
+    def analyses_behind(names) -> set[str]:
+        return observation_closure(all_observations, names) & analysis_observations_dict.keys()
+
+    sourced = sorted(analyses_behind(derived_observation_names))
+
+    def asks_for(names) -> str:
+        return f", only={set_literal(observation_closure(all_observations, names))}" if sourced else ""
+
+    return {
+        "sourced_analyses": sourced,
+        "analysis_readers": sorted(name for name in derived_observation_names if analyses_behind([name])),
+        "hands_network": ", network=network" if sourced else "",
+        "asks_for": asks_for,
+        "analyses_behind": analyses_behind,
     }
 
 

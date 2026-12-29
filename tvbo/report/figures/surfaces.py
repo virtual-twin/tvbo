@@ -10,6 +10,7 @@ from tvbo.report.figures.limits import colour_limits, limits_source
 from tvbo.report.figures.plain import resolve_path
 from tvbo.report.figures.slots import RETIRED_BY_KIND
 from tvbo.report.figures.theme import mesh_colour, resolve_color, resolve_colormap
+from tvbo.specify.elaboration.axis_labels import matching_labels, same_labels
 
 
 @functools.cache
@@ -136,9 +137,12 @@ def _one_map(da):
 
 
 def _labelled_vertex_values(values, da, vertex_labels):
-    """A layer's *values*, one row per label of its DataArray *da* (a number, or a vector of an ``arrow`` layer), on a mesh whose vertices are named, each placed on the vertex of its own name.
+    """A layer's *values*, one row per label of its DataArray *da* (a number, or a vector of an ``arrow`` layer), on a mesh whose vertices are named, each placed on every vertex of its own name.
 
-    A derived mesh's vertices can be regions — a parcel mesh has one vertex per parcel — and a layer over those regions may be stored in any order, so position says nothing about which vertex a value belongs to. A vertex the layer holds no value for stays NaN and is drawn as missing, which is how a layer over fewer regions than the mesh is placed; a value whose name is no vertex has nowhere to go and is refused.
+    A derived mesh's vertices can be regions, one per region on a parcel mesh and many on a cortical surface that names the region of each vertex, and a layer over those regions may be stored in any order, so position says nothing about which vertices a value belongs to. A vertex the layer holds no value for stays NaN and is drawn as missing, which is how a layer over fewer regions than the mesh is placed; a value whose name is no vertex has nowhere to go and is refused. A layer that names its values as the mesh names its vertices, entry by entry, holds one per vertex and is taken as it lies; any other in which a name repeats is refused, since the name does not say which of its values a vertex takes.
+
+    Raises:
+        ValueError: The layer carries no labels, one of them names no vertex, or one repeats.
     """
     import numpy as _np
 
@@ -147,15 +151,21 @@ def _labelled_vertex_values(values, da, vertex_labels):
         raise ValueError(
             "surface panel: the mesh's vertices are named, but the layer carries no region-label coordinate to place its values by."
         )
-    index = {name: i for i, name in enumerate(vertex_labels)}
-    unknown = [name for name in names if name not in index]
+    if same_labels(names, vertex_labels):
+        return values
+    unknown = [name for name, vertices in zip(names, matching_labels(vertex_labels, names)[0], strict=True) if not vertices]
     if unknown:
         raise ValueError(
             f"surface panel: {len(unknown)} of the layer's {len(names)} labels name no vertex of the mesh: {unknown[:5]}"
             f"{' …' if len(unknown) > 5 else ''}."
         )
     full = _np.full((len(vertex_labels), *_np.shape(values)[1:]), _np.nan)
-    full[[index[name] for name in names]] = values
+    held, row = matching_labels(names, vertex_labels)
+    if (held > 1).any():
+        raise ValueError(
+            f"surface panel: the layer names {sorted({str(name) for name, count in zip(vertex_labels, held, strict=True) if count > 1})[:5]} more than once, so a vertex of that name has several values to take. Give one value per name, or one per vertex in the mesh's own order."
+        )
+    full[held > 0] = values[row[held > 0]]
     return full
 
 

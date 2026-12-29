@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from tvbo.run.analysis.digests import networks_read_once
 from tvbo.run.requirements import declared_checked
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.options import results_root
@@ -177,6 +178,7 @@ def run_study_analyses(
     return True
 
 
+@networks_read_once()
 def run_named_analyses(
     study,
     spec: str,

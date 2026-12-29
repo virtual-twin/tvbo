@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from tvbo.run.analysis.digests import networks_read_once
 from tvbo.run.requirements import declared_checked, require_declared
 from tvbo.run.study.analyses import rescore, run_scope, run_study_analyses, study_analysis_stages, warn_stale_analyses
 from tvbo.run.study.errors import StudyRunError
@@ -33,6 +34,7 @@ def has_nested(obj: Any) -> bool:
     return bool(as_list(getattr(obj, "studies", None)))
 
 
+@networks_read_once()
 def run_study(
     study,
     spec: str,
