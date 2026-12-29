@@ -41,8 +41,6 @@ VOLUMES = {
     / "tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-02_atlas-HOCPA_desc-th0_dseg.nii.gz",
     "tpl-MNI152NLin6Asym_{c}_atlas-Yeo17": ARCHIVE
     / "tvbo_old/tvbo/data/tvbo_data/atlas/space-MNI152_atlas-Yeo17_res-1_dseg.nii.gz",
-    "tpl-MNI152NLin2009bAsym_{c}_atlas-vDBS1": ARCHIVE
-    / "tvbo-data/tvbo_data/atlas/tpl-MNI152NLin2009c_atlas-virtualdbs_res-07_dseg.nii.gz",
 }
 
 

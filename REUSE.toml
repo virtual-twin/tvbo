@@ -217,16 +217,43 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "CC-BY-4.0 AND BSD-3-Clause AND LicenseRef-FreeSurfer"
 
-# Records whose inlined labels, centres or values come from a source of unknown licence
+# Records with the centres of the 17 networks of Yeo 2011, in the volume FreeSurfer distributes
 [[annotations]]
-path = [
-    "tvbo/explore/database/**/*_atlas-vDBS1_*.yaml",
-    "tvbo/explore/database/**/*_atlas-Yeo17_*.yaml",
-    "tvbo/explore/database/**/*_atlas-Lobar_*.yaml",
-    "tvbo/explore/database/**/*_atlas-Lobar8_*.yaml",
-    "tvbo/explore/database/**/*_rec-avgMatrix_*.yaml",
-    "tvbo/explore/database/**/*_desc-MEGAlpha_*.yaml",
+path = "tvbo/explore/database/**/*_atlas-Yeo17_*.yaml"
+SPDX-FileCopyrightText = [
+    "Charité Universitätsmedizin Berlin",
+    "2011 B. T. Thomas Yeo et al. (https://doi.org/10.1152/jn.00338.2011)",
+    "The General Hospital Corporation (FreeSurfer)",
+    'All or portions of this licensed product (such portions are the "Software") have been obtained under license from The General Hospital Corporation "MGH" and are subject to the following terms and conditions:',
 ]
+SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-FreeSurfer"
+
+# Lobar records, whose lobes join DKT31 regions and whose centres lie in MNI ICBM 2009c
+[[annotations]]
+path = "tvbo/explore/database/**/*_atlas-Lobar_*.yaml"
+SPDX-FileCopyrightText = [
+    "Charité Universitätsmedizin Berlin",
+    "2012 Arno Klein and Jason Tourville, Mindboggle DKT31 labels (https://doi.org/10.3389/fnins.2012.00171), CC BY 4.0",
+    "Copyright (C) 1993-2004 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University.",
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-MNI-ICBM152"
+
+# MEG alpha power of the HCP S1200 group map in neuromaps, averaged over Desikan-Killiany regions
+[[annotations]]
+path = "tvbo/explore/database/**/*_desc-MEGAlpha_*.yaml"
+SPDX-FileCopyrightText = [
+    "Charité Universitätsmedizin Berlin",
+    "2022 Ross D. Markello et al., netneurolab/neuromaps",
+    "2022 Golia Shafiei, Sylvain Baillet, Bratislav Misic (https://doi.org/10.1371/journal.pbio.3001735)",
+    "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University.",
+    "The General Hospital Corporation (FreeSurfer)",
+    'All or portions of this licensed product (such portions are the "Software") have been obtained under license from The General Hospital Corporation "MGH" and are subject to the following terms and conditions:',
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND CC-BY-NC-SA-4.0 AND LicenseRef-HCP-WU-Minn-Open-Access AND LicenseRef-FreeSurfer"
+
+# Records with labels and centres of averaged connectomes whose release is not settled
+[[annotations]]
+path = ["tvbo/explore/database/**/*_atlas-Lobar8_*.yaml", "tvbo/explore/database/**/*_rec-avgMatrix_*.yaml"]
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
 
@@ -332,16 +359,6 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "CC0-1.0 AND LicenseRef-HCP-WU-Minn-Open-Access AND GPL-3.0-only"
 
-# dTOR-985 connectome on vDBS1
-[[annotations]]
-path = "tvbo/explore/database/networks/**/*_rec-dTOR_atlas-vDBS1_*.h5"
-SPDX-FileCopyrightText = [
-    "2024 Gavin Elias, Jürgen Germann, Suresh Joel, Ningfei Li, Andreas Horn, Alexandre Boutet, Andres Lozano (dTOR-985, https://doi.org/10.6084/m9.figshare.c.6844890)",
-    "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University.",
-    "Charité Universitätsmedizin Berlin",
-]
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
-
 # MGH-USC HCP 32 connectomes on HCP-MMP1
 [[annotations]]
 path = "tvbo/explore/database/networks/**/*_rec-MghUscHcp32_atlas-HCPMMP1_*.h5"
@@ -378,27 +395,6 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "LicenseRef-HCP-MGH-USC-DUA AND CC-BY-SA-4.0"
 
-# MGH-USC HCP 32 connectome on vDBS1
-[[annotations]]
-path = "tvbo/explore/database/networks/**/*_rec-MghUscHcp32_atlas-vDBS1_*.h5"
-SPDX-FileCopyrightText = [
-    "2017 Andreas Horn et al., Lead-DBS group connectome MGH-USC HCP 32, dataset v1.2",
-    "Data collection and sharing for this project was provided by the Human Connectome Project (HCP; Principal Investigators: Bruce Rosen, M.D., Ph.D., Arthur W. Toga, Ph.D., Van J. Weeden, MD). HCP funding was provided by the National Institute of Dental and Craniofacial Research (NIDCR), the National Institute of Mental Health (NIMH), and the National Institute of Neurological Disorders and Stroke (NINDS). HCP data are disseminated by the Laboratory of Neuro Imaging at the University of Southern California.",
-    "Charité Universitätsmedizin Berlin",
-]
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
-
-# PPMI 85 connectome on vDBS1: unresolved while the vDBS1 atlas has no licence
-[[annotations]]
-path = "tvbo/explore/database/networks/**/*_rec-PPMI85_atlas-vDBS1_*.h5"
-SPDX-FileCopyrightText = [
-    "2017 Siobhan Ewert et al., Lead-DBS group connectome PPMI 85, dataset v1.1",
-    "Data used in the preparation of this article were obtained from the Parkinson's Progression Markers Initiative (PPMI) database (www.ppmi-info.org/data). For up-to-date information on the study, visit www.ppmi-info.org.",
-    "PPMI – a public-private partnership – is funded by The Michael J. Fox Foundation for Parkinson's Research and funding partners, including AbbVie, Alamar Biosciences, Aligning Science Across Parkinson's (ASAP), Arrowhead Pharma, Arvinas, AskBio, BIAL, BioArctic, Biohaven, BlueRock Therapeutics, Bristol Myers Squibb, Calico Labs, Capsida Biotherapeutics, Critical Path Institute, DaCapo Brainscience, Denali, Edmond J. Safra Foundation, Eli Lilly, Gain Therapeutics, GE Healthcare, Genentech, GSK, Insitro, Johnson & Johnson Innovative Medicine, Lundbeck, Merck, Neumora, Neuron23, Novartis, Olink, Regeneron, Roche, Sanofi, Tenvie, UCB, Vanqua Bio, Voyager Therapeutics, The Weston Family Foundation.",
-    "Charité Universitätsmedizin Berlin",
-]
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
-
 # Lobar8 surfaces on fsaverage
 [[annotations]]
 path = "tvbo/explore/database/networks/**/*_atlas-Lobar8_*desc-surf_relmat.h5"
@@ -409,11 +405,15 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "LicenseRef-FreeSurfer"
 
-# Lobar surface on fsLR
+# Lobar surface: the fsLR midthickness mesh of TemplateFlow, under the BSD terms of the HCP Pipelines, with lobes of DKT31 regions
 [[annotations]]
 path = "tvbo/explore/database/networks/**/*_atlas-Lobar_*desc-surf_relmat.h5"
-SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
+SPDX-FileCopyrightText = [
+    "Copyright (c) 2011-2021 The Human Connectome Project and The Connectome Coordination Facility",
+    "2012 Arno Klein and Jason Tourville, Mindboggle DKT31 labels (https://doi.org/10.3389/fnins.2012.00171), CC BY 4.0",
+    "Charité Universitätsmedizin Berlin",
+]
+SPDX-License-Identifier = "BSD-3-Clause AND CC-BY-4.0"
 
 # tvb-data sensor arrays
 [[annotations]]
@@ -476,7 +476,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 [[annotations]]
 path = "tvbo/explore/database/references.bib"
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
+SPDX-License-Identifier = "CC-BY-4.0"
 
 # ASCII cortex drawn from a FreeSurfer surface
 [[annotations]]
