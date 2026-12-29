@@ -159,13 +159,14 @@ def _signature(function: Any) -> tuple[list[str], dict[str, Any]]:
 
 
 def call_axes(functions: Mapping[str, Any]) -> dict[str, Callable]:
-    """The axes a call to each of *functions*, the experiment's by name, leaves where it stays a call (:func:`followed_calls`), given the axes of what it passes (:data:`tvbo.specify.elaboration.axis_calls.Calls`): those its ``output_dims`` declares (:func:`tvbo.specify.elaboration.shapes.declared_output_dims`) on its arguments bound as its printed signature binds them (:func:`_signature`), an argument it leaves out unknown, and unknown where it declares none or is passed more arguments than it takes."""
+    """The axes a call to each of *functions*, the experiment's by name, leaves where it stays a call (:func:`followed_calls`), given the axes of what it passes (:data:`tvbo.specify.elaboration.axis_calls.Calls`): those its ``output_dims`` declares (:func:`tvbo.specify.elaboration.shapes.declared_output_dims`) on its arguments bound as its printed signature binds them (:func:`_signature`), an argument it leaves out unknown, and unknown where it declares none or is passed more arguments than it takes. A function its ``callable`` imports may list no arguments, so any number is passed to it and its ``output_dims`` can only name axes to ``add``."""
 
     def axes(function):
         declared, formals = slot_of(function, "output_dims"), _signature(function)[0]
+        unlisted = bool(slot_of(function, "callable")) and not formals
 
         def called(passed):
-            if declared is None or len(passed) > len(formals):
+            if declared is None or (len(passed) > len(formals) and not unlisted):
                 return None
             return declared_output_dims(declared, {**dict.fromkeys(formals), **dict(zip(formals, passed, strict=False))})
 

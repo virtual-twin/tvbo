@@ -430,7 +430,7 @@ def _snakemake_cmd(tmp_path, monkeypatch, *, sbatch: bool, ship_profile: bool, c
 
     *sbatch* toggles whether a scheduler is discoverable; *ship_profile* whether the kit carries a SLURM `profile/`. Mocking `resolve_launcher` controls both, since `has_scheduler` consults it and it checks the venv sibling as well as `$PATH`. Returns the launched command (minus argv[0]).
     """
-    from tvbo.run.workflow.kit.launch import _execute_engine_artefact
+    from tvbo.run.workflow.kit.launch import Submission, _execute_engine_artefact
 
     kit = tmp_path / "kit"
     (kit / "profile").mkdir(parents=True) if ship_profile else kit.mkdir()
@@ -450,7 +450,7 @@ def _snakemake_cmd(tmp_path, monkeypatch, *, sbatch: bool, ship_profile: bool, c
         return subprocess.CompletedProcess(cmd, 0, stdout="")
 
     monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
-    _execute_engine_artefact("snakemake", kit / "Snakefile", profile=profile, cores=cores)
+    _execute_engine_artefact(kit / "Snakefile", Submission("snakemake", profile=profile, cores=cores))
     return captured["cmd"]
 
 
@@ -1909,7 +1909,7 @@ def test_workflow_run_rejects_unknown_engine():
     r = runner.invoke(app, ["workflow", "run", "local", EXP, "--backend", "tvboptim"])
     assert r.exit_code != 0
     combined = (r.stdout or "") + (r.stderr or "")
-    assert "expects engine one of" in combined
+    assert "no engine named 'local'. Known: slurm, snakemake, nextflow" in " ".join(combined.split())
 
 
 def test_workflow_run_slurm_array_smoke(tmp_path: Path, monkeypatch):
@@ -2200,28 +2200,36 @@ def test_experiment_targets_returns_the_validated_rules(tmp_path):
 
     The list was built, checked, then thrown away and derived a second time in the ``return`` — so the validation and the value could drift apart silently.
     """
-    from tvbo.run.workflow.kit.launch import _experiment_targets
+    from tvbo.run.workflow.kit.launch import experiment_targets
 
     (tmp_path / "Snakefile").write_text("rule exp_41:\n    shell: 'true'\nrule exp_50:\n    shell: 'true'\n")
-    assert _experiment_targets(tmp_path, "41,50") == ["exp_41", "exp_50"]
+    assert experiment_targets(tmp_path, "41,50") == ["exp_41", "exp_50"]
 
 
 def test_experiment_targets_matches_study_prefixed_rule_names(tmp_path):
     """A study pack emits ``<study>_exp_<key>`` rules; a selector matches by the ``exp_<key>`` suffix, else ``--experiment <subset>`` on a multi-experiment pack finds no rules and aborts."""
-    from tvbo.run.workflow.kit.launch import _experiment_targets
+    from tvbo.run.workflow.kit.launch import experiment_targets
 
     (tmp_path / "Snakefile").write_text(
         "rule all:\n    input: []\n"
         "rule Schirner2023_exp_34:\n    shell: 'true'\n"
         "rule Schirner2023_exp_30:\n    shell: 'true'\n"
     )
-    assert _experiment_targets(tmp_path, "34") == ["Schirner2023_exp_34"]
-    assert sorted(_experiment_targets(tmp_path, "30,34")) == ["Schirner2023_exp_30", "Schirner2023_exp_34"]
+    assert experiment_targets(tmp_path, "34") == ["Schirner2023_exp_34"]
+    assert experiment_targets(tmp_path, ()) == []
+    assert sorted(experiment_targets(tmp_path, "30,34")) == ["Schirner2023_exp_30", "Schirner2023_exp_34"]
+
+
+def test_experiment_targets_reads_a_study_named_exp(tmp_path):
+    (tmp_path / "Snakefile").write_text("rule exp_exp_3:\n    shell: 'true'\nrule My_exp_exp_1:\n    shell: 'true'\n")
+    from tvbo.run.workflow.kit.launch import experiment_targets
+
+    assert experiment_targets(tmp_path, "3,1") == ["exp_exp_3", "My_exp_exp_1"]
 
 
 def test_experiment_targets_names_the_gather_rule_of_a_fanned_experiment(tmp_path):
     """A fanned experiment's own rule carries the fan's wildcards, which Snakemake refuses as a target; its gather rule is the one that stands for the experiment."""
-    from tvbo.run.workflow.kit.launch import _experiment_targets
+    from tvbo.run.workflow.kit.launch import experiment_targets
 
     (tmp_path / "Snakefile").write_text(
         "rule all:\n    input: []\n"
@@ -2229,7 +2237,7 @@ def test_experiment_targets_names_the_gather_rule_of_a_fanned_experiment(tmp_pat
         "rule Study_exp_4_gather:\n    output: 'out/4/result.h5'\n    shell: 'true'\n"
         "rule Study_exp_11:\n    shell: 'true'\n"
     )
-    assert _experiment_targets(tmp_path, "4,11") == ["Study_exp_4_gather", "Study_exp_11"]
+    assert experiment_targets(tmp_path, "4,11") == ["Study_exp_4_gather", "Study_exp_11"]
 
 
 def test_experiment_selector_without_a_snakefile_is_an_error(tmp_path):
@@ -2237,10 +2245,10 @@ def test_experiment_selector_without_a_snakefile_is_an_error(tmp_path):
 
     Reporting "its experiments are []" blames the selector for the kit's shape.
     """
-    from tvbo.run.workflow.kit.launch import _experiment_targets
+    from tvbo.run.workflow.kit.launch import experiment_targets
 
     with pytest.raises(StudyRunError):
-        _experiment_targets(tmp_path, "41")
+        experiment_targets(tmp_path, "41")
 
 
 def test_experiment_on_a_slurm_kit_is_refused_before_submission(tmp_path, monkeypatch):
@@ -2248,12 +2256,12 @@ def test_experiment_on_a_slurm_kit_is_refused_before_submission(tmp_path, monkey
 
     The guard lived in the branch a non-dry-run slurm kit never reaches, so the selector was dropped and the study's full allocation went to the scheduler.
     """
-    from tvbo.run.workflow.kit.launch import execute_emitted
+    from tvbo.run.workflow.kit.launch import Submission, execute_emitted
 
     submitted: list = []
     monkeypatch.setattr("tvbo.run.workflow.kit.launch._submit_slurm_chain", lambda *a, **k: submitted.append(a))
     with pytest.raises(StudyRunError):
-        execute_emitted("slurm", tmp_path, dry_run=False, experiment="41")
+        execute_emitted(tmp_path, Submission("slurm", experiment="41"))
     assert not submitted, "the array was submitted despite an unhonourable selector"
 
 

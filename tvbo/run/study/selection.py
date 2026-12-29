@@ -6,6 +6,7 @@ import logging
 from collections.abc import Iterable
 from typing import Any
 
+from tvbo.common.names import known_names
 from tvbo.common.ordering import CyclicReads, in_reading_order
 from tvbo.run.axes import writes_per_subject
 from tvbo.run.study.errors import StudyRunError
@@ -14,21 +15,17 @@ from tvbo.specify.elaboration.references import experiment_ids, experiment_owner
 logger = logging.getLogger(__name__)
 
 
-def select_experiments(study: Any, ids: str | None = None) -> list:
-    """The experiment records of *study*, or the comma-separated *ids* subset of them.
+def select_experiments(study: Any, ids: str | Iterable[str] | None = None) -> list:
+    """The experiment records of *study*, or those the *ids* (:func:`tvbo.common.names.listed_names`) name.
 
-    An id is matched against every spelling :func:`experiment_ids` accepts, so ``--experiment`` selects the same way in every verb; a selector that matches nothing raises `StudyRunError`. The records are datamodel objects — :func:`runtime_experiment` turns each into one that can ``run`` and ``render``, which callers do one at a time so a long study never holds every materialised experiment at once.
+    An id is matched against every spelling :func:`experiment_ids` accepts, so ``--experiment`` selects the same way in every verb; one that names no experiment raises `StudyRunError`, whatever the others name. The records are datamodel objects — :func:`runtime_experiment` turns each into one that can ``run`` and ``render``, which callers do one at a time so a long study never holds every materialised experiment at once.
     """
     from tvbo.specify.records import as_list
 
     records = as_list(getattr(study, "experiments", None))
-    if ids is None:
-        return records
-    wanted = {s.strip() for s in str(ids).split(",") if s.strip()}
-    records = [e for e in records if wanted & experiment_ids(e)]
-    if not records:
-        raise StudyRunError(f"No experiment(s) matching {ids!r} in study.")
-    return records
+    spelled = {spelling: record.id for record in records for spelling in experiment_ids(record)}
+    wanted = known_names(ids, spelled, "experiment", StudyRunError)
+    return [record for record in records if experiment_ids(record) & set(wanted)] if wanted else records
 
 
 def in_dependency_order(records: list, source_file=None) -> list:

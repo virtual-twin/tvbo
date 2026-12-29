@@ -144,22 +144,22 @@ class OptimizationResult(Extras):
     def plot(self, type="summary", ax=None, figsize=None, **kwargs):
         """Plot optimization results.
 
-        Parameters
-        ----------
-        type : str
-            ``'summary'`` (default) – loss curve + parameter trajectories.
-            ``'loss'`` – loss curve only.
-            ``'parameters'`` – free-parameter evolution over steps.
-            ``'state'`` – final fitted parameter values (bar charts).
-        ax : matplotlib.axes.Axes, optional
-            Target axes (single-panel plots only, i.e. *type='loss'*).
-        figsize : tuple, optional
-        **kwargs
-            Forwarded to matplotlib plot calls.
+        Args:
+            type: ``'summary'`` (default), the loss curve and the parameter trajectories; ``'loss'``, the loss curve only; ``'parameters'``, the free parameters over the steps; ``'state'``, the final fitted parameter values as bar charts.
+            ax: Target axes, for the one plot that fits on one set of axes, ``type='loss'``.
+            figsize: Size of the figure the plot makes itself.
+            **kwargs: Forwarded to the matplotlib plot calls.
+
+        Raises:
+            ValueError: Axes are given to a plot of several panels, which makes its own figure.
         """
         from tvbo.report.plot.utils import use_tvbo_style
 
-        if ax is None or type != "loss":
+        if ax is not None and type != "loss":
+            raise ValueError(
+                f"The {type!r} plot of an optimization has several panels and draws its own figure; only 'loss' is drawn into given axes."
+            )
+        if ax is None:
             use_tvbo_style()
         if type == "loss":
             return self._plot_loss(ax=ax, figsize=figsize, **kwargs)

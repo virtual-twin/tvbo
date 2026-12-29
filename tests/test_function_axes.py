@@ -9,8 +9,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.specify.datamodel import OutputDims
+from tvbo.specify.datamodel import Function, OutputDims
 from tvbo.specify.elaboration.axis_rules import ELEMENTWISE, expression_dims
+from tvbo.specify.elaboration.observation_axes import call_axes
 from tvbo.specify.elaboration.optimization import fitted_dims
 from tvbo.specify.elaboration.shapes import EDGE_DIMS, declared_output_dims, shape_dims
 from tvbo.specify.equations.expression import parse_eq
@@ -285,6 +286,13 @@ def test_window_convolution_and_outer_axes(rhs, axes):
 )
 def test_declared_output_dims(declared, arguments, texts, axes):
     assert declared_output_dims(declared, arguments, texts) == axes
+
+
+@pytest.mark.parametrize(("listed", "axes"), [({}, ("window",)), ({"x": {}}, None)])
+def test_an_imported_function_listing_no_arguments_still_declares_the_axes_it_adds(listed, axes):
+    """One that lists some is held to them, so a call passing more has unknown axes."""
+    imported = Function(name="f", callable={"module": "numpy", "name": "f"}, arguments=listed, output_dims={"add": ["window"]})
+    assert call_axes({"f": imported})["f"]([("time",), ("node",)]) == axes
 
 
 @pytest.mark.parametrize(

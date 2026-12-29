@@ -279,6 +279,15 @@ def step_holder(step: Any, functions: Mapping[str, Any]) -> Any:
     return functions.get(str(slot_of(ref, "name", ref))) if ref else None
 
 
+def is_defined(call: Any, functions: Mapping[str, Any] | None = None) -> bool:
+    """Whether something defines what *call*, a pipeline step or a function, computes: an ``equation``, its ``source_code`` or a ``callable`` that names its ``module``, its own or those of the one of *functions* a step calls by its ``function``, its ``callable``'s name or its own."""
+    if slot_of(call, "equation") or slot_of(call, "source_code") or slot_of(slot_of(call, "callable"), "module"):
+        return True
+    named = slot_of(call, "function") or slot_of(slot_of(call, "callable"), "name") or slot_of(call, "name")
+    function = (functions or {}).get(str(slot_of(named, "name", named)))
+    return function is not None and is_defined(function)
+
+
 def is_network_observation(obs: Any) -> bool:
     """Check if observation is bound from data rather than the simulation state.
 

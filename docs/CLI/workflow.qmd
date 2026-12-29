@@ -25,7 +25,7 @@ The three emitters (`slurm`/`snakemake`/`nextflow`) share the same flag surface 
 |------|---------|---------|
 | `SPEC` | _(required)_ | Path, web address, CURIE, or DB name (Study or Experiment). |
 | `--backend, -b` | `tvboptim` | Backend whose code is rendered into the kit's `scripts/` and whose `vectorize_axes` drive the planner. |
-| `--experiment` | _(first in study)_ | If SPEC is a Study, pick the experiment(s) by `key`/`name`/`label`/numeric `id`. A comma-list (`2,3,20,30`) emits one kit per experiment (and, with `workflow run`, submits each). |
+| `--experiment` | _(first in study)_ | If SPEC is a Study, pick the experiment(s) by `key`/`name`/`label`/numeric `id`. Several, separated by commas (`2,3,20,30`) or by repeating the option, emit one kit per experiment (and, with `workflow run`, submits each). |
 | `-o, --output` | `out/<study>/<exp>/<engine>/` | Output directory for the kit. |
 | `--set KEY=VALUE` | _(none, repeatable)_ | Override a workflow spec key. Dotted keys nest, e.g. `--set slurm.account=foo`. Booleans/numbers are coerced. |
 | `--stdout` | _(off)_ | Print the artefact text only and skip kit creation. |

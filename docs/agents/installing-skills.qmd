@@ -13,9 +13,9 @@ tvbo skills install
     --audience {user,maintainer,all}
     --scope {user,project}
     --skill <name>        # filter to specific skills, repeatable
-    --out <path>          # override install dir / output file
+    --output, -o <path>   # override install dir / output file
     --force               # overwrite files not marked managed-by: tvbo
-    --dry-run             # show what would happen, write nothing
+    --dry-run, -n         # show what would happen, write nothing
     --strict              # exit non-zero if any skill is refused
 ```
 
@@ -47,12 +47,12 @@ Cursor uses the `globs` field from the canonical `applies_to` metadata to match 
 
 ### `agents-md`
 
-Inserts the skills-index region into an `AGENTS.md` file in the current directory (or `--out`). Use this if your team uses any [agents.md](https://agents.md/)-compliant tool (Aider, Codex CLI, Continue
+Inserts the skills-index region into an `AGENTS.md` file in the current directory (or `--output`). Use this if your team uses any [agents.md](https://agents.md/)-compliant tool (Aider, Codex CLI, Continue
 .dev when configured to read it):
 
 ```bash
 tvbo skills install --target agents-md           # updates ./AGENTS.md
-tvbo skills install --target agents-md --out my-project/AGENTS.md
+tvbo skills install --target agents-md --output my-project/AGENTS.md
 ```
 
 Only the `<!-- BEGIN SKILLS INDEX -->...<!-- END SKILLS INDEX -->` region is rewritten — your prose around it is left untouched. If the markers don't exist yet, an `AGENTS.md` with a minimal stub is created.

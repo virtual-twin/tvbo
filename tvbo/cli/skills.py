@@ -22,6 +22,8 @@ from pathlib import Path
 import typer
 
 import tvbo
+from tvbo.cli import _common
+from tvbo.common.names import known_names
 from tvbo.skills import (
     CANONICAL_PACKAGE_DIR,
     CANONICAL_REPO_DIR,
@@ -87,11 +89,11 @@ def _filter_by_audience(skills: list[Skill], audience: Audience) -> list[Skill]:
     return [s for s in skills if s.audience in {wanted, "both"}]
 
 
-def _filter_by_name(skills: list[Skill], names: list[str] | None) -> list[Skill]:
-    if not names:
-        return skills
-    wanted = set(names)
-    return [s for s in skills if s.name in wanted or s.install_name in wanted]
+def _filter_by_name(skills: list[Skill], names: list[str]) -> list[Skill]:
+    """The skills *names* names, by the name in the repository or the one it installs under, or all of them."""
+    spelled = {spelling: s.install_name for s in skills for spelling in (s.name, s.install_name)}
+    wanted = {spelled[name] for name in known_names(names, spelled, "skill", typer.BadParameter)}
+    return [s for s in skills if s.install_name in wanted] if wanted else skills
 
 
 def _scope_dir(target: Target, scope: Scope) -> Path:
@@ -391,10 +393,10 @@ def install(
     target: Target = typer.Option(Target.claude_code, "--target", "-t", help="Adapter format."),
     audience: Audience = typer.Option(Audience.user, "--audience", help="Which skills to install."),
     scope: Scope = typer.Option(Scope.user, "--scope", help="user (~/.claude/) or project (./.claude/)."),
-    skill: list[str] = typer.Option(None, "--skill", "-s", help="Limit to specific skill(s). Repeatable."),
-    out: Path = typer.Option(None, "--out", "-o", help="Override the install directory or output path."),
+    skill: list[str] = typer.Option([], "--skill", "-s", help=f"Install only this skill. {_common.SEVERAL}"),
+    out: Path = typer.Option(None, "--output", "--out", "-o", help="Override the install directory or output path."),
     force: bool = typer.Option(False, "--force", "-f", help="Overwrite unmanaged files."),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would happen; write nothing."),
+    dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Show what would happen; write nothing."),
     strict: bool = typer.Option(False, "--strict", help="Exit non-zero if any skill is refused/skipped."),
 ) -> None:
     """Render user skills to ``--target`` and write them to disk (or stdout)."""
@@ -501,8 +503,8 @@ def _render_target(target: Target, skill: Skill, dest_dir: Path, version: str) -
 def uninstall(
     target: Target = typer.Option(Target.claude_code, "--target", "-t", help="Adapter format."),
     scope: Scope = typer.Option(Scope.user, "--scope", help="user or project."),
-    out: Path = typer.Option(None, "--out", "-o", help="Override the install directory."),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be removed."),
+    out: Path = typer.Option(None, "--output", "--out", "-o", help="Override the install directory."),
+    dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Show what would be removed."),
 ) -> None:
     """Remove files in *target* whose frontmatter carries ``managed-by: tvbo``."""
     if target in {Target.prompt, Target.agents_md}:

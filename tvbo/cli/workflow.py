@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import logging
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -19,9 +20,10 @@ from tvbo.run.study.selection import import_code_modules, runtime_experiment, se
 from tvbo.run.workflow.config import Overrides
 from tvbo.run.workflow.engines import ENGINES
 from tvbo.run.workflow.kit.launch import (
-    array_spec,
+    Submission,
     detect_engine_from_kit,
     execute_emitted,
+    experiment_targets,
     kit_specs,
     provision_env_layer,
     resolve_kit_dir,
@@ -55,7 +57,9 @@ BackendOpt = Annotated[
         "--backend", "-b", help="Execution backend; default: the experiment's declared execution.backend, else tvboptim."
     ),
 ]
-ExperimentOpt = Annotated[str | None, typer.Option("--experiment")]
+ExperimentOpt = Annotated[
+    list[str], typer.Option("--experiment", help=f"Only this experiment of the study SPEC names. {_common.SEVERAL}")
+]
 OutputOpt = Annotated[Path | None, typer.Option("-o", "--output", help="Output directory.")]
 SetOpt = Annotated[list[str], typer.Option("--set")]
 StdoutOpt = Annotated[bool, typer.Option("--stdout", help="Print artefact only; do not write a kit.")]
@@ -103,7 +107,7 @@ def _load_spec(spec: str):
     return (obj if kind == "study" else None), obj, getattr(obj, "key", None) or (named.stem if named.is_file() else kind)
 
 
-def _resolve_study_and_experiment(spec: str, experiment_arg: str | None):
+def _resolve_study_and_experiment(spec: str, experiment_arg: Iterable[str]):
     """Load *spec* and pick the ONE experiment a single-kit engine plans against.
 
     Returns ``(study_obj_or_none, experiment_obj, study_key)``. A study with several experiments must be narrowed to exactly one with ``--experiment``: the engine never silently picks the first.
@@ -119,18 +123,21 @@ def _resolve_study_and_experiment(spec: str, experiment_arg: str | None):
     return study, experiments[0], study_key
 
 
-def _study_experiments(spec: str, experiment: str | None):
-    """Resolve the runtime experiments a study/experiment SPEC fans out over.
-
-    Returns ``(study_or_none, [runtime_experiments], study_key)``. A study yields all its experiments (or the ``--experiment`` id/label subset); a bare experiment SPEC yields a single-item list.
-    """
+def _selected(spec: str, experiment: Iterable[str]):
+    """``(study_or_none, [experiment records], study_key)`` of a SPEC: all experiments of a study or those ``--experiment`` names, or the one experiment a SPEC of its own is, which ``--experiment`` has nothing to pick from."""
     study, obj, study_key = _load_spec(spec)
-    if study is None:
-        return None, [obj], study_key
-    return study, [runtime_experiment(study, record) for record in select_experiments(study, experiment)], study_key
+    if study is None and experiment:
+        _common.die(f"--experiment selects an experiment of a study; {spec} is a single experiment, so drop --experiment.")
+    return study, [obj] if study is None else select_experiments(study, experiment), study_key
 
 
-def _build_plan(spec: str, *, engine: str, backend: str, experiment: str | None, overrides: list[str]):
+def _study_experiments(spec: str, experiment: Iterable[str]):
+    """:func:`_selected` with each experiment as one that can run and render (:func:`tvbo.run.study.selection.runtime_experiment`)."""
+    study, records, study_key = _selected(spec, experiment)
+    return study, [runtime_experiment(study, record) for record in records], study_key
+
+
+def _build_plan(spec: str, *, engine: str, backend: str, experiment: Iterable[str], overrides: list[str]):
     """Return ``(plan, experiment_obj)`` for the one experiment a single-kit engine emits."""
     study, exp, study_key = _resolve_study_and_experiment(spec, experiment)
     spec = _common.followed_document(spec, study or exp)
@@ -142,15 +149,15 @@ def _build_plan(spec: str, *, engine: str, backend: str, experiment: str | None,
         study_key=str(study_key),
         backend=backend,
         engine=engine,
-        experiment_selector=experiment,
+        experiment_selector=str(exp.id) if experiment else None,
     )
     return planned, exp
 
 
-def _build_plans(spec: str, *, engine: str, backend: str, experiment: str | None, overrides: list[str]):
+def _build_plans(spec: str, *, engine: str, backend: str, experiment: Iterable[str], overrides: list[str]):
     """Return ``(study_or_none, [(plan, experiment_obj), ...])``.
 
-    A study SPEC with no ``--experiment`` plans EVERY experiment (the whole study) — mirroring how the snakemake kit emits one rule per experiment, never silently collapsing to the first. An explicit ``--experiment`` (comma list) subsets; a bare experiment SPEC yields a single plan.
+    A study SPEC with no ``--experiment`` plans EVERY experiment (the whole study) — mirroring how the snakemake kit emits one rule per experiment, never silently collapsing to the first. ``--experiment`` subsets; a bare experiment SPEC yields a single plan.
     """
     study, experiments, study_key = _study_experiments(spec, experiment)
     if not experiments:
@@ -162,9 +169,11 @@ def _build_plans(spec: str, *, engine: str, backend: str, experiment: str | None
         "study_key": str(study_key),
         "backend": backend,
         "engine": engine,
-        "experiment_selector": experiment,
     }
-    return study, [(plan_under(study, exp, asked, **slots), exp) for exp in experiments]
+    return study, [
+        (plan_under(study, exp, asked, experiment_selector=str(exp.id) if experiment else None, **slots), exp)
+        for exp in experiments
+    ]
 
 
 def _plan_payload(plan) -> dict:
@@ -237,7 +246,7 @@ def plan_cmd(
     spec: _common.SpecArg,
     backend: BackendOpt = None,
     engine: str = typer.Option("local", "--engine", "-e"),
-    experiment: ExperimentOpt = None,
+    experiment: ExperimentOpt = (),
     override: list[str] = typer.Option(
         [], "--set", help="Override a workflow spec key, e.g. ``--set slurm.account=foo`` (repeatable)."
     ),
@@ -258,7 +267,7 @@ def plan_cmd(
         return
 
     multi = len(plans) > 1
-    scope = "whole study" if experiment is None else "selected"
+    scope = "whole study" if not experiment else "selected"
     if multi:
         typer.echo(f"study      : {plans[0].study_key}   ({len(plans)} experiments — {scope})\n")
     total_cells = total_tasks = 0
@@ -280,7 +289,7 @@ def _emit(
     *,
     spec: str,
     backend: str,
-    experiment: str | None,
+    experiment: Iterable[str],
     output: Path | None,
     override: list[str],
     stdout: bool,
@@ -322,7 +331,7 @@ def _emit(
 def slurm(
     spec: _common.SpecArg,
     backend: BackendOpt = None,
-    experiment: ExperimentOpt = None,
+    experiment: ExperimentOpt = (),
     output: OutputOpt = None,
     override: SetOpt = (),
     stdout: StdoutOpt = False,
@@ -367,7 +376,7 @@ CodeSourceOpt = Annotated[
 def snakemake(
     spec: _common.SpecArg,
     backend: BackendOpt = None,
-    experiment: ExperimentOpt = None,
+    experiment: ExperimentOpt = (),
     output: OutputOpt = None,
     override: SetOpt = (),
     stdout: StdoutOpt = False,
@@ -424,7 +433,7 @@ def snakemake(
 def nextflow(
     spec: _common.SpecArg,
     backend: BackendOpt = None,
-    experiment: ExperimentOpt = None,
+    experiment: ExperimentOpt = (),
     output: OutputOpt = None,
     override: SetOpt = (),
     stdout: StdoutOpt = False,
@@ -462,7 +471,7 @@ def finalize(
         "--spec",
         help="The spec the parts ran: it declares the axes pinned cells are placed on and is frozen as <stem>.yaml with its network (default: the one experiment or study spec in spec/).",
     ),
-    experiment: ExperimentOpt = None,
+    experiment: ExperimentOpt = (),
     stem: str = typer.Option("result", "--stem", help="Basename of the result artifact (<stem>.h5 + <stem>.yaml)."),
     compress: bool = typer.Option(True, "--compress/--no-compress", help="gzip-deflate the reassembled HDF5 (default on)."),
     results_root: Path = typer.Option(
@@ -556,13 +565,13 @@ def run_workflow(
     engine: Annotated[str, typer.Argument(help="Execution engine: slurm | snakemake | nextflow.")],
     spec: _common.SpecArg,
     backend: BackendOpt = None,
-    experiment: ExperimentOpt = None,
+    experiment: ExperimentOpt = (),
     output: OutputOpt = None,
     override: SetOpt = (),
     array: str = typer.Option(
         None,
         "--array",
-        help="Slurm array index or range to submit (e.g. '0' for smoke, '0-3' for four tasks). Ignored for non-Slurm engines.",
+        help="Slurm array index or range to submit (e.g. '0' for smoke, '0-3' for four tasks). Slurm only.",
     ),
     array_throttle: int = typer.Option(
         None,
@@ -600,15 +609,16 @@ def run_workflow(
     Use ``--array 0`` to submit only the first array task as a quick smoke test without changing the experiment spec. Use ``--array-throttle`` to cap how many Slurm array tasks run at once, for example ``--array 0-39 --array-throttle 1`` to keep one GPU busy at a time.
     """
     engine = engine.lower()
-    if engine not in ENGINES:
-        _common.die(f"`tvbo workflow run` expects engine one of: {', '.join(ENGINES)}")
+    # The kit defaults to code_source itself; another choice than `spec` is stated again for an executor that forwards only the environment.
+    chosen_source = code_source if code_source != "spec" else None
+    submission = Submission(engine, array, array_throttle, profile, cores, chosen_source)
     # Each id becomes its own kit, job and output subdir, so they run in parallel on the cluster.
-    _exp_ids = [e.strip() for e in str(experiment).split(",") if e.strip()] if experiment else []
-    if len(_exp_ids) > 1:
-        for _eid in _exp_ids:
-            _out_i = (output / f"exp{_eid}") if output else kits_root(_common.followed_document(spec)) / f"exp{_eid}"
-            _common.info(f"── experiment {_eid} → {_out_i}")
-            run_workflow(engine, spec, backend, _eid, _out_i, override, array, array_throttle, profile, cores, code_source)
+    records = _selected(spec, experiment)[1] if experiment else []
+    if len(records) > 1:
+        for name in (str(record.id) for record in records):
+            own = (output or kits_root(_common.followed_document(spec))) / f"exp{name}"
+            _common.info(f"── experiment {name} → {own}")
+            run_workflow(engine, spec, backend, [name], own, override, array, array_throttle, profile, cores, code_source)
         return
     effective_overrides = list(override)
     if engine == "slurm" and array is not None:
@@ -638,15 +648,7 @@ def run_workflow(
     )
     if out_dir is None:
         _common.die("failed to emit workflow kit")
-    # The emitted kit already defaults to code_source; export it too so a non-default choice reaches the job even on an executor that only forwards the environment.
-    execute_emitted(
-        engine,
-        out_dir,
-        slurm_array=array_spec(array, array_throttle),
-        profile=profile,
-        cores=cores,
-        code_source=code_source if code_source != "spec" else None,
-    )
+    execute_emitted(out_dir, submission)
 
 
 @app.command("submit", help="Submit an already-emitted kit (directory or .tar.gz/.zip) to its engine.")
@@ -657,17 +659,17 @@ def submit_kit(
         help="Path to an emitted kit directory OR a .tar.gz/.tgz/.tar/.zip archive of one (holds run.sbatch / Snakefile / main.nf).",
     ),
     engine: str = typer.Option(None, "--engine", "-e", help="Engine to submit with; auto-detected from the kit when omitted."),
-    experiment: str = typer.Option(
-        None,
+    experiment: list[str] = typer.Option(
+        [],
         "--experiment",
-        help="Snakemake study kit only: run only these experiments from the full pack (e.g. "
-        "'41,50' -> the exp_41 and exp_50 rules). Validated against the kit's Snakefile; "
-        "omit to run the whole study (the `all` target).",
+        help="Snakemake study kit only: run only this experiment from the full pack (41 -> the "
+        "exp_41 rule). Validated against the kit's Snakefile; omit to run the whole study "
+        f"(the `all` target). {_common.SEVERAL}",
     ),
     array: str = typer.Option(
         None,
         "--array",
-        help="Slurm array index or range to submit (e.g. '0' for a smoke task, '0-3' for four). Ignored for non-Slurm engines.",
+        help="Slurm array index or range to submit (e.g. '0' for a smoke task, '0-3' for four). Slurm only.",
     ),
     array_throttle: int = typer.Option(
         None,
@@ -685,6 +687,7 @@ def submit_kit(
     ),
     out: Path = typer.Option(
         None,
+        "--output",
         "--out",
         "-o",
         help="Directory to extract the archive into (default: next to the archive). Point it "
@@ -721,8 +724,8 @@ def submit_kit(
         "TVBO_CODE_SOURCE into the run environment: 'frozen' runs the pre-rendered "
         "scripts/<key> (no codegen); 'spec' re-renders from the frozen spec. Omit to use "
         "the kit's emit-time default (`tvbo workflow snakemake --code-source`). Lets ONE "
-        "kit be submitted both ways for verification. Forwarded to the job by a local run "
-        "and by any executor that exports its environment (Slurm `--export=ALL`).",
+        "kit be submitted both ways for verification. Snakemake and Nextflow only; reaches the job in a local run "
+        "and with any executor that exports its environment.",
         callback=_validate_code_source,
     ),
 ) -> None:
@@ -737,8 +740,7 @@ def submit_kit(
         _common.die(
             f"could not detect an engine in {kit} (expected one of: {', '.join(engine.artefact for engine in ENGINES.values())})."
         )
-    if eng not in ENGINES:
-        _common.die(f"unknown engine {eng!r}; expected one of: {', '.join(ENGINES)}")
+    submission = Submission(eng, array, array_throttle, profile, cores, code_source, experiment, dry_run)
     if not (kit / ENGINES[eng].artefact).exists():
         _common.die(f"{kit} has no {ENGINES[eng].artefact} (needed for engine {eng!r}).")
     launcher = ENGINES[eng].launcher
@@ -749,18 +751,11 @@ def submit_kit(
             f"Install it in the same environment as tvbo, or run this where "
             f"{launcher} is available" + (" (a Slurm login node)." if eng == "slurm" else ".")
         )
+    if experiment:
+        experiment_targets(kit, experiment)  # refuses an unknown name before the environment is set up
     # Before submitting, so a containerized kit needs no manual setup step; idempotent and cheap.
     provision_env_layer(kit, dry_run=dry_run)
-    execute_emitted(
-        eng,
-        kit,
-        slurm_array=array_spec(array, array_throttle),
-        dry_run=dry_run,
-        profile=profile,
-        cores=cores,
-        code_source=code_source,
-        experiment=experiment,
-    )
+    execute_emitted(kit, submission)
 
 
 @app.command("backends", help="List backends and what each performs, supports and batches.")

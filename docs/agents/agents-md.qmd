@@ -54,7 +54,7 @@ If you have your own project that uses TVBO and you already maintain an `AGENTS.
 
 ```bash
 tvbo skills install --target agents-md          # update <cwd>/AGENTS.md
-tvbo skills install --target agents-md --out path/to/AGENTS.md
+tvbo skills install --target agents-md --output path/to/AGENTS.md
 ```
 
 This inserts (or updates) a TVBO skills-index region into *your* file.

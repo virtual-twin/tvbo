@@ -291,7 +291,7 @@ def test_experiment_selected_as_tvbo_run_selects_it(tmp_path, selector):
 
 
 def test_an_experiment_selector_that_matches_nothing_is_refused(tmp_path):
-    with pytest.raises(ValueError, match="a usage block: No experiment\\(s\\) matching 'two' in study"):
+    with pytest.raises(ValueError, match="a usage block: There is no experiment named 'two'"):
         _study(tmp_path, _blocks("{kind: usage, study: Inner, operation: share, experiment: two}")).report("gfm")
 
 

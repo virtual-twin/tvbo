@@ -93,12 +93,16 @@ def _without_gathered_parts(candidates: list[Path]) -> list[Path]:
 def exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     """Experiment ``source_id``'s saved containers under ``results_root``, and whether they are ONE per-subject cohort.
 
-    Globs by the ``exp-<id>_`` file stem, and by ``sim-<id>_`` as a dataset in the BEP034 layout names it (:data:`EXPERIMENT_ENTITIES`), skipping the ``*network*`` sidecar; the ``_`` boundary is what keeps ``exp-1`` from matching ``exp-10``. Raises ``FileNotFoundError`` when nothing is found (the actionable "run experiment N first" error every consumer shares) and :class:`AmbiguousContainerError` when the matches are DIFFERENT RUNS of the same experiment, because no rule here can say which one a spec meant — two types, so a reader that treats a missing result as "not run yet" cannot swallow the ambiguity along with it.
+    Globs by the ``exp-<id>_`` file stem, and by ``sim-<id>_`` as a dataset in the BEP034 layout names it (:data:`EXPERIMENT_ENTITIES`), skipping the ``*network*`` sidecar; the ``_`` boundary is what keeps ``exp-1`` from matching ``exp-10``. Raises ``FileNotFoundError`` when no ``results_root`` is given, since a search of the working directory would take a result of any study below it, and when nothing is found (the actionable "run experiment N first" error every consumer shares) and :class:`AmbiguousContainerError` when the matches are DIFFERENT RUNS of the same experiment, because no rule here can say which one a spec meant — two types, so a reader that treats a missing result as "not run yet" cannot swallow the ambiguity along with it.
 
     A per-subject COHORT is not that case: the fan-out writes one ``sub-<id>_[ses-<id>_]exp-<N>_…_result.h5`` shard per subject, and per session of a subject run by session, into a single directory, so the glob legitimately matches many files that differ only in their ``sub-`` and ``ses-`` entities. A cohort is recognised only when EVERY candidate carries a ``sub-`` entity, they collapse to one stem, and no name repeats: an aggregate container beside a shard collapses to that same stem while being a different run, and a repeated name is one shard copied into two directories.
     """
     results_root = _read_root(results_root, experiment=source_id)
-    root = Path(results_root) if results_root else Path.cwd()
+    if results_root is None:
+        raise FileNotFoundError(
+            f"cross-experiment sourcing: experiment {source_id} is read from another run's result and no results directory is known, since the experiment reading it was not loaded from a study and no results root was given. Load it from its study (`SimulationStudy.from_file`), whose results it then reads, or run it with a results root (`run(results_root=...)`, `tvbo run --results-root`)."
+        )
+    root = Path(results_root)
     from tvbo.specify.sources.study_layout import is_network_companion
 
     cands = sorted(

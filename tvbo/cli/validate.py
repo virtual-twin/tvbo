@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from tvbo.cli import _common
+from tvbo.common.names import known_names
 
 app = typer.Typer(name="validate", no_args_is_help=True)
 
@@ -82,7 +83,7 @@ def backend(
         str, typer.Argument(help="A Dynamics: path, web address, `model:<name>` or a database name.", callback=_common.fetched)
     ],
     formats: list[str] = typer.Option(
-        None, "--format", "-f", help="Code format to check; repeat for several. Every format a reader covers by default."
+        [], "--format", "-f", help=f"Code format to check; default: every one a reader covers. {_common.SEVERAL}"
     ),
 ) -> None:
     """Render *model* in each format, read the output back, and compare every derivative with the specification.
@@ -95,7 +96,7 @@ def backend(
     if kind != "dynamics":
         _common.die(f"{model!r} is a {kind}; `validate backend` checks a Dynamics.")
     failed = False
-    for format in formats or CHECKED_FORMATS:
+    for format in known_names(formats, CHECKED_FORMATS, "format with a reader", typer.BadParameter) or CHECKED_FORMATS:
         try:
             code = dynamics.render(format=format)
         except Exception as error:  # noqa: BLE001 — an emitter that refuses the model is this format's result, and the next format is still checked
@@ -285,7 +286,9 @@ def study(
     path: Path = typer.Argument(
         Path(), exists=True, file_okay=False, dir_okay=True, readable=True, help="Study dataset root."
     ),
-    template: list[str] = typer.Option([], "--template", "-t", help="Layout variant the study was built with."),
+    template: list[str] = typer.Option(
+        [], "--template", "-t", help=f"Layout variant the study was built with. {_common.SEVERAL}"
+    ),
     native: bool = typer.Option(
         False,
         "--native",

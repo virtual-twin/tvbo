@@ -64,7 +64,9 @@ def build(
         None, "--mrtrix-arg", help="Extra raw argument forwarded to both tck2connectome calls (repeatable)."
     ),
     overwrite: bool = typer.Option(False, "--overwrite", help="Overwrite existing output."),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Print the tck2connectome commands and exit without running them."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", "-n", help="Print the tck2connectome commands and exit without running them."
+    ),
 ) -> None:
     """Build a structural connectome (SC) from a tractogram + parcellation.
 

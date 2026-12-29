@@ -120,6 +120,8 @@ def test_the_loss_drawn_on_given_axes_leaves_their_figure_as_it_is():
         place = beside.get_position().bounds
         assert fit.plot("loss", ax=axes) is figure
         assert dict(plt.rcParams) == look and beside.get_position().bounds == place and plt.fignum_exists(figure.number)
-        fit.plot(ax=axes)
+        with pytest.raises(ValueError, match="only 'loss' is drawn into given axes"):
+            fit.plot(ax=axes)
+        fit.plot()
         assert dict(plt.rcParams) != look
         plt.close(figure)

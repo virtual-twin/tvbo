@@ -21,7 +21,7 @@ from tvbo.specify.methods._runtime import Catalogued
 def _wire_nested(study, raw: dict | None) -> None:
     """Give every study nested under *study* the identity its own recipe gives it, recursively.
 
-    ``!include`` splices a sub-study's content into the parent document and the parent's constructor builds it as a record like any other, which knows neither which file it came from nor which raw experiment dicts are its own. This walks the constructed tree beside the raw document it was built from — the raw mapping is where the loader recorded the origin — and hands each nested study its source file, the code directory that file implies, and its raw experiments. Reloading each recipe would produce the same objects by parsing the whole tree a second time.
+    ``!include`` splices a sub-study's content into the parent document and the parent's constructor builds it as a record like any other, which does not know which file it came from. This walks the constructed tree beside the raw document it was built from — the raw mapping is where the loader recorded the origin — and hands each nested study its source file and the code directory that file implies. Reloading each recipe would produce the same objects by parsing the whole tree a second time.
     """
     from tvbo.specify.records import as_list
     from tvbo.specify.sources.code_source import register_recipe_code_paths
@@ -37,11 +37,6 @@ def _wire_nested(study, raw: dict | None) -> None:
             register_recipe_code_paths(child._source_file, getattr(child, "code_source", None))
         elif getattr(child, "_source_file", None) is None:
             child._source_file = getattr(study, "_source_file", None)
-        object.__setattr__(
-            child,
-            "_raw_experiments",
-            {e.get("id"): e for e in (nested_raw or {}).get("experiments") or [] if isinstance(e, dict)},
-        )
         _wire_nested(child, nested_raw)
         wired.append(child)
     object.__setattr__(study, "_nested", wired)
@@ -135,7 +130,7 @@ class SimulationStudyMethods(Catalogued):
     def from_file(cls, filepath):
         """Load a study from a local YAML file.
 
-        The document is read once, through `yaml_loader.load_as_dict`, which resolves anchors and `!include` fragments and normalises exactly as every other load path does, and it serves three readers. The study is constructed from a copy of it. Its raw experiment dicts are kept, so an experiment can be materialised through `SimulationExperiment.from_dict`, the path that iri-sources dynamics and coupling from the registry, which constructing the record does not, and that keeps every mapping in its declared order. And the nested studies are wired from it rather than by reloading each recipe: `!include` has already read every one of them, and a tree of twenty-odd studies parsed twice costs seconds on every command that only wants to know what it contains.
+        The document is read once, through `yaml_loader.load_as_dict`, which resolves anchors and `!include` fragments and normalises exactly as every other load path does. Its experiments read as the document states them until one is used (`SimulationExperiment.settled`), so loading a study reads no network of an experiment nobody runs.
 
         The resolved absolute path is stored on the returned instance so that experiments materialised later can locate sibling data files, and the recipe's callable code is made importable — an explicit `code_source` when declared, else the `code/` directory beside the YAML — so custom builders and callables resolve by bare module name. A value an experiment of the tree takes through `used:` from its own result, through any chain of analyses and experiments, is refused here (:func:`tvbo.specify.elaboration.references.refuse_circular_bindings`), and so is a reference to a target quantity that cannot be read (:func:`tvbo.specify.sources.quantities.check_quantity_references`).
 
@@ -145,23 +140,20 @@ class SimulationStudyMethods(Catalogued):
         Returns:
             A `SimulationStudy` parsed from the file.
         """
-        import copy
-
         from tvbo.specify.elaboration.references import refuse_circular_bindings
         from tvbo.specify.sources import yaml_loader
         from tvbo.specify.sources.code_source import register_recipe_code_paths
         from tvbo.specify.sources.quantities import check_quantity_references
 
         raw = yaml_loader.load_as_dict(filepath) or {}
-        # a copy, so the record shares nothing with the raw dicts kept beside it; built as a document is, so its experiments stay records until one is materialised
-        study = yaml_loader.construct(copy.deepcopy(raw), cls)
+        study = yaml_loader.construct(raw, cls)
         study._source_file = str(Path(filepath).resolve())
         register_recipe_code_paths(study._source_file, getattr(study, "code_source", None))
-        raw_experiments = {e.get("id"): e for e in (raw.get("experiments") or []) if isinstance(e, dict)}
-        object.__setattr__(study, "_raw_experiments", raw_experiments)
         _wire_nested(study, raw)
         study.hand_down_theme()
         for _, member in study.walk_studies():
+            for record in member.experiments or []:
+                member._own(record)
             check_quantity_references(member)
             refuse_circular_bindings(member)
         return study
@@ -361,35 +353,27 @@ class SimulationStudyMethods(Catalogued):
                     fh.write(render)
         return render
 
-    def get_experiment(self, experiment_id):
-        """Retrieve a single experiment by its declared id."""
+    def _own(self, experiment) -> None:
+        """Tell *experiment*, one of this study's, what it cannot read off its own fields: the file it was read from, the datasets a ``cohort`` reference of its network is declared in, and the name its runs are recorded under."""
         from tvbo.run.study.recording import study_id
-        from tvbo.specify.datamodel import SimulationExperiment
-        from tvbo.specify.sources.origin import loading_from
 
-        exps = getattr(self, "experiments", None) or []
         source_file = getattr(self, "_source_file", None)
-        raw_experiments = getattr(self, "_raw_experiments", None) or {}
-        for exp_dm in exps:
-            if getattr(exp_dm, "id", None) == experiment_id:
-                with loading_from(source_file):
-                    # The document construction path merges iri-sourced dynamics and coupling from the registry, which from_datamodel skips; the raw authored dict goes in as declared, the record only when no raw dict was kept.
-                    raw = raw_experiments.get(experiment_id)
-                    if isinstance(raw, dict):
-                        exp = SimulationExperiment.from_dict(raw)
-                    else:
-                        from tvbo.specify.records import to_yaml
+        if source_file:
+            experiment._source_file = source_file
+        experiment._study_datasets = getattr(self, "datasets", None)
+        experiment._study_id = study_id(self, source_file or "")
 
-                        exp = SimulationExperiment.from_string(to_yaml(exp_dm))
-                    if source_file:
-                        exp._source_file = source_file
-                    # Where a `cohort` reference of the experiment's network is declared.
-                    exp._study_datasets = getattr(self, "datasets", None)
-                    # The study its runs are recorded under, which the experiment cannot tell from its own fields.
-                    exp._study_id = study_id(self, source_file or "")
-                return exp
-        available = [getattr(e, "id", None) for e in exps]
-        raise KeyError(f"Experiment {experiment_id!r} not found. Available: {available}")
+    def get_experiment(self, experiment_id):
+        """A copy of the experiment with the declared id *experiment_id*, holding what a run reads, so that running or changing it leaves the study as it is."""
+        from tvbo.specify.records import shared_copy
+
+        records = self.experiments or []
+        record = next((record for record in records if record.id == experiment_id), None)
+        if record is None:
+            raise KeyError(f"Experiment {experiment_id!r} not found. Available: {[record.id for record in records]}")
+        self._own(record)
+        experiment = record.settled()
+        return shared_copy(record) if experiment is record else experiment
 
     # ---- OpenMINDS JSON-LD conversion ----
     def to_openminds(

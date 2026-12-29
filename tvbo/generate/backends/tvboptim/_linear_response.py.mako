@@ -8,7 +8,7 @@ from tvbo.generate.backends.tvboptim.analyses import symbol_code, symbol_rows
 %>\
 <%def name="lr_node_unpack(ctx)">\
 <%doc>
-    Per-node unpack: state from `s`, coupling from `c`, parameters from the bunch `p_` (heterogeneous per-node params gathered by the traced node index `_i`).
+    Per-node unpack: state from `s`, coupling from `c`, parameters from the bunch `p_` (a heterogeneous one gathered by the traced node index `_i`, one value given for all nodes as it is).
 </%doc>\
 % for i, v in enumerate(ctx['svs']):
     ${v} = s[${i}]
@@ -18,7 +18,8 @@ from tvbo.generate.backends.tvboptim.analyses import symbol_code, symbol_rows
 % endfor
 % for p in ctx['pnames']:
 % if p in ctx['pernode']:
-    ${p} = jnp.asarray(getattr(p_, '${p}'))[_i]
+    ${p} = jnp.asarray(getattr(p_, '${p}'))
+    ${p} = ${p}[_i] if ${p}.ndim else ${p}
 % else:
     ${p} = getattr(p_, '${p}')
 % endif

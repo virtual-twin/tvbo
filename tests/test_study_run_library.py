@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
@@ -106,7 +107,7 @@ def test_a_refusal_is_an_exception_not_an_exit(tmp_path):
     """The library never exits the process; `tvbo run` turns this exception into its error line and exit code."""
     spec = _write_demo(tmp_path / "demo")
     study = tvbo.SimulationStudy.from_file(str(spec))
-    with pytest.raises(StudyRunError, match="No experiment"):
+    with pytest.raises(StudyRunError, match="no experiment named '99'. Known: 3"):
         run_study(study, str(spec), experiment="99")
 
 
@@ -163,3 +164,19 @@ def test_a_limited_study_run_declares_what_its_sample_produces(tmp_path, monkeyp
         results_root(str(spec), None, sample=2),
         results_root(str(spec), None),
     )
+
+
+def test_an_experiment_taken_from_a_study_runs_as_the_study_runs_it(tmp_path):
+    """`study.experiments` holds each experiment with what it runs from: its curated model, its source file and its study."""
+    spec = _write_demo(tmp_path / "demo")
+    curated = "    dynamics: {iri: tvbo:Generic2dOscillator}\n"
+    text = spec.read_text(encoding="utf-8")
+    model = text[text.index("    dynamics:\n") : text.index("    network:\n")]
+    spec.write_text(text.replace(model, curated).replace("theta", "V"), encoding="utf-8")
+    study = tvbo.SimulationStudy.from_file(str(spec))
+    (record,), whole = study.experiments, study.get_experiment(3)
+    assert Path(record._source_file) == spec.resolve()
+    stated = record.model_dump()
+    np.testing.assert_array_equal(np.asarray(record.run().integration.data), np.asarray(whole.run().integration.data))
+    record.elaborate()
+    assert record.model_dump() == stated, "using an experiment changed the study"

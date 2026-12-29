@@ -195,7 +195,7 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
     stale = [name for name in names if not current(name)]
     if stale:
         reads = results_root(spec, None)
-        run_named_analyses(study, spec, ",".join(stale), results_dir, reads=reads)
+        run_named_analyses(study, spec, stale, results_dir, reads=reads)
         for name in (n for n in stale if not is_persisted(by_name[n])):
             converted = locate_analysis_container(reads, name, transient=True)
             for source, target in zip((converted, sidecar_path(converted)), staged[name], strict=True):

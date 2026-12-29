@@ -25,8 +25,8 @@ from tvbo.specify.methods.experiment.events import Events
 from tvbo.specify.methods.experiment.observations import Observations
 from tvbo.specify.methods.experiment.opening import Opening
 from tvbo.specify.methods.experiment.references import References
-from tvbo.specify.records import strip_private_yaml_keys
-from tvbo.specify.sources.origin import constructing_as_written, current_source_file
+from tvbo.specify.records import shared_copy, strip_private_yaml_keys
+from tvbo.specify.sources.origin import constructing_as_written, current_source_file, loading_from
 from tvbo.specify.units import DEFAULT_TIME_UNIT, time_unit_of
 
 _cfg_jax()
@@ -145,6 +145,16 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
             self.network.settle(source_dir=Path(self._source_file).parent if self._source_file else None)
         for coupling in network_couplings(self.network).values():
             coupling.fill_function()
+        self._settled = True
+
+    def settled(self):
+        """This experiment, or a copy given what it runs with (`settle`) where it is still the record a study's document states, as those in `SimulationStudy.experiments` are."""
+        if getattr(self, "_settled", False):
+            return self
+        experiment = shared_copy(self)
+        with loading_from(getattr(self, "_source_file", None)):
+            experiment.settle()
+        return experiment
 
     @classmethod
     def from_pyrates(cls, filepath: str) -> SimulationExperiment:
@@ -520,7 +530,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         """This experiment with what it leaves implicit stated, as a new record; this one is left as it was (`tvbo.specify.elaboration.elaborate`)."""
         from tvbo.specify.elaboration.elaborate import elaborate
 
-        return elaborate(self)
+        return elaborate(self.settled())
 
     def execute(self, format="tvb", rendered_code=None, **kwargs):
         """Render and build the executable object for a backend without running it.
@@ -558,7 +568,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         Args:
             format: Backend identifier selecting how to run the experiment. When omitted, it is resolved from the experiment's declared ``execution.backend`` (e.g. a spiking model that sets ``brian2``), falling back to ``tvboptim``.
             initial_conditions: Optional history to seed the simulation (used by the JAX backend); defaults to conditions collected from the experiment.
-            results_root: Directory under which sibling experiments' saved results are searched when this experiment's `initial_state.method == from_experiment` (`tvbo.run.inputs.source_endpoint`). Defaults to the current directory; the CLI passes the run's output-directory parent.
+            results_root: Directory under which sibling experiments' saved results are searched when this experiment's `initial_state.method == from_experiment` (`tvbo.run.inputs.source_endpoint`). Defaults to the results directory of the study the experiment was loaded from; without either, such a source is refused.
             rendered_code: Optional pre-rendered backend script executed instead of generating code at run time (forwarded to `execute`). All orchestration around it — subject/dataset resolution, seeds, network observations, saving — is unchanged, so a frozen script and the from-spec render produce byte-identical results. `None` (default) keeps the render-at-runtime behaviour.
             **kwargs: Backend-specific run options. `enable_x64`, where given, decides whether the run computes in 64 bits in place of `execution.precision`. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
 
@@ -579,6 +589,9 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         from tvbo.run.requirements import declared_checked
 
         ensure_configured()  # the switch the CLI uses, so a run logs alike from Python and from the command line
+        settled = self.settled()
+        if settled is not self:
+            return settled.run(format, initial_conditions, results_root, rendered_code, **kwargs)
         if "duration" in kwargs:
             self.integration.duration = kwargs.pop("duration")
         backend = self._backend(format)

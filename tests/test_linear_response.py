@@ -102,7 +102,17 @@ def test_observable_terms_rejects_an_undeclared_name():
         observable_terms(_model(), "not_a_variable")
 
 
-def _exec_rendered(model, sigma, obs_name):
+def test_one_value_of_a_parameter_that_may_differ_per_node_holds_for_every_node():
+    """A parameter declared ``heterogeneous`` and given one number is that number at each node, as in the simulation, and gives the Jacobian the same number spelled out per node gives."""
+    model = _model()
+    name = next(iter(model.parameters))
+    model.parameters[name].heterogeneous = True
+    _, shared, _, params = _exec_rendered(model, 0.02, None)
+    _, spelled, _, _ = _exec_rendered(model, 0.02, None, **{name: np.full(3, params[name])})
+    np.testing.assert_array_equal(shared, spelled)
+
+
+def _exec_rendered(model, sigma, obs_name, **per_node):
     """Render and execute the partials, returning the covariance function's value."""
     jax = pytest.importorskip("jax")
     jnp = jax.numpy
@@ -110,7 +120,7 @@ def _exec_rendered(model, sigma, obs_name):
     ctx = linear_response_context(model)
     W = _weights()
     fp = np.zeros((ctx["n_sv"], W.shape[0]))
-    params = {p.name: p.value for p in model.parameters.values()}
+    params = {p.name: p.value for p in model.parameters.values()} | per_node
 
     src = _render("lr_vf", ctx=ctx) + _render("lr_jacobian", ctx=ctx)
     if obs_name is not None:
