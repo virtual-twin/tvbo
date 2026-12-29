@@ -69,7 +69,7 @@ slots:
         aliases:
             - time_scale
         description: >-
-            Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.specify.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
+            Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation). A `Dynamics` declares the unit its own equations read time in, `dimensionless` where time in them is a pure number; that says what one unit of the model's time is and does not set the clock of a run. `tvbo.specify.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
     environment:
         range: SoftwareEnvironment
         inlined: true
@@ -2475,6 +2475,7 @@ classes:
             - label
             - iri
             - parameters
+            - time_unit
             - description
             - source
             - references

@@ -1,5 +1,6 @@
 name: Lorenz63
 model_type: generic
+time_unit: dimensionless
 references:
 - Lorenz1963
 source: https://github.com/JuliaDynamics/PredefinedDynamicalSystems.jl/blob/main/src/continuous_famous_systems.jl

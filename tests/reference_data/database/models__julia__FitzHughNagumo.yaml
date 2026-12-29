@@ -16,6 +16,7 @@ parameters:
     name: I
     value: 0.0
     description: External input current I.
+time_unit: dimensionless
 description: 'Famous excitable system which emulates the firing of a neuron, reducing
   the biophysical
 

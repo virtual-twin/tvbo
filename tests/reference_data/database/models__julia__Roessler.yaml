@@ -12,6 +12,7 @@ parameters:
     name: c
     value: 5.7
     description: Z-scaling parameter setting folding scale.
+time_unit: dimensionless
 description: 'This three-dimensional continuous system is due to Rössler [^Roessler1976].
   It is a
 

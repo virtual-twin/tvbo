@@ -1,5 +1,6 @@
 name: LotkaVolterraPredPrey
 model_type: generic
+time_unit: dimensionless
 references:
 - Hoppensteadt2006
 source: https://github.com/JuliaDynamics/PredefinedDynamicalSystems.jl/blob/main/src/continuous_famous_systems.jl

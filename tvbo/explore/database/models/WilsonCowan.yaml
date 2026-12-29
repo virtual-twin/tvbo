@@ -1,6 +1,7 @@
 name: WilsonCowan
 iri: tvbo:models/WilsonCowan
 model_type: neural_mass
+time_unit: ms
 parameters:
   P:
     definition: External stimulus to the excitatory population (Wilson and Cowan, 1972).
