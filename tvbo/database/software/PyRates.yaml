@@ -75,6 +75,7 @@ backends:
     integrates_by:
     - Euler
     - Heun
+    - RungeKutta4thOrder
     solvers:
     - scipy
     vectorizes:

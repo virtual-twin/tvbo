@@ -152,11 +152,12 @@ def test_a_sweep_that_opens_from_another_experiments_state_is_refused():
 
 
 def test_pyrates_refuses_to_redraw():
-    from tvbo.adapters.pyrates import PyRatesAdapter
-
     pytest.importorskip("pyrates")
+    one_node = _spec(REDRAWN + AXES).replace("number_of_nodes: 5", "number_of_nodes: 1")
+    experiment = SimulationExperiment.from_string(one_node)
+    experiment.observations = {}
     with pytest.raises(NotImplementedError, match="redrawn.*tvboptim"):
-        PyRatesAdapter(SimulationExperiment.from_string(_spec(REDRAWN + AXES)))._run_explorations(None, {}, "euler", "p")
+        experiment.run("pyrates")
 
 
 @pytest.mark.parametrize("sweep", ["    n_trials: 3\n", REDRAWN + "    n_trials: 3\n" + AXES], ids=["ensemble", "redrawn"])

@@ -72,7 +72,7 @@ def test_behaviour_reaches_the_generated_class():
 
     event = Event(name="s", event_type="stimulus")
     assert callable(event.plot)
-    assert callable(event._signal)
+    assert callable(event.signal)
 
 
 def test_the_schema_states_no_python():

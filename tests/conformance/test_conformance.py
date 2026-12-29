@@ -51,8 +51,6 @@ REFUSES = {
     *(
         (fixture, "pyrates")
         for fixture in (
-            "solver_rk4",
-            "time_dependent",
             "coupling_local_state",
             "coupling_named_states",
             "two_inputs",
@@ -66,11 +64,6 @@ DEFECTS = {
     ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
     ("stimulus", "jax"): "fails with a NameError on a stimulus event",
     ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
-    ("coupling_linear", "pyrates"): "ignores per-node initial states",
-    ("coupling_undeclared_states", "pyrates"): "ignores per-node initial states",
-    ("per_node", "pyrates"): "ignores per-node parameters and initial states",
-    ("delay", "pyrates"): "ignores per-node initial states",
-    ("stimulus", "pyrates"): "fails with a KeyError on a stimulus event",
     ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a post-expression that reads the target state",
     ("per_node", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_per_variable", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
@@ -80,7 +73,6 @@ DEFECTS = {
 RAISES = {
     ("stimulus", "jax"): NameError,
     ("stimulus", "tvb"): NameError,
-    ("stimulus", "pyrates"): KeyError,
     **{case: Exception for case, reason in DEFECTS.items() if "JuliaError" in reason},
 }
 """The exception a listed defect raises, where it returns no numbers to compare: any other one, a refusal included, fails the test, so an entry cannot outlive what it describes."""

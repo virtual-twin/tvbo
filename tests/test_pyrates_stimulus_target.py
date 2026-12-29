@@ -1,9 +1,10 @@
 """A PyRates stimulus drives the variable the recipe names, not `I_ext` by assumption.
 
-`_build_inputs` read `target_variable` off `experiment.stimulation`. That slot holds a `Stimulus`, which has no such attribute at all — TVBO names a stimulus target by the
+`_stimulus_inputs` read `target_variable` off `experiment.stimulation`. That slot holds a `Stimulus`, which has no such attribute at all — TVBO names a stimulus target by the
 *event*, and `SimulationExperiment._resolve_events` lowers a declarative `target_variable` onto the event's `name`. So the read returned its `I_ext` default for every experiment ever run, and PyRates was handed an input key for a variable the model need not declare.
 """
 
+import numpy as np
 import pytest
 
 pytest.importorskip("pyrates")
@@ -56,7 +57,7 @@ def test_the_target_variable_comes_from_the_stimulus_event(tmp_path):
 
 def test_the_generated_input_key_addresses_that_variable(tmp_path):
     """The whole point: the key used to end in `/I_ext`, which this model never declares."""
-    inputs = PyRatesAdapter(_experiment(RECIPE, tmp_path))._build_inputs()
+    inputs = PyRatesAdapter(_experiment(RECIPE, tmp_path))._stimulus_inputs(np.arange(3.0))
 
     assert inputs, "the stimulus produced no PyRates input at all"
     key = next(iter(inputs))
@@ -70,11 +71,11 @@ def test_a_stimulus_with_no_event_and_no_I_ext_says_so(tmp_path):
     adapter = PyRatesAdapter(_experiment(recipe, tmp_path))
 
     with pytest.raises(ValueError, match="No stimulus event names the variable"):
-        adapter._build_inputs()
+        adapter._stimulus_inputs(np.arange(3.0))
 
 
 def test_a_model_declaring_I_ext_keeps_the_legacy_path_through_build_inputs(tmp_path):
-    """Through `_build_inputs`, not the helper alone.
+    """Through `_stimulus_inputs`, not the helper alone.
 
     The lookup consulted `experiment.dynamics` while `dyn_name` keys the network's library, so it always missed and a legacy `stimulation:`-only recipe raised instead of falling back — a regression the helper-only test could not see.
     """
@@ -83,7 +84,7 @@ def test_a_model_declaring_I_ext_keeps_the_legacy_path_through_build_inputs(tmp_
         .replace("{tau: {value: 10.0}}", "{tau: {value: 10.0}, I_ext: {value: 0.0}}")
         .replace("(-v + P)/tau", "(-v + I_ext)/tau")
     )
-    inputs = PyRatesAdapter(_experiment(recipe, tmp_path))._build_inputs()
+    inputs = PyRatesAdapter(_experiment(recipe, tmp_path))._stimulus_inputs(np.arange(3.0))
 
     assert inputs, "the legacy fallback produced no PyRates input at all"
     assert [k for k in inputs if k.endswith("/I_ext")] == list(inputs)

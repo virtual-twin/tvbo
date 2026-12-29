@@ -11,7 +11,7 @@ import numpy as np
 class EventBehaviour:
     """Plotting helpers for a stimulus-type event."""
 
-    def _signal(self):
+    def signal(self):
         """Return ``callable(t)`` for the event's signal.
 
         Generic: works for any ``event.equation.rhs`` expressed in terms of ``t`` and the event's own parameters.
@@ -64,7 +64,7 @@ class EventBehaviour:
             t = np.linspace(t0, t1, n)
         t = np.asarray(t, dtype=float)
 
-        f = self._signal()
+        f = self.signal()
         y = np.broadcast_to(np.asarray(f(t), dtype=float), t.shape)
 
         return_fig = ax is None

@@ -299,7 +299,10 @@ def test_a_relative_file_reference_resolves_under_the_study_root(study, monkeypa
     assert float(ds["observation__total"]) == 1.0
 
 
-ALLOCATE = "import sys, numpy as np; a = np.ones(int(sys.argv[1]) * 131072); a += 1; np.save('y.npy', a[:1])"
+ALLOCATE = (
+    "import sys, time, numpy as np; a = np.ones(int(sys.argv[1]) * 131072); a += 1; np.save('y.npy', a[:1]); time.sleep(0.5)"
+)
+"""A program that holds what it allocates past the next reading of its memory (`tvbo.run.timing.SAMPLE_SECONDS`)."""
 
 
 def test_peak_memory_is_the_largest_evaluation_of_each_cell_alone(study):

@@ -224,7 +224,8 @@ tvbo:PyRates a tvbo:Backend ;
     tvbo:providesCapability tvbo:CodeGeneration, tvbo:NetworkXTopology,
                             tvbo:DelayHistoryBuffer ;
     tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
-                            <https://w3id.org/tvbo/integrators/Heun> .
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder> .
 
 tvbo:tvboptim a tvbo:Backend ;
     rdfs:label "tvboptim"@en ;
