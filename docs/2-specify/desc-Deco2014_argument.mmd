@@ -1,0 +1,34 @@
+flowchart BT
+  n0["Df1<br/>Regulated feedback inhibition"]:::definition
+  n1["T<br/>The local ratio shapes global dynamics"]:::thesis
+  n2["P1<br/>Distant areas are correlated"]:::premise
+  n3["P2<br/>Neighbouring neurons correlate little"]:::premise
+  n4["C1<br/>Regulation improves the prediction"]:::claim
+  n5["C2<br/>Without it default-mode areas co-activate"]:::claim
+  n6["C3<br/>Responses carry more information"]:::claim
+  n7["R1<br/>Fit at rest"]:::evidence
+  n8["R2<br/>Evoked activity"]:::evidence
+  n9["R3<br/>Information measures"]:::evidence
+  n10["O1<br/>More freedom fits better<br/>ends as open"]:::objection
+  n2 -->|"supports"| n1
+  n3 -->|"supports"| n1
+  n4 -->|"supports"| n1
+  n5 -->|"supports"| n1
+  n6 -->|"supports"| n1
+  n7 -->|"supports"| n4
+  n0 -->|"supports"| n5
+  n8 -->|"supports"| n5
+  n9 -->|"supports"| n6
+  n10 -.->|"challenges"| n1
+  s0(["Deco2014"]):::source
+  s0 -->|"supports"| n2
+  s0 -->|"supports"| n3
+  classDef thesis fill:#faf1f1,color:#1a1a1a,stroke:#c0504d,stroke-width:2px
+  classDef claim fill:#e3f0ef,color:#1a1a1a,stroke:#1f7d78
+  classDef premise fill:#f2f2f2,color:#1a1a1a,stroke:#7f7f7f
+  classDef lemma fill:#ffffff,color:#1a1a1a,stroke:#333333
+  classDef definition fill:#ffffff,color:#1a1a1a,stroke:#7f7f7f
+  classDef evidence fill:#e8eef7,color:#1a1a1a,stroke:#3b6ea5
+  classDef source fill:#ffffff,color:#1a1a1a,stroke:#b0b0b0
+  classDef objection fill:#fff7e6,color:#1a1a1a,stroke:#c77f0a
+  classDef pending stroke-dasharray:4 3

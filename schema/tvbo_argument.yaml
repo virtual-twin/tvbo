@@ -1,0 +1,409 @@
+id: https://w3id.org/tvbo/schema/argument
+name: tvbo_argument
+title: TVB-O Scientific Argument Schema
+description: "How a publication argues: its thesis, the terms and symbols it fixes, the premises it takes from elsewhere with their sources, the lemmas that follow from them, the claims it makes on its own results, that evidence, and the objections with how each ends. Every one of them is a typed entry with an identifier, and the entries name each other by it, so that the argument is a graph that can be checked, drawn and exchanged. Only one side of a link is written: what a premise backs or which objections attack a claim is read from the entries that say so. The classes keep TVB-O's own names and are mapped to the vocabularies in which others exchange arguments: Micropublications (`mp`), the Argument Interchange Format (`aif`), the Argument Model Ontology (`amo`) and the Citation Typing Ontology (`cito`). The shared slots and classes used here (`label`, `description`, `symbol`, `Equation`, `DataRef`) resolve in the merged schema, because this file is generated only as part of tvbo_datamodel.yaml, which imports it."
+
+license: https://creativecommons.org/licenses/by/4.0/
+prefixes:
+  linkml: https://w3id.org/linkml/
+  tvbo: https://w3id.org/tvbo/
+  prov: http://www.w3.org/ns/prov#
+  mp: http://purl.org/mp/
+  aif: http://www.arg.dundee.ac.uk/aif#
+  amo: http://purl.org/spar/amo/
+  cito: http://purl.org/spar/cito/
+
+default_prefix: tvbo
+default_range: string
+
+imports:
+  - linkml:types
+  - common
+
+enums:
+
+  PropositionRole:
+    description: "What a proposition does in the argument of one publication. The role belongs to that publication and not to the proposition: the claim of one paper is a premise of the next."
+    permissible_values:
+      thesis: {description: "The last conclusion: what the publication as a whole argues, or a part of it."}
+      premise: {description: "Taken from elsewhere and not derived here; the sources it is taken from back it."}
+      lemma: {description: "A conclusion on the way, which follows from other entries and which a later step uses."}
+      claim: {description: "Asserted by the publication on the strength of its own results."}
+
+  InferenceKind:
+    description: "How a proposition follows from the entries it is derived from."
+    permissible_values:
+      deduction:
+        description: "It follows necessarily: it cannot be false while they are true."
+        close_mappings: [aif:Deductive_Inference]
+      best_explanation:
+        description: "It is the simplest account of them that is known."
+        close_mappings: [aif:EvidenceToHypothesis_Inference]
+      conditional:
+        description: "If the condition they state is met, it holds; argued from how the thing works and then tried on cases."
+        close_mappings: [aif:ModusPonens_Inference]
+      generalisation:
+        description: "They are cases, and it says of all of a kind what was found in the cases."
+        close_mappings: [aif:Inductive_Inference]
+      existence:
+        description: "It says that something exists or can be done, and one instance shows it."
+        close_mappings: [aif:Example_Inference]
+      conjunction:
+        description: "It is several of them taken together, and holds when each of them holds."
+        close_mappings: [aif:Deductive_Inference]
+      stipulation:
+        description: "It is set and not found, so it needs no evidence; it can be asked to be clear and kept to."
+
+  Establishment:
+    description: "By what kind of evidence a proposition is established."
+    permissible_values:
+      tested: {description: "It predicted an outcome over a declared set of cases, each with a criterion, and the outcome could have gone against it."}
+      demonstrated: {description: "One or a few cases show that what it describes can be done."}
+
+  SymbolKind:
+    description: "What a symbol stands for, which decides how it may be used in a formula and how it is typeset."
+    permissible_values:
+      set: {description: "A collection of items."}
+      item: {description: "One item of a kind, or a tuple of them."}
+      quantity: {description: "A value that is measured or computed; with arguments, one value for each of them."}
+      function: {description: "Gives an object for its arguments. Typeset as an upright word."}
+      property: {description: "Holds or does not hold for its arguments. Typeset as a word without serifs."}
+      relation: {description: "Holds or does not hold between two items. Typeset as a sign between them."}
+
+  EvidenceStatus:
+    description: "Whether a piece of evidence exists."
+    permissible_values:
+      shown: {description: "It exists and can be looked at."}
+      pending: {description: "It does not exist yet, and `awaits` names what it waits for."}
+
+  SourceBearing:
+    description: "What a source does for the entry that cites it."
+    permissible_values:
+      supports:
+        description: "It backs the entry."
+        exact_mappings: [cito:obtainsSupportFrom]
+      qualifies:
+        description: "It limits the entry or adds a condition to it."
+        close_mappings: [cito:qualifies]
+      disputes:
+        description: "It speaks against the entry, which holds in spite of it."
+        close_mappings: [cito:disputes]
+
+  ObjectionAim:
+    description: "What an objection attacks in the entries it is raised against."
+    permissible_values:
+      premise: {description: "Something the entry rests on: it is false, or not shown."}
+      inference: {description: "The step to the entry: it does not follow from what it is derived from."}
+      conclusion: {description: "The entry itself: it is false, whatever it is derived from."}
+
+  ObjectionOutcome:
+    description: "How an objection ends."
+    permissible_values:
+      answered: {description: "What it attacks stands."}
+      limit: {description: "The objection is right, and what it attacks holds with the restriction it states."}
+      open: {description: "Only evidence that does not exist yet settles it."}
+
+slots:
+
+  cites:
+    range: SourceReference
+    multivalued: true
+    inlined: true
+    inlined_as_list: true
+    description: "The places in other publications the entry rests on or is taken from."
+  topic:
+    description: "What the entry is about, as the heading it is taken under with others."
+  stated_in:
+    multivalued: true
+    description: "The sections of the publication that state it."
+  formula:
+    range: Equation
+    inlined: true
+    description: "The statement in the declared symbols, given only where that is exact. It adds nothing to the words, which decide where the two differ."
+
+classes:
+
+  SourceReference:
+    class_uri: tvbo:SourceReference
+    description: "A place in a publication that an entry of an argument rests on, with what is taken from it. A reference without a place and without what is taken cannot be checked by a reader."
+    close_mappings:
+      - mp:Reference
+      - cito:Citation
+    attributes:
+      citekey:
+        required: true
+        description: "The key of the publication in the bibliography."
+      doi:
+        description: "Its DOI, which identifies it outside the bibliography."
+      locus:
+        description: "The place, as a citation gives it: a page, a section, a figure or a table."
+      taken:
+        description: "What the entry takes from that place, in one sentence."
+      quote:
+        description: "The publication's own words, verbatim."
+      bearing:
+        range: SourceBearing
+        ifabsent: string(supports)
+        description: "What the source does for the entry."
+
+  Symbol:
+    class_uri: tvbo:Symbol
+    description: "A sign with one fixed meaning in the formulas of an argument. A formula may use only declared symbols, beside the signs of logic and of arithmetic; a name SymPy knows, such as `E`, is no exception."
+    slots:
+      - symbol
+      - description
+    slot_usage:
+      symbol:
+        description: "How it is typeset, in LaTeX. Unset, it is typeset from its `name` as its `kind` asks."
+      description:
+        description: "How it is read."
+        required: true
+    attributes:
+      name:
+        key: true
+        range: string
+        description: "The name formulas use: letters, digits and underscores."
+      kind:
+        range: SymbolKind
+        required: true
+        description: "What it stands for."
+      defined_by:
+        description: "Identifier of the definition that fixes its meaning; unset, its description does."
+
+  Proposition:
+    class_uri: tvbo:Proposition
+    description: "A sentence that is either true or false. Its `role` says what it does in the argument of a publication, and the same proposition can have another role in another publication. A `formula` restates the sentence in symbols and adds nothing to it; where the two differ, the sentence decides."
+    close_mappings:
+      - mp:Statement
+      - aif:I-node
+    slots:
+      - label
+      - topic
+      - formula
+      - cites
+      - stated_in
+    slot_usage:
+      label:
+        description: "Its short form, which a map of the argument shows; it shortens the statement and does not name the role."
+    attributes:
+      statement:
+        required: true
+        exact_mappings: [mp:statement]
+        description: "The proposition as one or more sentences, as strong as what backs it, with its restrictions."
+      id:
+        description: "Its identifier within the argument, by which the other entries name it."
+      role:
+        range: PropositionRole
+        description: "What it does in the argument."
+      follows_from:
+        multivalued: true
+        close_mappings: [mp:supportedBy]
+        description: "Identifiers of the entries it is derived from, taken together. No entry follows from itself, directly or through others."
+      despite:
+        multivalued: true
+        description: "Identifiers of the propositions that are granted and do not weaken it: both hold, so this concedes and does not deny."
+      inference:
+        range: InferenceKind
+        description: "How it follows from `follows_from`."
+      rationale:
+        description: "What carries the step, in words, where the kind of inference does not say it."
+      evidence:
+        multivalued: true
+        close_mappings: [mp:supportedByEvidence]
+        description: "Identifiers of the pieces of evidence that show it."
+      left_open:
+        description: "What none of the cited sources shows, so that a reader does not take it as shown."
+      answers:
+        multivalued: true
+        description: "Identifiers of the premises whose problem it answers."
+      established:
+        range: Establishment
+        description: "Whether it was tested or demonstrated."
+      shown_on:
+        description: "The cases it was tested or demonstrated on, in a few words."
+      predicts:
+        description: "What is to be observed if it is true."
+      counts_against:
+        description: "What would be observed if it were false."
+      does_not_claim:
+        description: "What a reader could take it to say and it does not."
+
+  Claim:
+    class_uri: tvbo:Claim
+    is_a: Proposition
+    description: "A proposition that a publication asserts on the strength of its own results, and that could turn out false. It is the publication's and not the reader's: `quote` carries its words, and `statement` is the reading of them that is tested, set beside the quote so that the reading itself can be questioned."
+    close_mappings:
+      - mp:Claim
+      - amo:Claim
+    slot_usage:
+      statement:
+        description: "The claim as one sentence in the study's own words, as strong as the publication's sentence and with its restrictions."
+    attributes:
+      quote:
+        description: "The publication's own words, verbatim."
+      locus:
+        description: "Where the claim is read, as a citation gives it: the pages, then the figures or tables, separated by commas (`pp. 280-281, Figs. 7 and 8`)."
+      source:
+        description: "Citekey of the publication that makes the claim; unset, the publication the study replicates."
+      central:
+        range: boolean
+        description: "True for a claim of the title or the abstract. A report's summary counts these."
+
+  TermDefinition:
+    class_uri: tvbo:TermDefinition
+    description: "What a term of an argument means, fixed by saying so. It is set and not found, so it is neither true nor false; it can be asked to be clear, to be kept to and to agree with how others use the word, which `basis` and `cites` show. A `formula` whose left-hand side is the term's symbol states the definition in symbols."
+    slots:
+      - formula
+      - cites
+      - stated_in
+    attributes:
+      id:
+        key: true
+        description: "Its identifier within the argument."
+      term:
+        required: true
+        description: "The term it fixes."
+      statement:
+        required: true
+        description: "What the term means, in a sentence."
+      basis:
+        description: "Whose usage it follows, or that it is the publication's own."
+
+  EvidenceItem:
+    class_uri: tvbo:EvidenceItem
+    description: "Something that was computed, measured or built and that a proposition rests on. It is described by what it is and never by what was found, which is the proposition's to say."
+    close_mappings:
+      - mp:Data
+      - amo:Evidence
+    slots:
+      - label
+      - description
+      - topic
+      - stated_in
+    slot_usage:
+      description:
+        description: "What it is, without what it shows."
+    attributes:
+      id:
+        key: true
+        description: "Its identifier within the argument."
+      used:
+        range: DataRef
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        slot_uri: prov:used
+        description: "The arrays of the study's result containers it consists of."
+      replication_target:
+        description: "Identifier of the study's replication target whose tests it consists of."
+      comes_from:
+        description: "Where it is found when it is no array of a result container: a figure, a table, a file."
+      status:
+        range: EvidenceStatus
+        ifabsent: string(shown)
+        description: "Whether it exists."
+      awaits:
+        description: "What a pending one waits for: a name or an identifier that is resolved outside the argument."
+
+  ObjectionReply:
+    class_uri: tvbo:ObjectionReply
+    description: "One answer to an objection that stands by itself."
+    slots:
+      - stated_in
+    attributes:
+      id:
+        key: true
+        description: "Its identifier within the objection."
+      statement:
+        required: true
+        description: "The reply in words."
+      follows_from:
+        multivalued: true
+        description: "Identifiers of the entries the reply rests on."
+
+  Objection:
+    class_uri: tvbo:Objection
+    description: "An attack on one or more entries of an argument, as a referee would raise it, with how it ends. Every objection ends in exactly one `outcome`; one that ends as a limit is conceded, and the entry it attacks carries the restriction."
+    slots:
+      - label
+      - topic
+      - cites
+      - stated_in
+    attributes:
+      id:
+        key: true
+        description: "Its identifier within the argument."
+      statement:
+        required: true
+        description: "The objection in the words of the one who raises it."
+      attacks:
+        multivalued: true
+        required: true
+        close_mappings: [mp:challenges]
+        description: "Identifiers of the entries it attacks."
+      aim:
+        range: ObjectionAim
+        multivalued: true
+        description: "What it attacks in them."
+      outcome:
+        range: ObjectionOutcome
+        required: true
+        description: "How it ends."
+      settled_by:
+        description: "For an open one, the evidence that would settle it and how it would then end."
+      replies:
+        range: ObjectionReply
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The answers to it, or what is conceded and what stands."
+
+  ScientificArgument:
+    class_uri: tvbo:ScientificArgument
+    description: "The argument of a publication as typed entries that name each other: what it argues, from what, and against which objections. A study states its own under `argument`; a file of its own is written as `spec/desc-<name>_argument.yaml`."
+    close_mappings:
+      - mp:Micropublication
+      - amo:Argument
+    mixins:
+      - Document
+    slots:
+      - label
+      - description
+    slot_usage:
+      tvbo_class:
+        equals_string: "tvbo:ScientificArgument"
+    attributes:
+      citekey:
+        description: "The key of the publication that argues it. An export names the entries by it where the publication has no `doi` yet."
+      doi:
+        description: "The DOI of that publication."
+      symbols:
+        range: Symbol
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The symbols its formulas use."
+      definitions:
+        range: TermDefinition
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The terms it fixes."
+      propositions:
+        range: Proposition
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "Its propositions: the thesis, the premises, the lemmas and the claims, each with its `role` and its `id`."
+      evidence_items:
+        range: EvidenceItem
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The evidence its propositions rest on."
+      objections:
+        range: Objection
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The objections to it."

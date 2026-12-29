@@ -1,7 +1,7 @@
 id: https://w3id.org/tvbo/schema/replication
 name: tvbo_replication
 title: TVB-O Replication Schema
-description: "How a study states what it replicates and how the replication is judged: the claims of the published study, the tests that decide each of them, the divergences between the setup the paper describes and the one that was run, and the flaws found in the original. A replication argues from three premises, and each has its class: that the paper makes the claim (`Claim`), that the tests decide it (`ClaimTest`), and that the setup is the described one, up to the declared `Divergence` entries. The verdict follows from the tests and is never written into a study. The first sentence of a class description is its definition: every report of a replication prints it, so it is written for a reader who does not know the schema. The shared slots and classes used here (`label`, `description`, `DataRef`, `ComparisonOperator`) resolve in the merged schema, because this file is generated only as part of tvbo_datamodel.yaml, which imports it."
+description: "How a study states what it replicates and how the replication is judged: the claims of the published study, the tests that decide each of them, the divergences between the setup the paper describes and the one that was run, and the flaws found in the original. A replication argues from three premises, and each has its class: that the paper makes the claim (`Claim`, of the argument schema), that the tests decide it (`ClaimTest`), and that the setup is the described one, up to the declared `Divergence` entries. The verdict follows from the tests and is never written into a study. The first sentence of a class description is its definition: every report of a replication prints it, so it is written for a reader who does not know the schema. The shared slots and classes used here (`label`, `description`, `DataRef`, `ComparisonOperator`) resolve in the merged schema, because this file is generated only as part of tvbo_datamodel.yaml, which imports it."
 
 license: https://creativecommons.org/licenses/by/4.0/
 prefixes:
@@ -15,6 +15,7 @@ default_range: string
 imports:
   - linkml:types
   - common
+  - tvbo_argument
 
 enums:
 
@@ -95,42 +96,18 @@ enums:
       inconclusive: {description: "The tests ran and do not settle the claim: one is not decided, or an open divergence could change the verdict."}
       not_tested: {description: "What the claim needs was not run, for a reason the study states."}
 
-  Premise:
+  ReplicationPremise:
     description: "A statement the conclusion of a replication rests on, and which an objection to the conclusion attacks. In the formulas, H(X, S) says that the claim X holds in the setup S, S_p is the setup the publication describes, S_r the one that was run, and T_i says that the test i of the claim passes."
     permissible_values:
       reading: {description: "The publication asserts the claim as it was read, for the setup it describes. In symbols: H(X, S_p) is asserted."}
       test: {description: "The claim holds in the setup that was run exactly if every one of its tests passes. In symbols: H(X, S_r) if and only if T_1 and ... and T_n."}
       setup: {description: "The claim holds in the setup that was run exactly if it holds in the one the publication describes, up to the declared divergences. In symbols: H(X, S_r) if and only if H(X, S_p)."}
 
-  ObjectionOutcome:
-    description: "How an objection to a premise of the replication ends."
-    permissible_values:
-      answered: {description: "The premise stands."}
-      limit: {description: "The objection is right, and the verdict holds with the restriction it states."}
-      open: {description: "Only evidence that does not exist yet settles it."}
-
 classes:
 
   Setup:
     class_uri: tvbo:Setup
     description: "The model, the data and the analysis a result comes from, with the settings of each. A replication compares two: the one the publication describes and the one that was run."
-
-  Claim:
-    class_uri: tvbo:Claim
-    description: "A proposition that a publication asserts and that could turn out false. It is the publication's and not the reader's: `quote` carries its words, and `statement` is the reading of them that is tested, set beside the quote so that the reading itself can be questioned."
-    attributes:
-      statement:
-        required: true
-        description: "The claim as one sentence in the study's own words, as strong as the publication's sentence and with its restrictions."
-      quote:
-        description: "The publication's own words, verbatim."
-      locus:
-        description: "Where the claim is read, as a citation gives it: the pages, then the figures or tables, separated by commas (`pp. 280-281, Figs. 7 and 8`)."
-      source:
-        description: "Citekey of the publication that makes the claim; unset, the publication the study replicates."
-      central:
-        range: boolean
-        description: "True for a claim of the title or the abstract. A report's summary counts these."
 
   Criterion:
     class_uri: tvbo:Criterion

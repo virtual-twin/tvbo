@@ -34,6 +34,9 @@ The following ship with `tvbo` (the registry is populated at first import of `tv
 | `pdf` | `.pdf` | PDF report | |
 | `neuroml` | `.nml` | NeuroML standard components | alias: `nml` |
 | `lems` | `.xml` | LEMS custom components | |
+| `mermaid` | `.mmd` | Map of a [`ScientificArgument`](../2-specify/Arguments.qmd) | |
+| `micropublication` | `.ttl` | `ScientificArgument` in the Micropublications vocabulary | alias: `mp` |
+| `aif` | `.ttl` | `ScientificArgument` in the Argument Interchange Format | |
 | `tvb` | `.py` | TVB Python script (runnable) | |
 | `tvboptim` | `.py` | tvboptim Python script (runnable) | alias: `tvb-optim` |
 | `jax` | `.py` | JAX Python script (runnable) | alias: `autodiff` |

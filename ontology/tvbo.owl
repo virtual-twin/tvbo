@@ -714,6 +714,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/aim -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/aim">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>aim</rdfs:label>
+        <skos:definition>What it attacks in them.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>aim</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/algorithm -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/algorithm">
@@ -786,6 +798,18 @@
         <skos:definition>How to package the run into a COMBINE/OMEX archive — the single supplementary artifact from which every figure, number and caption regenerates. Unset means no archive is emitted.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>archive</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/argument -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/argument">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>argument</rdfs:label>
+        <skos:definition>What this study argues: its thesis, premises, claims, evidence and objections as entries that name each other, usually a ``tvbo:ScientificArgument`` file under ``spec/`` named with ``!include``. Its evidence names the study&apos;s results and replication targets, so ``tvbo validate study`` checks that each exists.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>argument</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -902,6 +926,18 @@
         <rdfs:label>bc type</rdfs:label>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>bc_type</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/bearing -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/bearing">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>bearing</rdfs:label>
+        <skos:definition>What the source does for the entry.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>bearing</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -1111,6 +1147,19 @@
         <skos:definition>A `grid`&apos;s cells stated one at a time, for a grid whose cells differ — a first cell showing the bare mesh the rest are maps on, or a row pairing two kinds. Each is merged over `cell:`, and carries its own layers. Mutually exclusive with `layers:`, which is the compact form of the same thing.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:notation>cells</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/cites -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/cites">
+        <rdfs:range rdf:resource="https://w3id.org/tvbo/SourceReference"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>cites</rdfs:label>
+        <skos:definition>The places in other publications the entry rests on or is taken from.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>cites</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -1524,6 +1573,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/definitions -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/definitions">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>definitions</rdfs:label>
+        <skos:definition>The terms it fixes.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>definitions</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/depends_on -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/depends_on">
@@ -1901,6 +1962,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/established -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/established">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>established</rdfs:label>
+        <skos:definition>Whether it was tested or demonstrated.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>established</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/event_type -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/event_type">
@@ -1946,6 +2019,18 @@
         <skos:definition>Optional reverse recurrence for a **sliding-window** reduction: the per-step downdate that removes the sample leaving the window, the inverse of ``equation`` (which folds an arriving sample in). Only meaningful when ``equation_type: recurrence`` on an observation&apos;s auxiliary ``dynamics``. When present, the observer is a windowed reduction — its state is maintained by ``equation`` (add) and ``evict_equation`` (evict) and rebuilt exactly from the window on resync — rather than a cumulative accumulator over the whole trajectory (``equation`` alone). Absent for ordinary state variables and cumulative reductions.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>evict_equation</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/evidence_items -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/evidence_items">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>evidence items</rdfs:label>
+        <skos:definition>The evidence its propositions rest on.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>evidence_items</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -2099,6 +2184,19 @@
         <skos:definition>The formats the block is rendered in; unset, every format. Read by every kind, so a README&apos;s logo and badges can belong to the GitHub render and not to the documentation page that renders the same study.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/document"/>
         <skos:notation>formats</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/formula -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/formula">
+        <rdfs:range rdf:resource="https://w3id.org/tvbo/Equation"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>formula</rdfs:label>
+        <skos:definition>The statement in the declared symbols, given only where that is exact. It adds nothing to the words, which decide where the two differ.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>formula</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -2433,6 +2531,18 @@
         <skos:definition>What labels a dim other than by the column whose header it spells, keyed by the dim: a column under another header, or the position along the axis; and the unit of its labels.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>index</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/inference -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/inference">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>inference</rdfs:label>
+        <skos:definition>How it follows from `follows_from`.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>inference</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -3013,6 +3123,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/objections -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/objections">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>objections</rdfs:label>
+        <skos:definition>The objections to it.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>objections</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/objective -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/objective">
@@ -3175,8 +3297,6 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/outcome">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>outcome</rdfs:label>
-        <skos:definition>How the objection ends.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>outcome</skos:notation>
     </owl:ObjectProperty>
     
@@ -3482,6 +3602,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/propositions -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/propositions">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>propositions</rdfs:label>
+        <skos:definition>Its propositions: the thesis, the premises, the lemmas and the claims, each with its `role` and its `id`.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>propositions</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/provenance -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/provenance">
@@ -3629,6 +3761,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/replies -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/replies">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>replies</rdfs:label>
+        <skos:definition>The answers to it, or what is conceded and what stands.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>replies</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/report_texts -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/report_texts">
@@ -3745,6 +3889,18 @@
         <skos:definition>Recurrence rebuilding the state from a fixed-size ring in which only `L` rows are live, selected by mask `m`. Separate from `resync` because a ring sized for the longest window carries rows that are not yet part of it, and summing over them would fold padding into the result. Absent where a reducer has no ring to mask.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>resync_masked</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/role -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/role">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>role</rdfs:label>
+        <skos:definition>What it does in the argument.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>role</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -4083,8 +4239,6 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/status">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>status</rdfs:label>
-        <skos:definition>An outcome declared instead of testing the claim; needs a `reason`.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>status</skos:notation>
     </owl:ObjectProperty>
     
@@ -4232,6 +4386,18 @@
         <skos:definition>How each sweep point&apos;s initial state is obtained. &apos;independent&apos; (default) cold-starts every point from the model&apos;s initial values, so points are order-independent and may run in parallel (see parallel_mode). &apos;redrawn&apos; is as independent and draws the initial state of every point anew. &apos;from_previous&apos; seeds each point from the final state of the preceding point, so the trajectory follows the solution branch as the swept parameter changes quasi-statically; this forces sequential execution (a scan, not a vmap) and, with sweep_direction, exposes hysteresis / multistability. It is forward-integration branch following, not numerical continuation (cf. the Continuation class).</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>sweep_seeding</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/symbols -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/symbols">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>symbols</rdfs:label>
+        <skos:definition>The symbols its formulas use.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>symbols</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -4581,6 +4747,7 @@
         <skos:definition>The array of groups, one value per entry; an array of more than one dimension is refused.</skos:definition>
         <skos:definition>The array the number is read from.</skos:definition>
         <skos:definition>The array, read as an argument&apos;s ``used`` is.</skos:definition>
+        <skos:definition>The arrays of the study&apos;s result containers it consists of.</skos:definition>
         <skos:definition>The experiment whose equations are typeset, bound as a layer is bound to its data (`{experiment: 3}`), so a workflow kit&apos;s render rule waits for its run. It names only where the result is, so an `output`, `sel` or `transform` on it is refused. A result not on disk when the figure is drawn falls back to the panel&apos;s `placeholder`.</skos:definition>
         <skos:definition>The linkage matrix, `(n - 1, 4)` as scipy&apos;s `linkage` returns it, for a heatmap of `n` rows.</skos:definition>
         <skos:definition>The p-value, a scalar in a result container (same reference form a Layer uses, and the same PROV edge).</skos:definition>
@@ -4589,6 +4756,7 @@
         <skos:definition>WHERE + WHICH + SLICE in one edge — this parameter&apos;s array sourced from another experiment&apos;s result (an operating point, a tuned ``estimate__&lt;name&gt;`` a fit persisted), a dataset, or a curated entity, PROV ``prov:used``. The full cross-container form of which `source:`+`measure:` is the no-``sel``/no-``experiment`` shorthand; adds label ``reconcile`` and a swept-point ``sel``. Like `source:` the array is resolved lazily and never inlined. An in-study ``experiment`` reference also registers the workflow dependency. Mutually exclusive with `value:`/`source:`/`producer:`.</skos:definition>
         <skos:exactMatch rdf:resource="http://www.w3.org/ns/prov#used"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>used</skos:notation>
@@ -5958,6 +6126,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/answers -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/answers">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>answers</rdfs:label>
+        <skos:definition>Identifiers of the premises whose problem it answers.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>answers</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/applied -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/applied">
@@ -6087,6 +6267,19 @@
     
 
 
+    <!-- https://w3id.org/tvbo/attacks -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/attacks">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>attacks</rdfs:label>
+        <skos:closeMatch rdf:resource="http://purl.org/mp/challenges"/>
+        <skos:definition>Identifiers of the entries it attacks.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>attacks</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/authors -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/authors">
@@ -6143,6 +6336,18 @@
         <skos:definition>True where the artifact holds means over its `participants`, false where it holds each participant&apos;s own data.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>averaged</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/awaits -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/awaits">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>awaits</rdfs:label>
+        <skos:definition>What a pending one waits for: a name or an identifier that is resolved outside the argument.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>awaits</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -6270,8 +6475,6 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/basis">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>basis</rdfs:label>
-        <skos:definition>Where the bound comes from: the claim&apos;s own words, a direction (then the bound is zero), a measured uncertainty, or a choice of the study with its reason.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>basis</skos:notation>
     </owl:DatatypeProperty>
     
@@ -6394,7 +6597,7 @@
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>central</rdfs:label>
         <skos:definition>True for a claim of the title or the abstract. A report&apos;s summary counts these.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
         <skos:notation>central</skos:notation>
     </owl:DatatypeProperty>
     
@@ -6439,8 +6642,6 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/citekey">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>citekey</rdfs:label>
-        <skos:definition>BibTeX citation key; the join key into references.bib for full bibliographic detail. A study is identified by its key/citekey and described by its title — no ``name`` needed.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>citekey</skos:notation>
     </owl:DatatypeProperty>
     
@@ -6616,6 +6817,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/comes_from -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/comes_from">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>comes from</rdfs:label>
+        <skos:definition>Where it is found when it is no array of a result container: a figure, a table, a file.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>comes_from</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/comment -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/comment">
@@ -6776,6 +6989,18 @@
         <skos:definition>A structural tally computed from the specification, not a run: ``&lt;study&gt;.&lt;collection&gt;`` counts a collection on a nested study named by its citekey or label (e.g. ``Jansen1995.figures``), resolved at any depth, or a bare ``&lt;collection&gt;`` counts one on the study holding the binding (e.g. ``studies``). Mutually exclusive with ``used`` and ``value``.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>count</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/counts_against -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/counts_against">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>counts against</rdfs:label>
+        <skos:definition>What would be observed if it were false.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>counts_against</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -6952,6 +7177,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/defined_by -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/defined_by">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>defined by</rdfs:label>
+        <skos:definition>Identifier of the definition that fixes its meaning; unset, its description does.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>defined_by</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/definition -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/definition">
@@ -7103,6 +7340,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/despite -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/despite">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>despite</rdfs:label>
+        <skos:definition>Identifiers of the propositions that are granted and do not weaken it: both hold, so this concedes and does not deny.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>despite</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/detail -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/detail">
@@ -7225,12 +7474,23 @@
     
 
 
+    <!-- https://w3id.org/tvbo/does_not_claim -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/does_not_claim">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>does not claim</rdfs:label>
+        <skos:definition>What a reader could take it to say and it does not.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>does_not_claim</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/doi -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/doi">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>doi</rdfs:label>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>doi</skos:notation>
     </owl:DatatypeProperty>
     
@@ -7544,8 +7804,6 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/evidence">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>evidence</rdfs:label>
-        <skos:definition>How the effect is known: the run or the comparison that shows it.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>evidence</skos:notation>
     </owl:DatatypeProperty>
     
@@ -7720,6 +7978,16 @@
         <skos:definition>Whether to find a fixed point (steady state) before time integration. Used as initial condition for ODEProblem. Maps to NLsolve.fixpoint! in ND.jl or similar in other backends.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>find_fixpoint</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/follows_from -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/follows_from">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>follows from</rdfs:label>
+        <skos:notation>follows_from</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -8562,6 +8830,18 @@
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>left</rdfs:label>
         <skos:notation>left</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/left_open -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/left_open">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>left open</rdfs:label>
+        <skos:definition>What none of the cited sources shows, so that a reader does not take it as shown.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>left_open</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -10121,6 +10401,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/predicts -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/predicts">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>predicts</rdfs:label>
+        <skos:definition>What is to be observed if it is true.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>predicts</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/primary_length -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/primary_length">
@@ -10232,8 +10524,6 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/quote">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>quote</rdfs:label>
-        <skos:definition>The publication&apos;s own words, verbatim.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>quote</skos:notation>
     </owl:DatatypeProperty>
     
@@ -10281,8 +10571,6 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/rationale">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>rationale</rdfs:label>
-        <skos:definition>Why the test decides the claim: what would be measured if the claim were false.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>rationale</skos:notation>
     </owl:DatatypeProperty>
     
@@ -10453,6 +10741,18 @@
         <skos:definition>Dotted references to the post-scan pipeline reducers this streams.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>replaces</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/replication_target -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/replication_target">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>replication target</rdfs:label>
+        <skos:definition>Identifier of the study&apos;s replication target whose tests it consists of.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>replication_target</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -10796,6 +11096,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/settled_by -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/settled_by">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>settled by</rdfs:label>
+        <skos:definition>For an open one, the evidence that would settle it and how it would then end.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>settled_by</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/setup -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/setup">
@@ -10873,6 +11185,18 @@
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>show</rdfs:label>
         <skos:notation>show</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/shown_on -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/shown_on">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>shown on</rdfs:label>
+        <skos:definition>The cases it was tested or demonstrated on, in a few words.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>shown_on</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -11078,13 +11402,23 @@
     
 
 
+    <!-- https://w3id.org/tvbo/stated_in -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/stated_in">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>stated in</rdfs:label>
+        <skos:definition>The sections of the publication that state it.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>stated_in</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/statement -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/statement">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>statement</rdfs:label>
-        <skos:definition>The claim as one sentence in the study&apos;s own words, as strong as the publication&apos;s sentence and with its restrictions.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
         <skos:notation>statement</skos:notation>
     </owl:DatatypeProperty>
     
@@ -11375,6 +11709,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/taken -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/taken">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>taken</rdfs:label>
+        <skos:definition>What the entry takes from that place, in one sentence.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>taken</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/target -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/target">
@@ -11476,6 +11822,18 @@
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>template</rdfs:label>
         <skos:notation>template</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/term -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/term">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>term</rdfs:label>
+        <skos:definition>The term it fixes.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>term</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -11701,6 +12059,18 @@
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>top</rdfs:label>
         <skos:notation>top</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/topic -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/topic">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>topic</rdfs:label>
+        <skos:definition>What the entry is about, as the heading it is taken under with others.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>topic</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -19441,6 +19811,7 @@ Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: whi
     <!-- https://w3id.org/tvbo/Claim -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/Claim">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/Proposition"/>
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/central"/>
@@ -19498,7 +19869,7 @@ Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: whi
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -19533,9 +19904,11 @@ Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: whi
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Claim</rdfs:label>
-        <skos:definition>A proposition that a publication asserts and that could turn out false. It is the publication&apos;s and not the reader&apos;s: `quote` carries its words, and `statement` is the reading of them that is tested, set beside the quote so that the reading itself can be questioned.</skos:definition>
+        <skos:closeMatch rdf:resource="http://purl.org/mp/Claim"/>
+        <skos:closeMatch rdf:resource="http://purl.org/spar/amo/Claim"/>
+        <skos:definition>A proposition that a publication asserts on the strength of its own results, and that could turn out false. It is the publication&apos;s and not the reader&apos;s: `quote` carries its words, and `statement` is the reading of them that is tested, set beside the quote so that the reading itself can be questioned.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Claim"/>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
         <skos:notation>Claim</skos:notation>
     </owl:Class>
     
@@ -25653,6 +26026,28 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
     
 
 
+    <!-- https://w3id.org/tvbo/Establishment -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/Establishment">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/Establishment#demonstrated"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/Establishment#tested"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Establishment</rdfs:label>
+        <skos:definition>By what kind of evidence a proposition is established.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>Establishment</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Establishment#demonstrated"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Establishment#tested"/>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/Event -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/Event">
@@ -26075,6 +26470,211 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/EventType#preset_time"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/EventType#stimulation"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/EventType#stimulus"/>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/EvidenceItem -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/EvidenceItem">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/status"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/EvidenceStatus"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/used"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/DataRef"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/status"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/used"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/status"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/awaits"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/comes_from"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/replication_target"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/awaits"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/comes_from"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/replication_target"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/awaits"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/comes_from"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/replication_target"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Evidence item</rdfs:label>
+        <skos:closeMatch rdf:resource="http://purl.org/mp/Data"/>
+        <skos:closeMatch rdf:resource="http://purl.org/spar/amo/Evidence"/>
+        <skos:definition>Something that was computed, measured or built and that a proposition rests on. It is described by what it is and never by what was found, which is the proposition&apos;s to say.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/EvidenceItem"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>EvidenceItem</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/EvidenceStatus -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/EvidenceStatus">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/EvidenceStatus#pending"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/EvidenceStatus#shown"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Evidence status</rdfs:label>
+        <skos:definition>Whether a piece of evidence exists.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>EvidenceStatus</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/EvidenceStatus#pending"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/EvidenceStatus#shown"/>
     </owl:Class>
     
 
@@ -30228,6 +30828,38 @@ A directive that varies down the rows or across the columns is still written as 
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Inference"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>Inference</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/InferenceKind#best_explanation"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/InferenceKind#conditional"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/InferenceKind#conjunction"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/InferenceKind#deduction"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/InferenceKind#existence"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/InferenceKind#generalisation"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/InferenceKind#stipulation"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Inference kind</rdfs:label>
+        <skos:definition>How a proposition follows from the entries it is derived from.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>InferenceKind</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/InferenceKind#best_explanation"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/InferenceKind#conditional"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/InferenceKind#conjunction"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/InferenceKind#deduction"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/InferenceKind#existence"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/InferenceKind#generalisation"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/InferenceKind#stipulation"/>
     </owl:Class>
     
 
@@ -35562,6 +36194,211 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
     
 
 
+    <!-- https://w3id.org/tvbo/Objection -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/Objection">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/aim"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/ObjectionAim"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/cites"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/SourceReference"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/outcome"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/ObjectionOutcome"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/replies"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/ObjectionReply"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/aim"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/cites"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/outcome"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/replies"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/outcome"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/attacks"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/settled_by"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/attacks"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/settled_by"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/settled_by"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Objection</rdfs:label>
+        <skos:definition>An attack on one or more entries of an argument, as a referee would raise it, with how it ends. Every objection ends in exactly one `outcome`; one that ends as a limit is conceded, and the entry it attacks carries the restriction.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Objection"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>Objection</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/ObjectionAim -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ObjectionAim">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/ObjectionAim#conclusion"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/ObjectionAim#inference"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/ObjectionAim#premise"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Objection aim</rdfs:label>
+        <skos:definition>What an objection attacks in the entries it is raised against.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>ObjectionAim</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ObjectionAim#conclusion"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ObjectionAim#inference"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ObjectionAim#premise"/>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/ObjectionOutcome -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/ObjectionOutcome">
@@ -35576,12 +36413,85 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         </owl:equivalentClass>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Objection outcome</rdfs:label>
-        <skos:definition>How an objection to a premise of the replication ends.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
+        <skos:definition>How an objection ends.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
         <skos:notation>ObjectionOutcome</skos:notation>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ObjectionOutcome#answered"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ObjectionOutcome#limit"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ObjectionOutcome#open"/>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/ObjectionReply -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ObjectionReply">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/follows_from"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/follows_from"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Objection reply</rdfs:label>
+        <skos:definition>One answer to an objection that stands by itself.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/ObjectionReply"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>ObjectionReply</skos:notation>
     </owl:Class>
     
 
@@ -40031,30 +40941,6 @@ Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.
     
 
 
-    <!-- https://w3id.org/tvbo/Premise -->
-
-    <owl:Class rdf:about="https://w3id.org/tvbo/Premise">
-        <owl:equivalentClass>
-            <owl:Class>
-                <owl:unionOf rdf:parseType="Collection">
-                    <rdf:Description rdf:about="https://w3id.org/tvbo/Premise#reading"/>
-                    <rdf:Description rdf:about="https://w3id.org/tvbo/Premise#setup"/>
-                    <rdf:Description rdf:about="https://w3id.org/tvbo/Premise#test"/>
-                </owl:unionOf>
-            </owl:Class>
-        </owl:equivalentClass>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>Premise</rdfs:label>
-        <skos:definition>A statement the conclusion of a replication rests on, and which an objection to the conclusion attacks. In the formulas, H(X, S) says that the claim X holds in the setup S, S_p is the setup the publication describes, S_r the one that was run, and T_i says that the test i of the claim passes.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
-        <skos:notation>Premise</skos:notation>
-        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Premise#reading"/>
-        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Premise#setup"/>
-        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Premise#test"/>
-    </owl:Class>
-    
-
-
     <!-- https://w3id.org/tvbo/Prior -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/Prior">
@@ -40638,6 +41524,371 @@ Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/PropagationGate"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>PropagationGate</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/Proposition -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/Proposition">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/cites"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/SourceReference"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/established"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Establishment"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/formula"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Equation"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/inference"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/role"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/PropositionRole"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/cites"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/established"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/formula"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/inference"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/role"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/established"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/formula"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/inference"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/role"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/answers"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/counts_against"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/despite"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/does_not_claim"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/evidence"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/follows_from"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/left_open"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/predicts"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/rationale"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/shown_on"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/answers"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/counts_against"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/despite"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/does_not_claim"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/evidence"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/follows_from"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/left_open"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/predicts"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/rationale"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/shown_on"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/counts_against"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/does_not_claim"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/left_open"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/predicts"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/rationale"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/shown_on"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/topic"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Proposition</rdfs:label>
+        <skos:closeMatch rdf:resource="http://purl.org/mp/Statement"/>
+        <skos:closeMatch rdf:resource="http://www.arg.dundee.ac.uk/aif#I-node"/>
+        <skos:definition>A sentence that is either true or false. Its `role` says what it does in the argument of a publication, and the same proposition can have another role in another publication. A `formula` restates the sentence in symbols and adds nothing to it; where the two differ, the sentence decides.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Proposition"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>Proposition</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/PropositionRole -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/PropositionRole">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/PropositionRole#claim"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/PropositionRole#lemma"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/PropositionRole#premise"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/PropositionRole#thesis"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Proposition role</rdfs:label>
+        <skos:definition>What a proposition does in the argument of one publication. The role belongs to that publication and not to the proposition: the claim of one paper is a premise of the next.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>PropositionRole</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/PropositionRole#claim"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/PropositionRole#lemma"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/PropositionRole#premise"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/PropositionRole#thesis"/>
     </owl:Class>
     
 
@@ -42005,6 +43256,30 @@ Carried by the frozen spec beside a result container, this is the whole record o
     
 
 
+    <!-- https://w3id.org/tvbo/ReplicationPremise -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ReplicationPremise">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/ReplicationPremise#reading"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/ReplicationPremise#setup"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/ReplicationPremise#test"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Replication premise</rdfs:label>
+        <skos:definition>A statement the conclusion of a replication rests on, and which an objection to the conclusion attacks. In the formulas, H(X, S) says that the claim X holds in the setup S, S_p is the setup the publication describes, S_r the one that was run, and T_i says that the test i of the claim passes.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/replication"/>
+        <skos:notation>ReplicationPremise</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ReplicationPremise#reading"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ReplicationPremise#setup"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/ReplicationPremise#test"/>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/ReplicationTarget -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/ReplicationTarget">
@@ -43134,6 +44409,182 @@ Named for the entity rather than for the experiment because an analysis containe
     
 
 
+    <!-- https://w3id.org/tvbo/ScientificArgument -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ScientificArgument">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/Document"/>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/definitions"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/TermDefinition"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/evidence_items"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/EvidenceItem"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/objections"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Objection"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/propositions"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Proposition"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/symbols"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Symbol"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/definitions"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/evidence_items"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/objections"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/propositions"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/symbols"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/citekey"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/doi"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/tvbo_class"/>
+                <owl:allValuesFrom>
+                    <rdfs:Datatype>
+                        <owl:oneOf>
+                            <rdf:Description>
+                                <rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#List"/>
+                                <rdf:first>tvbo:ScientificArgument</rdf:first>
+                                <rdf:rest rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"/>
+                            </rdf:Description>
+                        </owl:oneOf>
+                    </rdfs:Datatype>
+                </owl:allValuesFrom>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/citekey"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/doi"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/tvbo_class"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/citekey"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/doi"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/tvbo_class"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Scientific argument</rdfs:label>
+        <skos:closeMatch rdf:resource="http://purl.org/mp/Micropublication"/>
+        <skos:closeMatch rdf:resource="http://purl.org/spar/amo/Argument"/>
+        <skos:definition>The argument of a publication as typed entries that name each other: what it argues, from what, and against which objections. A study states its own under `argument`; a file of its own is written as `spec/desc-&lt;name&gt;_argument.yaml`.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/ScientificArgument"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>ScientificArgument</skos:notation>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/SecondAxis -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/SecondAxis">
@@ -43861,6 +45312,12 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/argument"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/ScientificArgument"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/code_source"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/CodeSource"/>
             </owl:Restriction>
@@ -43975,6 +45432,12 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/argument"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/code_source"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -44078,6 +45541,12 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/archive"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/argument"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -44334,6 +45803,153 @@ Named for the entity rather than for the experiment because an analysis containe
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Solver"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>Solver</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SourceBearing -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SourceBearing">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SourceBearing#disputes"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SourceBearing#qualifies"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SourceBearing#supports"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Source bearing</rdfs:label>
+        <skos:definition>What a source does for the entry that cites it.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>SourceBearing</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SourceBearing#disputes"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SourceBearing#qualifies"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SourceBearing#supports"/>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SourceReference -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SourceReference">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/bearing"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/SourceBearing"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/bearing"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/bearing"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/citekey"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/doi"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/locus"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/quote"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/taken"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/citekey"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/doi"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/locus"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/quote"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/taken"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/citekey"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/doi"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/locus"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/quote"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/taken"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Source reference</rdfs:label>
+        <skos:closeMatch rdf:resource="http://purl.org/mp/Reference"/>
+        <skos:closeMatch rdf:resource="http://purl.org/spar/cito/Citation"/>
+        <skos:definition>A place in a publication that an entry of an argument rests on, with what is taken from it. A reference without a place and without what is taken cannot be checked by a reader.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/SourceReference"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>SourceReference</skos:notation>
     </owl:Class>
     
 
@@ -46771,6 +48387,139 @@ Named for the entity rather than for the experiment because an analysis containe
     
 
 
+    <!-- https://w3id.org/tvbo/Symbol -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/Symbol">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/kind"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/SymbolKind"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/kind"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/kind"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/defined_by"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/symbol"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/defined_by"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/symbol"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/defined_by"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/symbol"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Symbol</rdfs:label>
+        <skos:definition>A sign with one fixed meaning in the formulas of an argument. A formula may use only declared symbols, beside the signs of logic and of arithmetic; a name SymPy knows, such as `E`, is no exception.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Symbol"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>Symbol</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SymbolKind -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SymbolKind">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SymbolKind#function"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SymbolKind#item"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SymbolKind#property"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SymbolKind#quantity"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SymbolKind#relation"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/SymbolKind#set"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Symbol kind</rdfs:label>
+        <skos:definition>What a symbol stands for, which decides how it may be used in a formula and how it is typeset.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>SymbolKind</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SymbolKind#function"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SymbolKind#item"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SymbolKind#property"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SymbolKind#quantity"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SymbolKind#relation"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SymbolKind#set"/>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/SystemType -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/SystemType">
@@ -47691,6 +49440,133 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:comment xml:lang="en">A method by which data are produced or by which data or a model are analysed.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Technique</rdfs:label>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/TermDefinition -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/TermDefinition">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/cites"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/SourceReference"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/formula"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Equation"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/cites"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/formula"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/formula"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/basis"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/term"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/basis"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stated_in"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/term"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/basis"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/id"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/statement"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/term"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Term definition</rdfs:label>
+        <skos:definition>What a term of an argument means, fixed by saying so. It is set and not found, so it is neither true nor false; it can be asked to be clear, to be kept to and to agree with how others use the word, which `basis` and `cites` show. A `formula` whose left-hand side is the term&apos;s symbol states the definition in symbols.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/TermDefinition"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/argument"/>
+        <skos:notation>TermDefinition</skos:notation>
     </owl:Class>
     
 
@@ -53982,6 +55858,30 @@ Named for the entity rather than for the experiment because an analysis containe
     
 
 
+    <!-- https://w3id.org/tvbo/Establishment#demonstrated -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/Establishment#demonstrated">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/Establishment"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>demonstrated (establishment)</rdfs:label>
+        <skos:definition>One or a few cases show that what it describes can be done.</skos:definition>
+        <skos:notation>demonstrated</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/Establishment#tested -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/Establishment#tested">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/Establishment"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tested (establishment)</rdfs:label>
+        <skos:definition>It predicted an outcome over a declared set of cases, each with a criterion, and the outcome could have gone against it.</skos:definition>
+        <skos:notation>tested</skos:notation>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/EventType#continuous -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/EventType#continuous">
@@ -54038,6 +55938,30 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>stimulus (event type)</rdfs:label>
         <skos:definition>Continuous time-dependent input signal (e.g., external current). Legacy Stimulus behavior.</skos:definition>
         <skos:notation>stimulus</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/EvidenceStatus#pending -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/EvidenceStatus#pending">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/EvidenceStatus"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>pending (evidence status)</rdfs:label>
+        <skos:definition>It does not exist yet, and `awaits` names what it waits for.</skos:definition>
+        <skos:notation>pending</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/EvidenceStatus#shown -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/EvidenceStatus#shown">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/EvidenceStatus"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>shown (evidence status)</rdfs:label>
+        <skos:definition>It exists and can be looked at.</skos:definition>
+        <skos:notation>shown</skos:notation>
     </owl:Class>
     
 
@@ -54404,6 +56328,96 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>SEEG (imaging modality)</rdfs:label>
         <skos:definition>Stereoelectroencephalography.</skos:definition>
         <skos:notation>SEEG</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind#best_explanation -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind#best_explanation">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>best explanation (inference kind)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://www.arg.dundee.ac.uk/aif#EvidenceToHypothesis_Inference"/>
+        <skos:definition>It is the simplest account of them that is known.</skos:definition>
+        <skos:notation>best_explanation</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind#conditional -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind#conditional">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conditional (inference kind)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://www.arg.dundee.ac.uk/aif#ModusPonens_Inference"/>
+        <skos:definition>If the condition they state is met, it holds; argued from how the thing works and then tried on cases.</skos:definition>
+        <skos:notation>conditional</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind#conjunction -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind#conjunction">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conjunction (inference kind)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://www.arg.dundee.ac.uk/aif#Deductive_Inference"/>
+        <skos:definition>It is several of them taken together, and holds when each of them holds.</skos:definition>
+        <skos:notation>conjunction</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind#deduction -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind#deduction">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>deduction (inference kind)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://www.arg.dundee.ac.uk/aif#Deductive_Inference"/>
+        <skos:definition>It follows necessarily: it cannot be false while they are true.</skos:definition>
+        <skos:notation>deduction</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind#existence -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind#existence">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>existence (inference kind)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://www.arg.dundee.ac.uk/aif#Example_Inference"/>
+        <skos:definition>It says that something exists or can be done, and one instance shows it.</skos:definition>
+        <skos:notation>existence</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind#generalisation -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind#generalisation">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>generalisation (inference kind)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://www.arg.dundee.ac.uk/aif#Inductive_Inference"/>
+        <skos:definition>They are cases, and it says of all of a kind what was found in the cases.</skos:definition>
+        <skos:notation>generalisation</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/InferenceKind#stipulation -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/InferenceKind#stipulation">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/InferenceKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>stipulation (inference kind)</rdfs:label>
+        <skos:definition>It is set and not found, so it needs no evidence; it can be asked to be clear and kept to.</skos:definition>
+        <skos:notation>stipulation</skos:notation>
     </owl:Class>
     
 
@@ -55304,13 +57318,49 @@ Named for the entity rather than for the experiment because an analysis containe
     
 
 
+    <!-- https://w3id.org/tvbo/ObjectionAim#conclusion -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ObjectionAim#conclusion">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ObjectionAim"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conclusion (objection aim)</rdfs:label>
+        <skos:definition>The entry itself: it is false, whatever it is derived from.</skos:definition>
+        <skos:notation>conclusion</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/ObjectionAim#inference -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ObjectionAim#inference">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ObjectionAim"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>inference (objection aim)</rdfs:label>
+        <skos:definition>The step to the entry: it does not follow from what it is derived from.</skos:definition>
+        <skos:notation>inference</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/ObjectionAim#premise -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ObjectionAim#premise">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ObjectionAim"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>premise (objection aim)</rdfs:label>
+        <skos:definition>Something the entry rests on: it is false, or not shown.</skos:definition>
+        <skos:notation>premise</skos:notation>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/ObjectionOutcome#answered -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/ObjectionOutcome#answered">
         <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ObjectionOutcome"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>answered (objection outcome)</rdfs:label>
-        <skos:definition>The premise stands.</skos:definition>
+        <skos:definition>What it attacks stands.</skos:definition>
         <skos:notation>answered</skos:notation>
     </owl:Class>
     
@@ -55322,7 +57372,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ObjectionOutcome"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>limit (objection outcome)</rdfs:label>
-        <skos:definition>The objection is right, and the verdict holds with the restriction it states.</skos:definition>
+        <skos:definition>The objection is right, and what it attacks holds with the restriction it states.</skos:definition>
         <skos:notation>limit</skos:notation>
     </owl:Class>
     
@@ -55648,42 +57698,6 @@ Named for the entity rather than for the experiment because an analysis containe
     
 
 
-    <!-- https://w3id.org/tvbo/Premise#reading -->
-
-    <owl:Class rdf:about="https://w3id.org/tvbo/Premise#reading">
-        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/Premise"/>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>reading (premise)</rdfs:label>
-        <skos:definition>The publication asserts the claim as it was read, for the setup it describes. In symbols: H(X, S_p) is asserted.</skos:definition>
-        <skos:notation>reading</skos:notation>
-    </owl:Class>
-    
-
-
-    <!-- https://w3id.org/tvbo/Premise#setup -->
-
-    <owl:Class rdf:about="https://w3id.org/tvbo/Premise#setup">
-        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/Premise"/>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>setup (premise)</rdfs:label>
-        <skos:definition>The claim holds in the setup that was run exactly if it holds in the one the publication describes, up to the declared divergences. In symbols: H(X, S_r) if and only if H(X, S_p).</skos:definition>
-        <skos:notation>setup</skos:notation>
-    </owl:Class>
-    
-
-
-    <!-- https://w3id.org/tvbo/Premise#test -->
-
-    <owl:Class rdf:about="https://w3id.org/tvbo/Premise#test">
-        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/Premise"/>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>test (premise)</rdfs:label>
-        <skos:definition>The claim holds in the setup that was run exactly if every one of its tests passes. In symbols: H(X, S_r) if and only if T_1 and ... and T_n.</skos:definition>
-        <skos:notation>test</skos:notation>
-    </owl:Class>
-    
-
-
     <!-- https://w3id.org/tvbo/ProcedureStepType#call -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/ProcedureStepType#call">
@@ -55812,6 +57826,54 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>sagittal (projection)</rdfs:label>
         <skos:definition>Seen from the side.</skos:definition>
         <skos:notation>sagittal</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/PropositionRole#claim -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/PropositionRole#claim">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/PropositionRole"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>claim (proposition role)</rdfs:label>
+        <skos:definition>Asserted by the publication on the strength of its own results.</skos:definition>
+        <skos:notation>claim</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/PropositionRole#lemma -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/PropositionRole#lemma">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/PropositionRole"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>lemma (proposition role)</rdfs:label>
+        <skos:definition>A conclusion on the way, which follows from other entries and which a later step uses.</skos:definition>
+        <skos:notation>lemma</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/PropositionRole#premise -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/PropositionRole#premise">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/PropositionRole"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>premise (proposition role)</rdfs:label>
+        <skos:definition>Taken from elsewhere and not derived here; the sources it is taken from back it.</skos:definition>
+        <skos:notation>premise</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/PropositionRole#thesis -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/PropositionRole#thesis">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/PropositionRole"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>thesis (proposition role)</rdfs:label>
+        <skos:definition>The last conclusion: what the publication as a whole argues, or a part of it.</skos:definition>
+        <skos:notation>thesis</skos:notation>
     </owl:Class>
     
 
@@ -56332,6 +58394,42 @@ Named for the entity rather than for the experiment because an analysis containe
     
 
 
+    <!-- https://w3id.org/tvbo/ReplicationPremise#reading -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ReplicationPremise#reading">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ReplicationPremise"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>reading (replication premise)</rdfs:label>
+        <skos:definition>The publication asserts the claim as it was read, for the setup it describes. In symbols: H(X, S_p) is asserted.</skos:definition>
+        <skos:notation>reading</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/ReplicationPremise#setup -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ReplicationPremise#setup">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ReplicationPremise"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>setup (replication premise)</rdfs:label>
+        <skos:definition>The claim holds in the setup that was run exactly if it holds in the one the publication describes, up to the declared divergences. In symbols: H(X, S_r) if and only if H(X, S_p).</skos:definition>
+        <skos:notation>setup</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/ReplicationPremise#test -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/ReplicationPremise#test">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/ReplicationPremise"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>test (replication premise)</rdfs:label>
+        <skos:definition>The claim holds in the setup that was run exactly if every one of its tests passes. In symbols: H(X, S_r) if and only if T_1 and ... and T_n.</skos:definition>
+        <skos:notation>test</skos:notation>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/ReportPart#main -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/ReportPart#main">
@@ -56810,6 +58908,45 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>SDEIntegration (simulation task)</rdfs:label>
         <skos:definition>Forward integration of a stochastic differential equation.</skos:definition>
         <skos:notation>SDEIntegration</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SourceBearing#disputes -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SourceBearing#disputes">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SourceBearing"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>disputes (source bearing)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://purl.org/spar/cito/disputes"/>
+        <skos:definition>It speaks against the entry, which holds in spite of it.</skos:definition>
+        <skos:notation>disputes</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SourceBearing#qualifies -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SourceBearing#qualifies">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SourceBearing"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>qualifies (source bearing)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://purl.org/spar/cito/qualifies"/>
+        <skos:definition>It limits the entry or adds a condition to it.</skos:definition>
+        <skos:notation>qualifies</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SourceBearing#supports -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SourceBearing#supports">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SourceBearing"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>supports (source bearing)</rdfs:label>
+        <skos:definition>It backs the entry.</skos:definition>
+        <skos:exactMatch rdf:resource="http://purl.org/spar/cito/obtainsSupportFrom"/>
+        <skos:notation>supports</skos:notation>
     </owl:Class>
     
 
@@ -57682,6 +59819,78 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>redrawn (sweep seeding)</rdfs:label>
         <skos:definition>Points are as independent as under `independent`, and each opens from an initial state of its own, drawn anew from every state variable&apos;s `distribution`, where `independent` opens all of them from the run&apos;s one draw. The draws follow the run&apos;s seed (a distribution&apos;s own `seed` before it) and the point&apos;s number in the sweep, so a run repeats them, and a sweep cut into shards gives the draws of the whole. For a study that started every simulation from a fresh random state.</skos:definition>
         <skos:notation>redrawn</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SymbolKind#function -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SymbolKind#function">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SymbolKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>function (symbol kind)</rdfs:label>
+        <skos:definition>Gives an object for its arguments. Typeset as an upright word.</skos:definition>
+        <skos:notation>function</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SymbolKind#item -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SymbolKind#item">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SymbolKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>item (symbol kind)</rdfs:label>
+        <skos:definition>One item of a kind, or a tuple of them.</skos:definition>
+        <skos:notation>item</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SymbolKind#property -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SymbolKind#property">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SymbolKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>property (symbol kind)</rdfs:label>
+        <skos:definition>Holds or does not hold for its arguments. Typeset as a word without serifs.</skos:definition>
+        <skos:notation>property</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SymbolKind#quantity -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SymbolKind#quantity">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SymbolKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>quantity (symbol kind)</rdfs:label>
+        <skos:definition>A value that is measured or computed; with arguments, one value for each of them.</skos:definition>
+        <skos:notation>quantity</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SymbolKind#relation -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SymbolKind#relation">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SymbolKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>relation (symbol kind)</rdfs:label>
+        <skos:definition>Holds or does not hold between two items. Typeset as a sign between them.</skos:definition>
+        <skos:notation>relation</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/SymbolKind#set -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/SymbolKind#set">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/SymbolKind"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>set (symbol kind)</rdfs:label>
+        <skos:definition>A collection of items.</skos:definition>
+        <skos:notation>set</skos:notation>
     </owl:Class>
     
 
@@ -70962,7 +73171,7 @@ is the dyadic map with symbolic dynamics given by binary shift.</terms:descripti
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CakanObermayer">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6547"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6783"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -71010,7 +73219,7 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
         <rdfs:label>CakanObermayer</rdfs:label>
         <skos:prefLabel xml:lang="en">Cakan-Obermayer ALN</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6547">
+    <rdf:Description rdf:nodeID="genid6783">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71134,7 +73343,7 @@ bifurcation route to chaos. [^Chua2007]</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6548"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6784"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71163,7 +73372,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6548">
+    <rdf:Description rdf:nodeID="genid6784">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71175,7 +73384,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6549"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6785"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71195,7 +73404,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6549">
+    <rdf:Description rdf:nodeID="genid6785">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71349,7 +73558,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/DumontGutkin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6550"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6786"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71386,7 +73595,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>DumontGutkin</rdfs:label>
         <skos:prefLabel xml:lang="en">Dumont-Gutkin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6550">
+    <rdf:Description rdf:nodeID="genid6786">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71398,8 +73607,8 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6551"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6552"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6787"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6788"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -71446,11 +73655,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>Epileptor</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6551">
+    <rdf:Description rdf:nodeID="genid6787">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6552">
+    <rdf:Description rdf:nodeID="genid6788">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -71462,7 +73671,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6553"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6789"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71501,7 +73710,7 @@ Note:
         <rdfs:label>Epileptor2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6553">
+    <rdf:Description rdf:nodeID="genid6789">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -71542,7 +73751,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6554"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6790"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -71602,7 +73811,7 @@ Note:
         <rdfs:label>Epileptor5D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 5D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6554">
+    <rdf:Description rdf:nodeID="genid6790">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -71718,7 +73927,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6555"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6791"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -71782,7 +73991,7 @@ This model, its motivation and derivation can be found in the published article 
         <rdfs:label>EpileptorRestingState</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor (resting-state)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6555">
+    <rdf:Description rdf:nodeID="genid6791">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -71853,7 +74062,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6556"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6792"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71898,7 +74107,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SD</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic depression)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6556">
+    <rdf:Description rdf:nodeID="genid6792">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71910,7 +74119,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6557"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6793"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71938,7 +74147,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SF</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic facilitation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6557">
+    <rdf:Description rdf:nodeID="genid6793">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71950,8 +74159,8 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Generic2dOscillator">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6558"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6559"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6794"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6795"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Excitable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -71982,11 +74191,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>Generic2dOscillator</rdfs:label>
         <skos:prefLabel xml:lang="en">Generic 2-D oscillator</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6558">
+    <rdf:Description rdf:nodeID="genid6794">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6559">
+    <rdf:Description rdf:nodeID="genid6795">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -72514,7 +74723,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Jansen1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6560"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6796"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -72552,7 +74761,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>ModelJansen1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (single column)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6560">
+    <rdf:Description rdf:nodeID="genid6796">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -72564,7 +74773,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6561"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6797"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -72609,7 +74818,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>JansenRit</rdfs:label>
         <skos:prefLabel xml:lang="en">Jansen-Rit</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6561">
+    <rdf:Description rdf:nodeID="genid6797">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -72621,7 +74830,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6562"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6798"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -72655,7 +74864,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
         <rdfs:label>JansenRit1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (1995)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6562">
+    <rdf:Description rdf:nodeID="genid6798">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -72667,7 +74876,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/KIonEx">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6563"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6799"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -72756,7 +74965,7 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <rdfs:label>KIonEx</rdfs:label>
         <skos:prefLabel xml:lang="en">K-ion exchange</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6563">
+    <rdf:Description rdf:nodeID="genid6799">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -72837,7 +75046,7 @@ vector field.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/LarterBreakspear">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6564"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6800"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Chaotic"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -72914,7 +75123,7 @@ Note:
         <rdfs:label>LarterBreakspear</rdfs:label>
         <skos:prefLabel xml:lang="en">Larter-Breakspear</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6564">
+    <rdf:Description rdf:nodeID="genid6800">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -73185,8 +75394,8 @@ bursts separated by quiescent phases.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6565"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6566"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6801"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6802"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -73210,13 +75419,13 @@ bursts separated by quiescent phases.</terms:description>
         <rdfs:label>MontbrioPazoRoxin</rdfs:label>
         <skos:prefLabel xml:lang="en">Montbrio-Pazo-Roxin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6565">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6566">
+    <rdf:Description rdf:nodeID="genid6801">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid6802">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -73972,7 +76181,7 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu &gt; 0.</t
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6567"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6803"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -73993,7 +76202,7 @@ This normal form has a supercritical bifurcation at &apos;a=0&apos; with &apos;a
         <rdfs:label>SupHopf</rdfs:label>
         <skos:prefLabel xml:lang="en">Supercritical Hopf</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6567">
+    <rdf:Description rdf:nodeID="genid6803">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SupercriticalHopf"/>
     </rdf:Description>
@@ -74227,8 +76436,8 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/WilsonCowan">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6568"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6569"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6804"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6805"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -74295,13 +76504,13 @@ Note:
         <rdfs:label>WilsonCowan</rdfs:label>
         <skos:prefLabel xml:lang="en">Wilson-Cowan</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6568">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6569">
+    <rdf:Description rdf:nodeID="genid6804">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid6805">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     
 
@@ -74332,7 +76541,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6570"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6806"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -74452,7 +76661,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZerlautAdaptationFirstOrder</rdfs:label>
         <skos:prefLabel xml:lang="en">Zerlaut (first-order adaptation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6570">
+    <rdf:Description rdf:nodeID="genid6806">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -74556,7 +76765,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZetterbergJansen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6571"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6807"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/LimitCycle"/>
@@ -74604,7 +76813,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZetterbergJansen</rdfs:label>
         <skos:prefLabel xml:lang="en">Zetterberg-Jansen</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6571">
+    <rdf:Description rdf:nodeID="genid6807">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -98894,6 +101103,17 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
     
 
 
+    <!-- https://w3id.org/tvbo/schema/argument -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/schema/argument">
+        <rdf:type rdf:resource="http://www.w3.org/2004/02/skos/core#ConceptScheme"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>TVB-O Scientific Argument Schema</rdfs:label>
+        <skos:definition>How a publication argues: its thesis, the terms and symbols it fixes, the premises it takes from elsewhere with their sources, the lemmas that follow from them, the claims it makes on its own results, that evidence, and the objections with how each ends. Every one of them is a typed entry with an identifier, and the entries name each other by it, so that the argument is a graph that can be checked, drawn and exchanged. Only one side of a link is written: what a premise backs or which objections attack a claim is read from the entries that say so. The classes keep TVB-O&apos;s own names and are mapped to the vocabularies in which others exchange arguments: Micropublications (`mp`), the Argument Interchange Format (`aif`), the Argument Model Ontology (`amo`) and the Citation Typing Ontology (`cito`). The shared slots and classes used here (`label`, `description`, `symbol`, `Equation`, `DataRef`) resolve in the merged schema, because this file is generated only as part of tvbo_datamodel.yaml, which imports it.</skos:definition>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/schema/document -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/schema/document">
@@ -98922,7 +101142,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <rdf:type rdf:resource="http://www.w3.org/2004/02/skos/core#ConceptScheme"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>TVB-O Replication Schema</rdfs:label>
-        <skos:definition>How a study states what it replicates and how the replication is judged: the claims of the published study, the tests that decide each of them, the divergences between the setup the paper describes and the one that was run, and the flaws found in the original. A replication argues from three premises, and each has its class: that the paper makes the claim (`Claim`), that the tests decide it (`ClaimTest`), and that the setup is the described one, up to the declared `Divergence` entries. The verdict follows from the tests and is never written into a study. The first sentence of a class description is its definition: every report of a replication prints it, so it is written for a reader who does not know the schema. The shared slots and classes used here (`label`, `description`, `DataRef`, `ComparisonOperator`) resolve in the merged schema, because this file is generated only as part of tvbo_datamodel.yaml, which imports it.</skos:definition>
+        <skos:definition>How a study states what it replicates and how the replication is judged: the claims of the published study, the tests that decide each of them, the divergences between the setup the paper describes and the one that was run, and the flaws found in the original. A replication argues from three premises, and each has its class: that the paper makes the claim (`Claim`, of the argument schema), that the tests decide it (`ClaimTest`), and that the setup is the described one, up to the declared `Divergence` entries. The verdict follows from the tests and is never written into a study. The first sentence of a class description is its definition: every report of a replication prints it, so it is written for a reader who does not know the schema. The shared slots and classes used here (`label`, `description`, `DataRef`, `ComparisonOperator`) resolve in the merged schema, because this file is generated only as part of tvbo_datamodel.yaml, which imports it.</skos:definition>
     </owl:NamedIndividual>
     
 
@@ -105335,14 +107555,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>Hz.nA-1</qudt:ucumCode>
@@ -105371,14 +107591,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -105392,14 +107612,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.m-2</qudt:ucumCode>
@@ -105491,14 +107711,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-2L4I0M2H0T-9D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV2.ms-3</qudt:ucumCode>
@@ -105533,14 +107753,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.s-1</qudt:ucumCode>
@@ -105554,14 +107774,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mm.ms-1</qudt:ucumCode>
@@ -105596,18 +107816,6 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E-1L-1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
@@ -105615,7 +107823,19 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -105717,14 +107937,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>rad.ms-1</qudt:ucumCode>

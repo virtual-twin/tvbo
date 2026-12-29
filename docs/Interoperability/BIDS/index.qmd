@@ -150,6 +150,7 @@ The suffix is the part that says what kind of thing the file is — which every 
 | `_dataset` | one `Dataset` |
 | `_dataref` | one `DataRef` |
 | `_theme` | one `Theme` |
+| `_argument` | one `ScientificArgument` |
 | `_function` | one `Function` |
 | `_target` | one `ReplicationTarget` |
 | `_algorithm` | one `Algorithm` |
