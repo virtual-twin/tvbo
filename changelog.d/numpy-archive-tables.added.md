@@ -1,0 +1,1 @@
+- `table:` of an analysis reads a NumPy archive (`.npz`). `sheet` names the array, `dims` its axes, and `index: {node: {sheet: <array>}}` labels an axis from another array of the archive. An analysis whose arguments name an archive itself is left out of a workflow kit, as one naming a CSV file is.

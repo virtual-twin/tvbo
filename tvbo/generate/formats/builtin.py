@@ -305,8 +305,8 @@ _IMPORTERS: list[ExportFormat] = [
         ".xlsx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         importer=_import_table,
-        extensions=(".csv", ".tsv"),
-        description="An Excel workbook, or a delimited text file, read into named arrays by a declared mapping of its sheets and columns (`TableVariable`), the conversion an analysis's `table` runs.",
+        extensions=(".csv", ".tsv", ".npz"),
+        description="An Excel workbook, a delimited text file or a NumPy archive, read into named arrays by a declared mapping of its sheets and columns (`TableVariable`), the conversion an analysis's `table` runs.",
     ),
 ]
 

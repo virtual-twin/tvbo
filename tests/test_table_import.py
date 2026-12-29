@@ -256,7 +256,7 @@ def test_a_delimited_text_file_converts_as_one_table(tmp_path):
 
 
 def test_the_format_follows_the_suffix():
-    assert {export.resolve_by_extension(s).key for s in (".xlsx", ".csv", ".tsv")} == {"table"}
+    assert {export.resolve_by_extension(s).key for s in (".xlsx", ".csv", ".tsv", ".npz")} == {"table"}
 
 
 @pytest.mark.parametrize(
@@ -298,6 +298,74 @@ def test_variables_sharing_a_dim_name_must_share_its_axis(workbook, pair):
 def test_no_mapping_is_refused(workbook):
     with pytest.raises(ValueError, match="declared mapping"):
         export.load("table", workbook)
+
+
+@pytest.fixture
+def archive(tmp_path):
+    """A NumPy archive holding a matrix, the labels of its rows and columns stored as bytes, and a histogram on an axis of its own."""
+    path = tmp_path / "published.npz"
+    np.savez(
+        path,
+        weights=MATRIX,
+        regions=np.array([b"L.A", b"L.B", b"R.A"]),
+        counts=np.array([4, 0, 2, 1]),
+        repeated=np.array(list("abca")),
+    )
+    return path
+
+
+REGIONS = {"node_i": {"sheet": "regions"}, "node_j": {"sheet": "regions"}}
+
+
+def test_the_arrays_of_a_numpy_archive_convert_unchanged_on_their_labels(archive, tmp_path):
+    variables = [
+        {"name": "sc", "sheet": "weights", "dims": ["node_i", "node_j"], "index": REGIONS, "description": "Streamlines"},
+        {"name": "hist", "sheet": "counts", "dims": ["bin"], "index": {"bin": {"positional": True, "unit": "1"}}},
+    ]
+    analysis = Analysis(name="published", table={"source": archive.name, "variables": variables})
+    with xr.open_dataset(run_analysis(analysis, tmp_path / "results", source_dir=tmp_path), engine="h5netcdf") as ds:
+        sc, hist = ds["observation__sc"].load(), ds["observation__hist"].load()
+    np.testing.assert_array_equal(sc.values, MATRIX)
+    assert sc.sel(node_i="L.B", node_j="R.A") == 1.0
+    assert sc.attrs["description"] == "Streamlines"
+    np.testing.assert_array_equal(hist.values, [4, 0, 2, 1])
+    assert hist.dtype.kind == "i" and hist["bin"].values.tolist() == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "variable, error, match",
+    [
+        ({"sheet": "absent", "dims": ["bin"]}, KeyError, "absent"),
+        ({"dims": ["bin"]}, ValueError, "`sheet`"),
+        ({"sheet": "weights", "dims": ["node"]}, ValueError, r"shape \(3, 3\)"),
+        ({"sheet": "counts", "dims": ["bin"], "column": "x"}, ValueError, "`column`"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"bin": {"sheet": "regions"}}}, ValueError, "holds 4 along it"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"bin": {"sheet": "repeated"}}}, ValueError, "repeats a label"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"node": {"positional": True}}}, ValueError, "not among its dims"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"bin": {"column": "x"}}}, ValueError, "by one of"),
+        (
+            {"sheet": "counts", "dims": ["bin"], "index": {"bin": {"sheet": "regions", "positional": True}}},
+            ValueError,
+            "by one of",
+        ),
+    ],
+)
+def test_an_archive_mapping_the_file_cannot_satisfy_is_refused(archive, variable, error, match):
+    with pytest.raises(error, match=match):
+        import_table(archive, [{"name": "v", **variable}])
+
+
+def test_an_archive_array_takes_the_labels_a_reference_carries(archive):
+    labels = np.array(["a", "b", "c", "d"])
+    read = import_table(archive, [{"name": "hist", "sheet": "counts", "dims": ["bin"], "index": {"bin": {"labels": labels}}}])
+    assert read["hist"].sel(bin="c") == 2
+
+
+def test_an_archive_of_pickled_objects_is_refused(tmp_path):
+    """Loading a pickle runs what it holds, so a fetched archive with an object array is never read."""
+    np.savez(tmp_path / "objects.npz", objects=np.array([{}], dtype=object))
+    with pytest.raises(ValueError, match="allow_pickle"):
+        import_table(tmp_path / "objects.npz", [{"name": "v", "sheet": "objects", "dims": ["k"]}])
 
 
 def _table_analysis(workbook, **table):

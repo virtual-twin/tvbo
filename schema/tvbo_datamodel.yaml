@@ -2335,7 +2335,7 @@ classes:
                 description: "Path of the file inside the zip archive at `url`; absent where the address gives the file itself."
             format:
                 range: string
-                description: "Key of the importer that reads the file, as the export registry names it (``table`` reads ``.xlsx``, ``.csv`` and ``.tsv``). Unset takes the importer its suffix names."
+                description: "Key of the importer that reads the file, as the export registry names it (``table`` reads ``.xlsx``, ``.csv``, ``.tsv`` and ``.npz``). Unset takes the importer its suffix names."
             digest:
                 range: Digest
                 multivalued: true
@@ -2364,7 +2364,7 @@ classes:
                 required: true
                 description: "The name the array is written under, ``observation__<name>`` in the container; unique among the table's variables."
             sheet:
-                description: "The workbook sheet the array is on; a delimited text file holds one table and takes none."
+                description: "The workbook sheet the array is on, or the name of the array in a NumPy archive; a delimited text file holds one table and takes none."
             range:
                 description: "The block of the sheet holding the array's table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; read as pandas reads it with ``skiprows``, ``nrows`` and ``usecols``, a blank row inside it included, and refusals name the sheet's own rows. Within a range, a whole block whose columns are labelled by position may leave the headers after its first column blank, as long as each such column holds a cell. Absent, the table starts in cell A1 and runs to the sheet's last cell."
         attributes:
@@ -2400,7 +2400,7 @@ classes:
                 description: "Unit of the labels, written on the coordinate."
             sheet:
                 description: >-
-                    The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: "Figure 5a_freq_Hz", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. Refused: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim.
+                    The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: "Figure 5a_freq_Hz", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. In a NumPy archive it is the name of the one-dimensional array holding the labels, and stands without `column`. Refused in a workbook: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim.
             range:
                 description: "The block holding the table whose `column` labels the dim by position, an A1 range whose first row is its header, as `TableVariable.range` reads it: of `sheet`, or of the variable's own sheet where no `sheet` is given."
         attributes:

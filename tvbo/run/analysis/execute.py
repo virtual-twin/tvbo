@@ -16,6 +16,7 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 
+from tvbo.common.files import written_whole
 from tvbo.run.analysis.arguments import kwargs_of, reference_context
 from tvbo.run.analysis.container import as_dataset, container_path
 from tvbo.run.analysis.declared import (
@@ -117,7 +118,8 @@ def run_analysis(
         record["table"] = {"source": str(slot_of(table, "source")), "digest": {"SHA-256": sha256}}
     if located is not None:
         record["environment"] = located
-    sidecar_path(path).write_text(yaml.safe_dump(record, sort_keys=False))
+    with written_whole(sidecar_path(path)) as part:
+        part.write_text(yaml.safe_dump(record, sort_keys=False))
     return path
 
 
