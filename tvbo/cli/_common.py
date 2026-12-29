@@ -48,8 +48,8 @@ def fetched(ctx: typer.Context, spec: str) -> str:
         return spec
     import requests
 
+    from tvbo.common.addresses import without_credentials
     from tvbo.common.files import written_whole
-    from tvbo.run.provenance import without_credentials
 
     address = without_credentials(spec)
     try:
