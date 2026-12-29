@@ -23,3 +23,5 @@ fc[7, 3] = fc[7, 4] = fc[7, 5] = 0.9     # smile bottom
 net = Network.from_matrix(sc=sc, fc=fc, primary_weight="sc")
 net.plot_overview()
 ```
+
+The weights are the layer called `weight` and the tract lengths the layer called `length`. A network that names them otherwise says so: `primary_weight="sc"` here, and `primary_length="sc_length"` for tract lengths kept as `sc_length`.
