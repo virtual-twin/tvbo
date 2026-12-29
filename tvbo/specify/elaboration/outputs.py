@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from tvbo.specify.elaboration.distributions import samples_over_time
+from tvbo.specify.elaboration.optimization import loss_observations
+from tvbo.specify.elaboration.pipeline import TVB_MONITORS, functions_by_name, names_read, observations_by_name, source_names
 from tvbo.specify.records import as_list, keyed_items, slot_of
 
 RESULT_SECTIONS = {
@@ -92,6 +94,8 @@ def get_recorded_variable_names(model: Any, experiment: Any = None) -> tuple[lis
       * model.output entries that are derived (auxiliary) variables, and
       * derived variables referenced as the ``source`` of any experiment observation (so observations of auxiliaries work without requiring users to also list them in ``model.output``).
 
+    Those the loss of a fit reads (:func:`loss_derived_variables`) stand first, so the solve inside the loss records the head of this layout alone and every observation finds its variables at the same positions in both.
+
     Returns ``(state_names, recorded_aux, all_var_names)`` where ``all_var_names`` is the runtime ordering on axis 1 of ``solution.ys`` / ``result.data`` and matches ``solution.variable_names`` produced by tvboptim >= 0.2.7.
 
     Args:
@@ -120,9 +124,37 @@ def get_recorded_variable_names(model: Any, experiment: Any = None) -> tuple[lis
                 src_name = str(getattr(src, "name", src))
                 if src_name in aux_names and src_name not in requested_aux:
                     requested_aux.append(src_name)
+        read_by_loss = loss_derived_variables(experiment, requested_aux)
+        requested_aux.sort(key=lambda name: name not in read_by_loss)
 
     all_var_names = state_names + requested_aux
     return state_names, requested_aux, all_var_names
+
+
+def reads_by_position(obs: Any) -> bool:
+    """Whether *obs* addresses the recorded variables by their positions: it declares no source and so reads the whole trajectory, it hands its external monitor a ``voi``, or its monitor is a class of another library than TVB, which receives every recorded variable. A monitor of TVB is handed the positions of its observation's sources, or the observation's pipeline computes in its place."""
+    reference = slot_of(obs, "class_reference")
+    arguments = as_list(slot_of(reference, "constructor_args"))
+    if not source_names(obs) or any(str(slot_of(argument, "name")) == "voi" for argument in arguments):
+        return True
+    return reference is not None and str(slot_of(reference, "module")) != TVB_MONITORS
+
+
+def loss_derived_variables(experiment: Any, recorded: Sequence[str]) -> list[str]:
+    """Those of the *recorded* derived variables an observation the loss of *experiment*'s fit reads (:func:`tvbo.specify.elaboration.optimization.loss_observations`) names, which the solve inside the loss records beside the states.
+
+    An observation that reads by position (:func:`reads_by_position`) needs the layout as it stands, so all of *recorded* is returned where the loss reads one, or where leaving variables out would move any that one reads.
+    """
+    if not recorded:
+        return []
+    functions = functions_by_name(experiment)
+    observations = observations_by_name(experiment)
+    in_loss = loss_observations(experiment)
+    named = {name for observation in in_loss for name in names_read(observations[observation], functions)}
+    read = [name for name in recorded if name in named]
+    positional = {name for name, obs in observations.items() if slot_of(obs, "analysis") is None and reads_by_position(obs)}
+    keep_layout = bool(positional) and (bool(positional & in_loss) or read != list(recorded[: len(read)]))
+    return list(recorded) if keep_layout else read
 
 
 def _state_recomputable_derived(model: Any) -> set[str]:

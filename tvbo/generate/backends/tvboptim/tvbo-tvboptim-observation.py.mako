@@ -145,8 +145,8 @@ class ${monitor.class_name}(eqx.Module):
         _pad = ${monitor.warmup} - min(_n_settle, ${monitor.warmup})
         _win, _wt = _data[_cut:], (result.time[_cut:] if getattr(result, "time", None) is not None else None)
         if _pad:
-            # A carried warm-up is the history the window continues; without one the class opens on zeros, as at t = 0.
-            _head = jnp.zeros((_pad,) + _win.shape[1:], _win.dtype) if self._warmup is None else self._warmup[-_pad:].astype(_win.dtype)
+            # A carried warm-up is the history the window continues, cut to the variables the window records, the head of those a settle records; without one the class opens on zeros, as at t = 0.
+            _head = jnp.zeros((_pad,) + _win.shape[1:], _win.dtype) if self._warmup is None else self._warmup[-_pad:, : _win.shape[1]].astype(_win.dtype)
             _win = jnp.concatenate([_head, _win], axis=0)
             if _wt is not None:
                 _wt = jnp.concatenate([_wt[:1] - jnp.arange(_pad, 0, -1) * ${settle['dt']}, _wt], axis=0)

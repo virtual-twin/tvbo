@@ -56,6 +56,7 @@ _TOPICS = (
     fits.operating_point,
     functions.declared_functions,
     functions.objective,
+    functions.loss_solve,
     fits.fit_stages,
     posteriors.inference_priors,
     posteriors.population_monte_carlo,

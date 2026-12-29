@@ -111,7 +111,7 @@ from tvbo.generate.backends.tvboptim.program.fits import axis_value
             stage_results['${refine['name']}'] = OptimizationResult(
                 name='${refine['name']}',
                 state=fitted_params,
-                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
+                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${recorded_variable_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=${refine['max_steps']},
                 hyperparameters=Bunch(learning_rate=${refine['learning_rate']}, optimizer=${repr(refine['optimizer'])}, max_steps=${refine['max_steps']}),
                 starts=_starts, seeds=_refine_rows, pareto=_pareto, pareto_X=_pareto_X,

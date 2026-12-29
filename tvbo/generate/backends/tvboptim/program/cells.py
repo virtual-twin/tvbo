@@ -9,8 +9,8 @@ from tvbo.generate.backends.tvboptim.literals import max_of, observed_code, time
 from tvbo.generate.backends.tvboptim.program.parameters import noise_draw
 from tvbo.generate.backends.tvboptim.starts import refuse_trial_starts_under_algorithms
 from tvbo.generate.backends.tvboptim.stream_periods import streaming_block_size
-from tvbo.specify.elaboration.observation_axes import TRAJECTORY_DIMS, observable_dims
-from tvbo.specify.elaboration.pipeline import observation_closure, pipeline_stage_is_host
+from tvbo.specify.elaboration.observation_axes import TRAJECTORY_DIMS, observable_dims, observation_closure
+from tvbo.specify.elaboration.pipeline import pipeline_stage_is_host
 from tvbo.specify.records import as_list, value_of
 
 
@@ -69,7 +69,7 @@ def _computed(sweep: dict, known) -> dict[str, Any]:
     refuse_unread_by_linear_response(
         f"exploration {sweep['name']!r}",
         {axis["label"]: axis["path"] for axis in sweep["axes"]},
-        linear_responses(known.all_observations, known.derived_observation_names & {*reads}),
+        linear_responses(known.experiment, known.derived_observation_names & {*reads}),
     )
     reads_analysis = bool(known.analyses_behind(reads))
     recorded = [name for name in sweep["record"] if name not in known.analysis_observations_dict]
@@ -80,7 +80,7 @@ def _computed(sweep: dict, known) -> dict[str, Any]:
     )
     folded = known.stream_plan["names"]
     whole = all(a.get("obs") not in folded or a.get("key") in (None, "data") for a in sweep["observable_args"])
-    closure = [] if streams else sorted(observation_closure(known.all_observations, recorded))
+    closure = [] if streams else sorted(observation_closure(known.experiment, recorded))
     stages = [stage for name in closure for stage in getattr(known.all_observations.get(name), "pipeline", None) or []]
     record_on_host = any(map(pipeline_stage_is_host, stages))
     hands_opening = known.has_transient and not streams and reads_analysis
@@ -110,6 +110,7 @@ def _score(sweep: dict, known) -> dict[str, Any]:
     derived = names & {*known.derived_observation_names}
     simulated = (names & {*known.observation_names}) - {*known.network_observation_names} - derived
     folded = known.stream_plan["names"]
+    reached = observation_closure(known.experiment, names)
 
     def argument(given: dict, streamed: bool) -> str:
         if "literal" in given:
@@ -130,8 +131,8 @@ def _score(sweep: dict, known) -> dict[str, Any]:
         "folded_score": call(True),
         "scored": sorted(simulated),
         "score_needs_derived": bool(derived),
-        "score_closure": sorted(observation_closure(known.all_observations, derived) & {*known.derived_observation_names}),
-        "score_folds": [n for n in folded if n in observation_closure(known.all_observations, names)] or folded,
+        "score_closure": sorted(observation_closure(known.experiment, derived) & {*known.derived_observation_names}),
+        "score_folds": [n for n in folded if n in reached] or folded,
     }
 
 
