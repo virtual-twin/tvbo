@@ -423,7 +423,7 @@ known = len(printed) - len(unknown)
 rangeless = {}
 for p in unknown:
     counted = r.quantities[p["quantity"]].published.runs is not None
-    reason = "we have no repeated runs that show how far ours varies" if counted else "the original does not say over how many runs it was taken"
+    reason = "ours is not stored run by run, which would show how far it varies" if counted else "the original does not say over how many runs it was taken"
     rangeless.setdefault(reason, []).append(r.quantity_name(p["quantity"]))
 
 def missed(p):
