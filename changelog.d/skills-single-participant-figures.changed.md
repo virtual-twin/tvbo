@@ -1,0 +1,1 @@
+- The skills for replications and reports say that an agent does not open a panel, a composite or a report page that shows the data of a single person: it compares them with a program that prints only sizes and difference measures, judges the drawing on synthetic data, and leaves the look at the real figure to the user.
