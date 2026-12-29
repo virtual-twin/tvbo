@@ -8,7 +8,7 @@ from typing import Any
 
 from tvbo.specify.elaboration.distributions import samples_over_time
 from tvbo.specify.elaboration.optimization import loss_observations
-from tvbo.specify.elaboration.pipeline import TVB_MONITORS, functions_by_name, names_read, source_names
+from tvbo.specify.elaboration.pipeline import TVB_MONITORS, functions_by_name, names_read, observations_by_name, source_names
 from tvbo.specify.records import as_list, keyed_items, slot_of
 
 RESULT_SECTIONS = {
@@ -148,7 +148,7 @@ def loss_derived_variables(experiment: Any, recorded: Sequence[str]) -> list[str
     if not recorded:
         return []
     functions = functions_by_name(experiment)
-    observations = dict(keyed_items(getattr(experiment, "observations", None), "observations"))
+    observations = observations_by_name(experiment)
     in_loss = loss_observations(experiment)
     named = {name for observation in in_loss for name in names_read(observations[observation], functions)}
     read = [name for name in recorded if name in named]

@@ -18,6 +18,7 @@ from tvbo.specify.elaboration.pipeline import (
     is_network_observation,
     is_streaming,
     names_read,
+    observations_by_name,
     parse_reference,
     pipeline_step_name,
     renders_equation,
@@ -415,11 +416,10 @@ def observations_read(obs: Any, obs_by_name: Mapping[str, Any], functions: Mappi
     return {r.split(".", 1)[0] for r in refs} & set(obs_by_name)
 
 
-def observation_closure(observations: Mapping, roots: Iterable[str], functions: Mapping[str, Any]) -> set:
-    """*roots* and every observation of *observations* they reach through what each reads (:func:`observations_read`), so an observable traces only what it reads.
-
-    *observations* maps each declared observation's name to its member, *functions* each of the experiment's functions' names to its own.
-    """
+def observation_closure(experiment: Any, roots: Iterable[str]) -> set:
+    """*roots* and every observation of *experiment* they reach through what each reads (:func:`observations_read`), so an observable traces only what it reads."""
+    observations = observations_by_name(experiment)
+    functions = functions_by_name(experiment)
     needed: set = set()
     stack = list(roots)
     while stack:

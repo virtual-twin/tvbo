@@ -255,17 +255,17 @@ ${folded_cells(expl['stream_names'], expl['stream_block'])}
     @jax.jit
 % endif
     def observable_fn(s):
-${render_recorded_observable(expl['record'], derived_observation_names, network_observation_names, list(analysis_observations_dict), only_obs=expl['record_closure'], recorded_var_names=recorded_variable_names, hands_opening=expl['hands_opening'])}
+${render_recorded_observable(expl['record'], derived_observation_names, network_observation_names, list(analysis_observations_dict), only_obs=expl['record_closure'], recorded_var_names=recorded_variable_names, cell=expl['cell'], analysed=expl['analysed'])}
 % elif expl['observable_type'] == 'function_call':
     @jax.jit
     def observable_fn(s):
-        result, settle = _expl_cell(s)
+        ${expl['cell']} = _expl_cell(s)
 % for obs in expl['scored']:
         _${obs} = _warmed(${monitor_class_name(obs)}(), settle)(result)
 % endfor
 % if expl['score_needs_derived']:
         # Compute all observations to get derived observations
-        _all_obs = compute_all_observations(result, s, settle=settle)
+        _all_obs = ${expl['observed']}
 % endif
         return ${expl['score']}
 % if expl['call_streams']:
@@ -288,13 +288,13 @@ ${folded_cells(expl['score_folds'], base_block)}
     # Host pipeline callables cannot trace under jit: jit only the solves.
     _expl_cell_jit = jax.jit(_expl_cell)
     def observable_fn(s):
-        result, settle = _expl_cell_jit(s)
-        return keep_recorded(compute_all_observations(result, s, settle=settle))
+        ${expl['cell']} = _expl_cell_jit(s)
+        return keep_recorded(${expl['observed']})
 % else:
     @jax.jit
     def observable_fn(s):
-        result, settle = _expl_cell(s)
-        return keep_recorded(compute_all_observations(result, s, settle=settle))
+        ${expl['cell']} = _expl_cell(s)
+        return keep_recorded(${expl['observed']})
 % endif
 % if expl['bundle_streams']:
     if _network is not None:
@@ -314,10 +314,10 @@ ${folded_cells(stream_plan['names'], base_block)}
 % else:
     @jax.jit
     def observable_fn(s):
-        result, settle = _expl_cell(s)
+        ${expl['cell']} = _expl_cell(s)
 % if expl['observable'] in derived_observation_names:
         # ${expl['observable']} is computed from other observations, so it has no monitor of its own.
-        obs_result = getattr(compute_all_observations(result, s, settle=settle), '${expl['observable']}', None)
+        obs_result = getattr(${expl['observed']}, '${expl['observable']}', None)
 % else:
         obs_result = _warmed(${monitor_class_name(expl['observable'])}(), settle)(result)
 % endif

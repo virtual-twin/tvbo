@@ -235,6 +235,11 @@ def step_input(declared: Any, names: Sequence[str], outputs: Sequence[Sequence[s
     return None if parse_reference(declared)[0] == "integration" else str(declared).strip()
 
 
+def observations_by_name(experiment: Any) -> dict[str, Any]:
+    """The experiment's observations keyed by name, whichever form the slot holds."""
+    return {str(k): v for k, v in keyed_items(slot_of(experiment, "observations"), "observations")}
+
+
 def functions_by_name(experiment: Any) -> dict[str, Any]:
     """The experiment's functions keyed by name, whichever form the slot holds."""
     return {str(k): v for k, v in keyed_items(slot_of(experiment, "functions"), "functions")}

@@ -3,16 +3,18 @@
 <%namespace name="fn" file="/function-def.mako"/>
 <%namespace name="const" file="/constants.mako"/>
 <%namespace name="search" file="tvbo-tvboptim-search.py.mako"/>
+<%namespace name="inference" file="tvbo-tvboptim-inference.py.mako"/>\
 <%namespace name="sweep" file="tvbo-tvboptim-sweep.py.mako"/>
 <%namespace name="lyap" file="tvbo-tvboptim-lyapunov.py.mako"/>\
 <%namespace name="compact" file="tvbo-tvboptim-compact-coupling.py.mako"/>\
 <%namespace name="delay_carry" file="tvbo-tvboptim-delay-carry.py.mako"/>\
 <%namespace name="events" file="/model-events.mako"/>\
 <%!
-from tvbo.generate.backends.tvboptim.analyses import render_analysis_observations, render_inference
+from tvbo.generate.backends.tvboptim.analyses import render_analysis_observations
 from tvbo.generate.backends.tvboptim.graph import edge_const
 from tvbo.generate.backends.tvboptim.literals import kwargs_code, set_literal
 from tvbo.generate.backends.tvboptim.monitors import monitor_class_name
+from tvbo.generate.backends.tvboptim.program.posteriors import render_inference
 from tvbo.generate.backends.tvboptim.starts import initial_condition_draw, initial_state_key
 from tvbo.specify.elaboration.optimization import optax_optimizer
 from tvbo.specify.records import safe_name
@@ -25,7 +27,7 @@ from tvbo.specify.records import safe_name
 kwargs.get('${name}', None)
 % endif
 </%def>\
-<%def name="forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)">\
+<%def name="forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names, analysis_observations_dict)">\
         observations = Bunch()
 % for obs_name in observation_names:
 % if obs_name in network_observation_names:
@@ -38,8 +40,12 @@ kwargs.get('${name}', None)
 % endif
 % endfor
 
+% if analysis_observations_dict:
+        # Analysis observations operate on the solve or the loss, not on result.data.
+        observations.update(compute_analysis_observations(state, network, settle=result_transient))
+% endif
         # Seeded with the traced values above, so a derived observation reads what a fit would, not an eager recomputation.
-        _all_obs = compute_all_observations(result, state, settle=result_transient, precomputed={_n: observations[_n] for _n in ${repr(sorted(n for n in traced_observation_names if n in observation_names))}})
+        _all_obs = compute_all_observations(result, state, settle=result_transient, precomputed={_n: observations[_n] for _n in ${repr(sorted(set(traced_observation_names) & set(observation_names) | set(analysis_observations_dict)))}})
 % for obs_name in sorted(derived_observation_names):
         observations.${obs_name} = _all_obs.${obs_name}
 % endfor
@@ -155,6 +161,9 @@ from tvbo.run.timing import RunTiming
 % endif
 % if has_inference:
 from tvbo.run.results.optimization import InferenceResult
+% if population_monte_carlo:
+from tvbo.generate.backends.tvboptim.population_monte_carlo import population_monte_carlo
+% endif
 import numpyro
 import numpyro.distributions as dist
 % endif
@@ -965,6 +974,9 @@ def run_simulation(
             reduce=_stream_reduction(${repr(stream_plan['names'])}, dt, settle=_settle_rows(result_transient)),
         )
         _stream_vals = dict(zip(${repr(stream_plan['names'])}, ${timed('integration', '_run_compiled(_stream_fn, state)')}))
+% if analysis_observations_dict:
+        _stream_vals.update(compute_analysis_observations(state, network, settle=result_transient))
+% endif
         observations = Bunch(**_stream_vals)
         _all_obs = compute_all_observations(
             None, state, only=${repr(sorted(derived_observation_names))}, precomputed=_stream_vals)
@@ -981,13 +993,7 @@ def run_simulation(
         % if state_only_aux:
         result = _realign_state_auxiliaries(result, network.params.dynamics)
         % endif
-${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)}
-% endif
-
-        # Analysis observations (operate on the solve/loss, not result.data)
-% if analysis_observations_dict:
-        for _an_name, _an_val in compute_analysis_observations(state, network, settle=result_transient).items():
-            observations[_an_name] = _an_val
+${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names, analysis_observations_dict)}
 % endif
 
     return Bunch(
@@ -1076,7 +1082,7 @@ def _opened_at(network, state):
         _opened.noise.key = state.noise.key
     return _opened
 % endif
-% if (has_explorations or has_algorithms) and has_transient:
+% if (has_explorations or has_algorithms or population_monte_carlo) and has_transient:
 
 
 def _off_tape(tree):
@@ -1217,7 +1223,7 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
     # A `network_obs` entry wins over the module-level constant, so a caller scoring against its own target is not scored against whatever was last bound.
     _no = network_obs or {}
 % for obs_name in sorted(network_observation_names):
-    obs.${obs_name} = _no['${obs_name}'] if '${obs_name}' in _no else ${obs_name}
+    obs.${obs_name} = _no['${obs_name}'] if '${obs_name}' in _no else globals()['${obs_name}']
 % endfor
 
     # Seeded from the in-carry fold, so derived observations need no materialised trajectory.
@@ -1231,6 +1237,22 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
         obs.${obs_name} = _warmed(${monitor_class_name(obs_name)}(), settle)(result)
 % endfor
 
+% if analysis_observations_dict:
+    # Analyses asked for by name and those the derived observations below read, unless the caller handed them in `precomputed`.
+    _asked = {_n for _n in ${repr(sorted(analysis_observations_dict))} if _n in (analysis_names or ()) or _n in (only or ())}
+% if sourced_analyses:
+    if only is None or not ${set_literal(analysis_readers)}.isdisjoint(only):
+        _asked |= ${set_literal(sourced_analyses)}
+% endif
+    _asked -= set(obs)
+    if _asked:
+        if network is None:
+            raise ValueError(f"the analyses {sorted(_asked)}${f', which the observations {analysis_readers} read,' if analysis_readers else ''} are evaluated on the network, and this call hands compute_all_observations no `network`")
+        _analyses = compute_analysis_observations(state, network, settle=settle)
+        for _an_name in _asked:
+            obs[_an_name] = _analyses[_an_name]
+
+% endif
     # Derived observations in dependency order: one whose source is itself derived must follow it, or the guard on its sources is false and it is silently skipped.
 % for derived in derived_observations:
     # ${derived['name']}: ${f"derived from {', '.join(derived['sources'])}" if 'calls' in derived else f"equation over {', '.join(name for name, _ in derived['locals'])}"}
@@ -1259,14 +1281,6 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
 % endif
 % endif
 % endfor
-% if analysis_observations_dict:
-
-    # Evaluated at this call's state, so a per-cell observable records the diagnostic at each swept operating point.
-    if analysis_names:
-        for _an_name, _an_val in compute_analysis_observations(state, network, settle=settle).items():
-            if _an_name in analysis_names:
-                obs[_an_name] = _an_val
-% endif
 
     return obs
 
@@ -1284,7 +1298,7 @@ def compute_analysis_observations(state, network, settle=None):
     diagnostics fully metadata-derived. Analysis solves use a plain solver — the truncation
     window is an optimization knob, not part of these diagnostics."""
     obs = Bunch()
-${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_default, dt, solver_kwargs_str, model=model, time_si_factor=time_si_factor, events=(dict(experiment.events) if experiment.events else {}), op_constraint=operating_point, external_keys=set(external_input_parameters), has_noise=has_noise)}
+${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_default, dt, solver_kwargs_str, model=model, time_si_factor=time_si_factor, events=(dict(experiment.events) if experiment.events else {}), op_constraint=operating_point, external_keys=set(external_input_parameters), has_noise=has_noise, asks_for=asks_for)}
     return obs
 % endif
 
@@ -1619,13 +1633,7 @@ def run_experiment(
         observations = sim_result.observations
 % else:
     if run_main and result is not None:
-${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)}
-
-        # Analysis observations (operate on the solve/loss, not result.data)
-% if analysis_observations_dict:
-        for _an_name, _an_val in compute_analysis_observations(state, network, settle=result_transient).items():
-            observations[_an_name] = _an_val
-% endif
+${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names, analysis_observations_dict)}
     else:
         observations = None
 % endif
@@ -1915,6 +1923,9 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endfor
                         post_model_fn=post_model_fn,
                         post_state=post_state,
+% if sourced_analyses:
+                        network=network,
+% endif
 % if algo.window:
 % for src_obs in algo.window.sources:
                         ${src_obs}_buffer=_stage_${src_obs}_buffer,
@@ -1993,6 +2004,9 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endfor
                     post_model_fn=post_model_fn,
                     post_state=post_state,
+% if sourced_analyses:
+                    network=network,
+% endif
 % if algo.window:
 % for src_obs in algo.window.sources:
                     ${src_obs}_buffer=${handed_on(algo, f'{src_obs}_buffer')},
@@ -2044,8 +2058,21 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                 # With no base result, a shell carries the tuned diagnostics so they persist like any other observation.
                 main_result = SimulationResult(state_names=${recorded_variable_names})
                 results.integration = main_result
+% if sourced_analyses:
+            _tuned = getattr(getattr(algo_result, 'post_tuning', None), 'observations', None) or {}
+            _tuned_diagnostics = Bunch() if _tuned.keys() >= ${set_literal(analysis_observations_dict)} else compute_analysis_observations(algo_result.state, network, settle=result_transient)
+% else:
             _tuned_diagnostics = compute_analysis_observations(algo_result.state, network, settle=result_transient)
+% endif
             main_result.observations.update(SimulationResult(observations=_tuned_diagnostics, nodes=region_labels, observation_dims=_OBSERVATION_DIMS).observations)
+% if sourced_analyses:
+            # An observation that reads an analysis may read the simulation too, so it is the one the evaluation after tuning took, with the analyses it read.
+            for _n in ${repr(sourced_analyses + analysis_readers)}:
+                if _n in _tuned:
+                    main_result.observations[_n] = _tuned[_n]
+                elif _n in ${set_literal(analysis_readers)} and main_result.observations.pop(_n, None) is not None:
+                    logger.warning(f"{_n} is left out: it reads an analysis, and no evaluation after tuning took it at the tuned parameters")
+% endif
 % endif
     % endif
 
@@ -2197,7 +2224,7 @@ ${search.refine_body(refine_info)}\
 
             # Run simulation with fitted parameters from this stage
             _post_${stage['name']} = _run_compiled(_opt_model_fn, _fitted_${stage['name']})
-            _post_${stage['name']}_obs = compute_all_observations(_post_${stage['name']}, _fitted_${stage['name']})
+            _post_${stage['name']}_obs = compute_all_observations(_post_${stage['name']}, _fitted_${stage['name']}${hands_network})
 
             # Use OptimizationResult for each stage
             _stage_hyperparams = Bunch(
@@ -2264,7 +2291,7 @@ ${search.refine_body(refine_info)}\
             _starts = starts_result(_fitted_lanes, _lane_record, ${repr([fp['path'] for fp in starts_info['free_parameters']])}, _start_values, ${starts_info['repetitions']})
             fitted_params = select_lane(_fitted_lanes, ${repr([fp['path'] for fp in starts_info['free_parameters']])}, _starts.selected_lane${', key=_lane_keys[_starts.selected_lane]' if has_noise else ''})   # simulated under the noise its fit integrated with
             post_optimization = _run_compiled(_opt_model_fn, fitted_params)
-            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params${hands_network})
             _opt_name = '${loss_name}'
             _opt_result = OptimizationResult(
                 name=_opt_name,
@@ -2308,7 +2335,7 @@ ${search.refine_body(refine_info)}\
             post_optimization = _run_compiled(_opt_model_fn, fitted_params)
 
             # Compute ALL observations from post-optimization simulation
-            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params${hands_network})
 
             # Store optimization result using OptimizationResult class
             _opt_name = '${loss_name}'
@@ -2330,7 +2357,7 @@ ${search.refine_body(refine_info)}\
 % if trajectory_observations:
             _iterate_model_fn = _opt_model_fn  # traced under jax.lax.map, so compiled with the batch
             def _observe_iterate(_s):
-                return compute_all_observations(_iterate_model_fn(_s), _s, only=${set_literal(trajectory_closure)})
+                return compute_all_observations(_iterate_model_fn(_s), _s, only=${set_literal(trajectory_closure)}${hands_network})
 
             _n_iterates = len(_opt_result.state_trajectory or ())
             _log(f"  Simulating {_n_iterates} saved iterates for ${', '.join(trajectory_observations)}...")
@@ -2349,9 +2376,13 @@ ${search.refine_body(refine_info)}\
 
     % if has_inference:
     if mode in ('inference', 'all'):
-        _log("STEP 5: Running Bayesian inference (MCMC)...")
+        _log("STEP 5: Running Bayesian inference...")
 % for _inf in inference_list:
-${render_inference(_inf, coupling_keys, set(external_input_parameters), set(derived_observation_names), set(network_observation_names))}
+% if str(_inf.name) in population_monte_carlo:
+${inference.population_monte_carlo_body(population_monte_carlo[str(_inf.name)], has_noise, has_transient)}
+% else:
+${render_inference(_inf, inference_priors[str(_inf.name)], set(derived_observation_names), set(network_observation_names), asks_for)}
+% endif
 % endfor
         _log(f"  Inference complete. Posteriors: {list(results.get('inferences', Bunch()).keys())}")
     % endif

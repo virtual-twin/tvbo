@@ -400,7 +400,7 @@ class OptimizationResult(Extras):
 
 
 class InferenceResult(Extras):
-    """Result of Bayesian inference (MCMC posterior over parameters).
+    """Result of Bayesian inference (posterior over parameters).
 
     Attributes:
     ----------
@@ -410,21 +410,34 @@ class InferenceResult(Extras):
         Posterior samples keyed by parameter dotted-name (the ``priors`` keys), each an array of length ``num_samples`` (× ``num_chains``).
     diagnostics : dict
         Sampler diagnostics (per-parameter ``mean``/``std``/``r_hat``/``n_eff`` etc., as returned by ``numpyro.diagnostics.summary``).
+    weights : array or None
+        Normalised weight of each draw, None where the draws count equally.
+    distance : array or None
+        Distance to the data of each draw of a likelihood-free sampler.
+    history : dict
+        What a sampler that works in generations recorded per generation, keyed by quantity.
     """
 
-    def __init__(self, name=None, posterior=None, diagnostics=None, **kwargs):
+    def __init__(self, name=None, posterior=None, diagnostics=None, weights=None, distance=None, history=None, **kwargs):
         self.name = name
         self.posterior = posterior or {}
         self.diagnostics = diagnostics or {}
+        self.weights = weights
+        self.distance = distance
+        self.history = history or {}
         self._extras = kwargs
 
     def mean(self):
-        """Posterior mean per parameter."""
-        return {k: float(np.asarray(v).mean()) for k, v in self.posterior.items()}
+        """Posterior mean per parameter, weighted where the draws carry weights."""
+        return {k: float(np.average(np.asarray(v), weights=self.weights)) for k, v in self.posterior.items()}
 
     def std(self):
-        """Posterior standard deviation per parameter."""
-        return {k: float(np.asarray(v).std()) for k, v in self.posterior.items()}
+        """Posterior standard deviation per parameter, weighted where the draws carry weights."""
+        mean = self.mean()
+        return {
+            k: float(np.average((np.asarray(v) - mean[k]) ** 2, weights=self.weights) ** 0.5)
+            for k, v in self.posterior.items()
+        }
 
     def __repr__(self):
         return f"InferenceResult(name={self.name!r}, params={list(self.posterior)})"

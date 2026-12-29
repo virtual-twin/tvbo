@@ -124,12 +124,12 @@ class TvboptimAdapter(BaseAdapter):
         The saved iterates are simulated under one JAX map, so every observation in the closure has to trace, and one whose pipeline runs a host callable is refused. Whether the fit can be observed at its iterates at all is checked by `elaborate`.
         """
         from tvbo.specify.elaboration.observation_axes import observation_closure
-        from tvbo.specify.elaboration.pipeline import functions_by_name, pipeline_stage_is_host
+        from tvbo.specify.elaboration.pipeline import observations_by_name, pipeline_stage_is_host
 
         fits = keyed_items(self.experiment.optimizations, "optimizations")
         names = [str(o) for o in (getattr(fits[0][1], "trajectory_observations", None) or [])] if fits else []
-        observations = dict(keyed_items(self.experiment.observations, "observations"))
-        closure = sorted(observation_closure(observations, names, functions_by_name(self.experiment)))
+        observations = observations_by_name(self.experiment)
+        closure = sorted(observation_closure(self.experiment, names))
         host = sorted(
             {
                 n

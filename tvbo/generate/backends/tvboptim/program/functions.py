@@ -48,7 +48,12 @@ def objective(loss_functions, network_observation_names, dataset_reconcile_indic
         {argument["kwarg_name"] for loss in loss_functions for argument in loss["args"] if argument["type"] == "runtime"}
     )
     if not loss_functions:
-        return {"loss_name": "optimization", "loss_call": None, "loss_over": None, "runtime_kwargs_needed": handed}
+        return {
+            "loss_name": "optimization",
+            "loss_call": None,
+            "loss_over": None,
+            "runtime_kwargs_needed": handed,
+        }
     loss = loss_functions[0]
     shared = next((a["obs_name"] for a in loss["args"] if a.get("obs_name") in dataset_reconcile_indices), None)
 

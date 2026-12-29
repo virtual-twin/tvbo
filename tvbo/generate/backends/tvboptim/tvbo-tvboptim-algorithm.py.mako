@@ -21,7 +21,11 @@ from tvbo.generate.backends.tvboptim.stages import first_full_window
 % endif
 
 % for algo in tunings:
-<% window, clock, best, sources = algo.window, algo.clock, algo.selection, algo.window.sources if algo.window else [] %>
+<%
+    window, clock, best, sources = algo.window, algo.clock, algo.selection, algo.window.sources if algo.window else []
+    # An analysis settles from the state it is given, so it takes the opening the evaluated window ran from, not the one the tuning stopped at.
+    evaluated = '_post_state if post_state is not None else state' if sourced_analyses else 'state'
+%>
 def run_${algo.name}(
     state: Any,
     model_fn: Callable,
@@ -35,6 +39,9 @@ def run_${algo.name}(
 % endfor
     post_model_fn: Callable = None,
     post_state: Any = None,
+% if sourced_analyses:
+    network: Any = None,  # what the analyses behind the post-tuning observations are evaluated on
+% endif
     run_post_tuning: bool = True,  # set False when called as a nested inner loop
 % if algo.wall_time_budget is not None:
     evaluate_on_stop: bool = False,  # evaluate the tuned model when the budget stops this call, as a staged caller asks of every stage
@@ -427,7 +434,7 @@ ${handed_rows(src_obs, '_take')}\
                 ${repr(stream_plan['names'])}, _streamed if isinstance(_streamed, (tuple, list)) else (_streamed,))}
             post_tuning = None
             post_tuning_observations = compute_all_observations(
-                None, state,
+                None, ${'_post_state, network=network' if sourced_analyses else 'state'},
                 only=${set_literal(list(stream_plan['names']) + list(stream_plan['deliverables']))}, precomputed=_stream_vals,
 % if algo.inputs:
                 network_obs={${', '.join("'%s': %s" % (n, n) for n in algo.inputs)}},
@@ -455,10 +462,10 @@ ${handed_rows(src_obs, '_take')}\
 % if algo.inputs:
         # Scores against this call's `${', '.join(algo.inputs)}`, since the module-level default would score a per-subject run against the wrong target.
         post_tuning_observations = compute_all_observations(
-            post_tuning, state,
-            network_obs={${', '.join("'%s': %s" % (n, n) for n in algo.inputs)}}${', settle=_post_settle' if has_transient else ''})
+            post_tuning, ${evaluated},
+            network_obs={${', '.join("'%s': %s" % (n, n) for n in algo.inputs)}}${', settle=_post_settle' if has_transient else ''}${hands_network})
 % else:
-        post_tuning_observations = compute_all_observations(post_tuning, state${', settle=_post_settle' if has_transient else ''})
+        post_tuning_observations = compute_all_observations(post_tuning, ${evaluated}${', settle=_post_settle' if has_transient else ''}${hands_network})
 % endif
 % endif
     else:

@@ -118,14 +118,23 @@ def _listed(names) -> str:
 
 
 def _refuse_noise(reference, owner, leaf, path, known) -> None:
+    refuse_noise_without_one_amplitude(f"exploration axis '{reference}'", known)
+
+
+def refuse_noise_without_one_amplitude(subject: str, known) -> None:
+    """Refuse *subject*, which sets the noise amplitude of the run, where the experiment declares no noise or drives its states at several.
+
+    Raises:
+        ValueError: Naming *subject* and which of the two it is.
+    """
     if not known.has_noise:
         raise ValueError(
-            f"exploration axis '{reference}': this experiment declares no noise, so there is no amplitude to sweep. Declare a noise sigma on a state variable (or on the integration) to sweep it."
+            f"{subject}: this experiment declares no noise, so there is no amplitude to vary. Declare a noise sigma on a state variable (or on the integration) to vary it."
         )
     if len(set(known.noise_sigma_targeted)) > 1:
         raise ValueError(
-            f"exploration axis '{reference}': this experiment declares a HETEROGENEOUS noise amplitude ({known.noise_sigma_per_state}), and one swept scalar would overwrite that whole per-state profile: "
-            "every targeted state would be driven at the same amplitude, silently answering a different question than the one declared. Sweep a scale factor, or declare one sigma shared by every targeted state variable."
+            f"{subject}: this experiment declares a HETEROGENEOUS noise amplitude ({known.noise_sigma_per_state}), and one scalar would overwrite that whole per-state profile: "
+            "every targeted state would be driven at the same amplitude, silently answering a different question than the one declared. Vary a scale factor, or declare one sigma shared by every targeted state variable."
         )
 
 

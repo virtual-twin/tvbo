@@ -36,7 +36,7 @@ from tvbo.generate.backends.tvboptim.program.fits import axis_value
         _space = Space(_batch, mode='zip')
         @jax.jit
         def _obj_fn(_s):
-            _oa = compute_all_observations(model_fn(_s), _s)
+            _oa = compute_all_observations(model_fn(_s), _s${', network=_network' if sourced_analyses else ''})
             return Bunch(${', '.join(f'{name}=_obs_data(_oa.{name})' for name in objs)})
         _n_pmap, _n_vmap = device_split(${repr(expl['n_parallel'])}, _X.shape[0])
         # One gather for the whole population: the execution already returns it stacked, and pulling it apart per individual costs a device round trip each, once per generation.
@@ -91,7 +91,7 @@ from tvbo.generate.backends.tvboptim.program.fits import axis_value
 % endif
 % endfor
                 _final, _ = _refine_opt.run(_s, max_steps=${refine['max_steps']}, chunk_size=${refine['max_steps']}, mode='${refine['opt_mode']}')
-                _oa = compute_all_observations(model_fn(_final), _final)
+                _oa = compute_all_observations(model_fn(_final), _final${hands_network})
                 return Bunch(${', '.join(f'{name}={value}' for name, value in refine['recorded'].items())})
             _n_pmap, _n_vmap = device_split(${n_workers}, len(_pareto_X))
             _refine_rows = list(ParallelExecution(_optimize_from_seed, Space(_seed, mode='zip'), n_pmap=_n_pmap, n_vmap=_n_vmap).run())
@@ -107,7 +107,7 @@ from tvbo.generate.backends.tvboptim.program.fits import axis_value
             fitted_params.${fp['path']} = jnp.asarray(_refine_rows[_starts.selected_lane].${fp['name']}_final)
 % endfor
             post_optimization = _run_compiled(model_fn, fitted_params)
-            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params${hands_network})
             stage_results['${refine['name']}'] = OptimizationResult(
                 name='${refine['name']}',
                 state=fitted_params,

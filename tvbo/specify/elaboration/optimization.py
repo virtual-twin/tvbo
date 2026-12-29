@@ -10,7 +10,7 @@ from typing import Any
 
 from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.observation_axes import observation_closure
-from tvbo.specify.elaboration.pipeline import functions_by_name, spells_literal
+from tvbo.specify.elaboration.pipeline import observations_by_name, spells_literal
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -351,8 +351,8 @@ def loss_observations(experiment: Any) -> set[str]:
     losses = fit_losses(experiment)
     if not losses:
         return set()
-    observations = dict(keyed_items(experiment.observations, "observations"))
-    return observation_closure(observations, losses[0]["obs_refs"], functions_by_name(experiment)) & set(observations)
+    observations = observations_by_name(experiment)
+    return observation_closure(experiment, losses[0]["obs_refs"]) & set(observations)
 
 
 def fitted_dims(entry: dict) -> tuple:

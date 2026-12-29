@@ -1,13 +1,15 @@
-"""The analyses a program computes from its run: gradients, linear responses, Lyapunov exponents, adiabatic sweeps and posteriors."""
+"""The analyses a program computes from its run: gradients, linear responses, Lyapunov exponents and adiabatic sweeps."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.axes import ANALYSIS_OUTPUTS
 from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
-from tvbo.generate.backends.tvboptim.literals import observed_code, set_literal
+from tvbo.generate.backends.tvboptim.literals import set_literal
 from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.observation_axes import observation_closure
+from tvbo.specify.elaboration.pipeline import observations_by_name
 from tvbo.specify.elaboration.values import to_numeric
 from tvbo.specify.records import keyed_items, slot_of
 
@@ -60,7 +62,7 @@ def resolve_optimizer_mode(integration: Any) -> str:
 def resolve_config_access(dotted: str, coupling_keys: set[str], external_keys: set[str] = frozenset()) -> str | None:
     """State-config path for a `<scope>.<param>` reference, or None for an empty one.
 
-    The addressing grammar shared by analysis ``wrt`` and inference ``priors``; :func:`parameter_keypath` owns the grammar itself, so a reference means the same thing whether it is fitted, swept, ramped or given a prior. ``external_keys`` are stimulus/external-input event names (the keys of the network's ``external_input`` dict, e.g. ``stimulus``).
+    The addressing grammar of an analysis ``wrt``; :func:`parameter_keypath` owns the grammar itself, so a reference means the same thing whether it is fitted, swept, ramped or given a prior. ``external_keys`` are stimulus/external-input event names (the keys of the network's ``external_input`` dict, e.g. ``stimulus``).
     """
     if not dotted:
         return None
@@ -135,6 +137,40 @@ def symbol_rows(ctx: dict, matrix) -> list[str]:
     return [f"[{', '.join(symbol_code(ctx, entry) for entry in row)}]" for row in matrix.tolist()]
 
 
+LINEAR_RESPONSE_TYPES = frozenset({"covariance", "psd", "fisher", "stability"})
+"""The analysis types evaluated on the model linearised at its operating point."""
+
+
+def linear_responses(experiment: Any, names: Iterable[str]) -> list[str]:
+    """The linear-response analyses of *experiment* that *names* read, sorted."""
+    observations = observations_by_name(experiment)
+    return sorted(
+        name
+        for name in observation_closure(experiment, names)
+        if str(getattr(getattr(observations.get(name), "analysis", None), "type", None)) in LINEAR_RESPONSE_TYPES
+    )
+
+
+def refuse_unread_by_linear_response(subject: str, moved: Mapping[str, str], analyses: list[str]) -> None:
+    """Refuse *subject* where a quantity it moves is not read by the linear response behind *analyses*, so that a value constant along it is never taken for a result. *moved* holds the state path of each quantity by its declared reference; the linear response reads the parameters and the declared initial state of the model, both under ``dynamics.``, and the connection weights.
+
+    Raises:
+        ValueError: Naming what is moved and the analyses that would not follow it.
+    """
+    unread = [name for name, path in moved.items() if not path.startswith("dynamics.") and path != "graph.weights"]
+    if unread and analyses:
+        raise ValueError(
+            f"{subject} varies {unread}, which the linear response behind {analyses} does not follow: it reads the parameters of the model and the connection weights only. Vary a parameter of the model instead, such as a gain on its coupling input."
+        )
+
+
+def _one_of(name: str, setting: str, value: Any, choices: tuple[str, ...]) -> str:
+    """*value* as text, refused where the analysis *name* cannot take it for its *setting*."""
+    if str(value) not in choices:
+        raise ValueError(f"analysis {name!r} declares `{setting}: {value}`, which is none of {', '.join(choices)}")
+    return str(value)
+
+
 def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
     """Resolve the linear-response analysis observations (covariance / psd / fisher) into the spec the ``lr_analysis_block`` Mako orchestrator emits — resolution only, no code strings. Provides the operating-point symbol layout (:func:`linear_response_context`), each observable's parameters, the Fisher stimulus (event → per-node target ``nodes`` + a heterogeneous-variable linearisation context), and — for a constraint-defined (Deco FIC) operating point — the unfolded constraint expression. The template owns the structure and orchestration.
 
@@ -146,8 +182,14 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
         observable_terms,
     )
 
-    ctx = linear_response_context(model)
+    cexpr = constraint_expr(model, str(op_constraint["constraint_variable"])) if op_constraint else None
+    ctx = linear_response_context(model, cexpr)
     settle_dt = min(0.1, float(dt)) if dt else 0.1
+
+    def _observed(settings):
+        """The observation row of the declared `observable` of an analysis, None where it reads the first state variable."""
+        return None if settings.get("observable") is None else observable_terms(model, str(settings["observable"]))
+
     obs_specs: list[dict[str, Any]] = []
     for name, aobs in lr_obs.items():
         an = aobs.analysis
@@ -155,14 +197,13 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
         p = analysis_settings(an, name)
         if atype == "covariance":
             # `sigma` states a UNIFORM noise amplitude; omitting it takes the per-state amplitudes the model declares (ctx['noise']). `observable` names the declared quantity whose covariance is wanted — a state variable or any derived variable, so the response can be read out through a declared cascade (BOLD) rather than off the state vector. Omitting it keeps the first state block.
-            observable = p.get("observable")
             obs_specs.append(
                 {
                     "type": "covariance",
                     "name": name,
                     "sigma": None if p.get("sigma") is None else float(p["sigma"]),
-                    "observable": None if observable is None else str(observable),
-                    "observable_terms": None if observable is None else observable_terms(model, str(observable)),
+                    "observable": p.get("observable"),
+                    "observable_terms": _observed(p),
                     "return": str(p.get("return", "covariance")),
                 }
             )
@@ -175,11 +216,13 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
                     "f_lo": float(p.get("f_lo", 0.1)),
                     "f_hi": float(p.get("f_hi", 50.0)),
                     "n_freq": int(p.get("n_freq", 128)),
+                    "spacing": _one_of(name, "spacing", p.get("spacing", "log"), ("log", "linear")),
                 }
             )
         elif atype == "stability":
-            # Leading real part of the operating-point Jacobian's spectrum (branch stability).
-            obs_specs.append({"type": "stability", "name": name})
+            # `mode` is the real part of the mode, `amplitude` its magnitude, which also shows the nodes that follow with a lag.
+            shown = _one_of(name, "return", p.get("return", "growth_rate"), ("growth_rate", "frequency", "mode", "amplitude"))
+            obs_specs.append({"type": "stability", "name": name, "return": shown, "observable_terms": _observed(p)})
         elif atype == "fisher":
             _target = str(getattr(an, "target", "") or "")
             ev = (events or {}).get(_target)
@@ -213,13 +256,14 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
                     "profile_expr": _prof_expr,
                 }
             )
-    cexpr = constraint_expr(model, str(op_constraint["constraint_variable"])) if op_constraint else None
+    returned = {spec["return"] for spec in obs_specs if spec["type"] == "stability"}
     return {
         "ctx": ctx,
         "op_constraint": op_constraint,
         "constraint_expr": cexpr,
         "time_scale": time_si_factor,
         "settle_dt": settle_dt,
+        "spectrum": None if not returned else "rates" if returned == {"growth_rate"} else "modes",
         "obs": obs_specs,
     }
 
@@ -259,6 +303,8 @@ def render_analysis_observations(
     op_constraint: dict[str, Any] | None = None,
     external_keys: set[str] = frozenset(),
     has_noise: bool = True,
+    *,
+    asks_for: Callable[[list[str]], str],
 ) -> str:
     """Render the body of the generated ``compute_analysis_observations()`` function.
 
@@ -272,8 +318,7 @@ def render_analysis_observations(
     lines: list[str] = ["_observed_value = lambda _v: jnp.squeeze(getattr(_v, 'data', _v))"]
 
     # Linear-response analysis (covariance / psd / fisher): all share ONE deterministic operating point, so the whole block — vector field, Jacobian, operating point (a noise-off settle, or a constraint solve for a Deco-FIC-style tuned parameter), and each observable's linear algebra — is emitted by ONE Mako orchestrator (``lr_analysis_block``): the template owns the structure AND its orchestration (partial choice, ordering, per-observable loop). Python only RESOLVES the spec (``_lr_analysis_spec``) — no Python string-emit of code bodies.
-    _LR_TYPES = {"covariance", "psd", "fisher", "stability"}
-    _lr_obs = {n: a for n, a in analysis_obs.items() if str(getattr(a.analysis, "type", "") or "") in _LR_TYPES}
+    _lr_obs = {n: a for n, a in analysis_obs.items() if str(getattr(a.analysis, "type", "") or "") in LINEAR_RESPONSE_TYPES}
     if _lr_obs and model is None:
         lines += [f"# {n}: {str(a.analysis.type)} analysis needs the model threaded — skipped." for n, a in _lr_obs.items()]
     elif _lr_obs:
@@ -304,7 +349,7 @@ def render_analysis_observations(
     for name, aobs in analysis_obs.items():
         an = aobs.analysis
         atype = str(getattr(an, "type", "") or "")
-        if atype in _LR_TYPES:
+        if atype in LINEAR_RESPONSE_TYPES:
             continue  # linear-response types are emitted together by lr_analysis_block (above)
         params = analysis_settings(an, name)
         target = str(getattr(an, "target", None) or "loss")
@@ -336,7 +381,7 @@ def render_analysis_observations(
                 f"_asolve_{name}, _ = prepare(network, get_solver(solver_kwargs=dict({gradient_kwargs})), {window})",
                 f"def _grad_of_{name}(_p):",
                 f"    _gs = eqx.tree_at(lambda _s: _s.{access}, state, _p)",
-                f"    return _observed_value(compute_all_observations(_asolve_{name}(_gs), _gs, settle=settle).{target})",
+                f"    return _observed_value(compute_all_observations(_asolve_{name}(_gs), _gs, settle=settle{asks_for([target])}).{target})",
                 f"obs.{name} = {GRADIENT_TRANSFORMS[mode]}(_grad_of_{name})(state.{access})",
             ]
         elif atype == "finite_difference":
@@ -359,7 +404,7 @@ def render_analysis_observations(
                     f"_g0_{gid} = state.{access}",
                     f"def _fd_{gid}(_key):",
                     "    _cs = eqx.tree_at(lambda _s: _s.noise.key, state, _key)",
-                    f"    _loss_at = lambda _g: _observed_value(compute_all_observations(_asolve_{gid}(eqx.tree_at(lambda _s: _s.{access}, _cs, _g)), _cs, settle=settle).{target})",
+                    f"    _loss_at = lambda _g: _observed_value(compute_all_observations(_asolve_{gid}(eqx.tree_at(lambda _s: _s.{access}, _cs, _g)), _cs, settle=settle{asks_for([target])}).{target})",
                     f"    return (_loss_at(_g0_{gid} + _delta_{gid}) - _loss_at(_g0_{gid} - _delta_{gid})) / (2.0 * _delta_{gid})",
                     f"{arr} = jax.lax.map(_fd_{gid}, _keys_{gid})",
                 ]
@@ -429,30 +474,30 @@ def render_recorded_observable(
     analysis_names: list[str],
     only_obs: list[str] | None = None,
     recorded_var_names: list[str] | None = None,
-    hands_opening: bool = False,
+    *,
+    cell: str,
+    analysed: str,
 ) -> str:
     """Render the body of an exploration ``observable_fn`` that records a `record:` list.
 
-    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, each with its samples' times (:func:`tvbo.run.results.observations.sampled`), which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
+    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, each with its samples' times (:func:`tvbo.run.results.observations.sampled`), which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). ``cell`` are the names the cell's run is bound to and ``analysed`` the call that evaluates the analyses at it.
     """
     analysis_set = set(analysis_names)
     channel = {n: i for i, n in enumerate(recorded_var_names or [])}
     # A declared observation is a recorded name that is neither an analysis diagnostic nor a raw model channel; only those need compute_all_observations.
     obs_names = [n for n in record_names if n not in analysis_set and n not in channel]
-    lines = ["result, settle, _opened = _expl_cell(s)" if hands_opening else "result, settle = _expl_cell(s)"]
+    lines = [f"{cell} = _expl_cell(s)"]
+    sourced = analysis_set & set(only_obs or ())
+    if sourced or analysis_set & set(record_names):
+        lines.append(f"_an_obs = {analysed}")
     if obs_names:
         # Restrict the per-cell computation to the recorded observations and their closure (passed by the caller), so non-recorded — possibly non-jittable — observations never execute inside this jitted observable.
         if only_obs is not None:
             _only = [n for n in only_obs if n not in channel]
-            lines.append(f"_all_obs = compute_all_observations(result, s, only={set_literal(_only)}, settle=settle)")
+            _handed = ", precomputed=_an_obs" if sourced else ""
+            lines.append(f"_all_obs = compute_all_observations(result, s, only={set_literal(_only)}, settle=settle{_handed})")
         else:
             lines.append("_all_obs = compute_all_observations(result, s, settle=settle)")
-    if any(n in analysis_set for n in record_names):
-        lines.append(
-            "_an_obs = compute_analysis_observations(_opened, _network, settle=settle)"
-            if hands_opening
-            else "_an_obs = compute_analysis_observations(s, _network)"
-        )
     entries = []
     for n in record_names:
         if n in analysis_set:
@@ -463,101 +508,3 @@ def render_recorded_observable(
             entries.append(f"{n}=sampled(_all_obs.{n})")
     lines.append(f"return Bunch({', '.join(entries)})")
     return "\n".join(f"        {ln}" for ln in lines)
-
-
-def _dist_params(dist_obj: Any) -> dict[str, float]:
-    """Numeric parameters of a Distribution, tolerant of the value/label gotcha.
-
-    A bare scalar in a keyed ``Parameter`` collection lands in ``.label`` (str), not ``.value``; accept either so YAML can write ``std: 2.0`` or ``std: {value: 2.0}``.
-    """
-    out: dict[str, float] = {}
-    for k, p in (getattr(dist_obj, "parameters", None) or {}).items():
-        v = getattr(p, "value", None)
-        if v is None:
-            v = getattr(p, "label", None)
-        if v is not None:
-            out[str(k)] = float(v)
-    return out
-
-
-def dist_expr(dist_obj: Any) -> str:
-    """Render a Distribution as a numpyro ``dist.*`` constructor string.
-
-    ``Normal`` -> ``dist.Normal(mean, std)``; ``Uniform`` -> ``dist.Uniform(lo, hi)`` (from ``parameters`` or ``domain``). Reuses the standard Distribution vocabulary (name + parameters/domain) as both prior and likelihood-noise family.
-    """
-    name = str(getattr(dist_obj, "name", None) or "Normal")
-    p = _dist_params(dist_obj)
-    dom = getattr(dist_obj, "domain", None)
-    if name in ("Normal", "Gaussian"):
-        return f"dist.Normal({p.get('mean', 0.0)}, {p.get('std', p.get('sigma', 1.0))})"
-    if name == "Uniform":
-        lo = p.get("lo", float(getattr(dom, "lo", 0.0)) if dom else 0.0)
-        hi = p.get("hi", float(getattr(dom, "hi", 1.0)) if dom else 1.0)
-        return f"dist.Uniform({lo}, {hi})"
-    if name in ("LogNormal", "HalfNormal"):
-        args = ", ".join(str(v) for v in p.values())
-        return f"dist.{name}({args})"
-    # Fallback: pass parameters positionally.
-    return f"dist.{name}({', '.join(str(v) for v in p.values())})"
-
-
-def render_inference(
-    inf: Any, coupling_keys: set[str], external_keys: set[str], derived_names: set[str], network_obs_names: set[str]
-) -> str:
-    """Render the body of one Bayesian inference (numpyro NUTS/MCMC), 8-space indented.
-
-    Mirrors the tvboptim workflow's ``make_model`` + ``MCMC(NUTS(...)).run``: sample each prior, inject it into the forward config at its resolved path, run the SAME differentiable ``model_fn``, score the observed observable under the likelihood.
-    Config injection uses ``eqx.tree_at`` (functionally identical to the reference's in-place mutation). The observed data comes from the ``likelihood.source`` observation — a runtime binding or a loaded network measure — so synthetic ground-truth generation stays out of the schema.
-
-    The two sides of the residual are emitted from different observables when the likelihood names them apart: ``source`` is evaluated once at the declared configuration and is the data, ``predicted`` is recomputed inside the model at each proposed theta. They coincide by default, which is what a recipe wants when the data enters from outside. A recipe that declares its own recording — a measurement-noise step in the forward pipeline — must separate them, because the noise is a deterministic draw and applying it to both sides subtracts it away.
-    """
-    name = str(getattr(inf, "name", "inference"))
-    lik = getattr(inf, "likelihood", None)
-    source = str((getattr(lik, "source", None) or ["recorded_ts"])[0])
-    predicted = str((getattr(lik, "predicted", None) or [source])[0])
-    sigma = getattr(lik, "sigma", None)
-    noise_family = str(getattr(lik, "name", None) or "Normal")
-    sampler = str(getattr(inf, "sampler", None) or "nuts").lower()
-    if sampler != "nuts":
-        raise ValueError(
-            f"inference {name!r} declares sampler={sampler!r}; the tvboptim backend "
-            f"emits numpyro NUTS only. Declare `sampler: nuts`, or add the mapping."
-        )
-    n_warmup = int(getattr(inf, "num_warmup", None) or 1000)
-    n_samples = int(getattr(inf, "num_samples", None) or 1000)
-    n_chains = int(getattr(inf, "num_chains", None) or 1)
-    seed = int(getattr(inf, "seed", None) or 0)
-
-    def _var(dotted: str) -> str:
-        return "_p_" + "".join(c if c.isalnum() else "_" for c in dotted)
-
-    def _obs_stmts(obs: str, cfg: str, target: str, indent: str) -> list[str]:
-        """The statement that computes observable ``obs`` at config ``cfg`` into ``target``."""
-        if obs in network_obs_names:
-            return [f"{indent}{target} = {obs}"]
-        acc = f"compute_all_observations(model_fn({cfg}), {cfg}, settle=result_transient).{obs}"
-        return [f"{indent}{target} = {acc if obs in derived_names else observed_code(acc)}"]
-
-    model = [f"def _bayes_model_{name}(v_obs):", "    _cfg = state"]
-    for key, prior in (getattr(inf, "priors", None) or {}).items():
-        access = resolve_config_access(str(key), coupling_keys, external_keys)
-        model += [
-            f'    {_var(str(key))} = numpyro.sample("{key}", {dist_expr(getattr(prior, "distribution", None))})',
-            f"    _cfg = eqx.tree_at(lambda _s: _s.{access}, _cfg, {_var(str(key))})",
-        ]
-    model += _obs_stmts(predicted, "_cfg", "_pred", "    ")
-    model += [f'    numpyro.sample("obs", dist.{noise_family}(_pred, {sigma}), obs=v_obs)']
-
-    runner = [
-        f"# Observed data for '{name}': the likelihood.source observation at the declared config (runtime-bindable).",
-        *_obs_stmts(source, "state", f"_v_obs_{name}", ""),
-        f"_v_obs_{name} = kwargs.get('{source}', _v_obs_{name})",
-        f"_nuts_{name} = numpyro.infer.NUTS(_bayes_model_{name}, dense_mass=True)",
-        f"_mcmc_{name} = numpyro.infer.MCMC(_nuts_{name}, num_warmup={n_warmup}, num_samples={n_samples}, num_chains={n_chains}, progress_bar=False)",
-        f"_mcmc_{name}.run(jax.random.key({seed}), _v_obs_{name})",
-        f"_post_{name} = _mcmc_{name}.get_samples()",
-        f"results.setdefault('inferences', Bunch())['{name}'] = InferenceResult("
-        f"name='{name}', posterior=_post_{name}, "
-        f"diagnostics=numpyro.diagnostics.summary(_mcmc_{name}.get_samples(group_by_chain=True)))",
-    ]
-    return "\n".join(f"        {ln}" for ln in (model + [""] + runner))

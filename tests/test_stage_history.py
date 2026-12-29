@@ -1,6 +1,6 @@
 """`Algorithm.history` chooses which stages of a schedule a tuning algorithm's history holds.
 
-Absent or `last_stage`, the history holds the records of the last stage the run reached, and the generated script is the one rendered without the slot. `all_stages` keeps the records of every stage the run reached, joined along `iteration` in stage order, beside a `stage` track that names each record's stage, counted from zero as the `stage` axis of a per-stage selection is. The iteration numbers count within each stage, as `stopped_at` does. The slot is refused at load on an algorithm without stages and wherever no history is kept.
+Absent or `last_stage`, the history holds the records of the last stage the run reached, and the generated script is the one rendered without the slot. `all_stages` keeps the records of every stage the run reached, joined along `iteration` in stage order, beside a `stage` track that names each record's stage, counted from zero as the `stage` axis of a per-stage selection is. The iteration numbers count on across the stages, each stage's after the iterations of the stages before it, so every record has a label of its own. The slot is refused at load on an algorithm without stages and wherever no history is kept.
 """
 
 from types import SimpleNamespace
@@ -82,7 +82,7 @@ def test_join_stages_joins_the_records_in_stage_order_beside_a_stage_track():
     result.join_stages([first, last])
     np.testing.assert_array_equal(result.history.x, [1.0, 2.0, 3.0, 4.0, 5.0])
     np.testing.assert_array_equal(result.history.stage, [0, 0, 0, 1, 1])
-    np.testing.assert_array_equal(result.iterations, [0, 4, 9, 0, 4])
+    np.testing.assert_array_equal(result.iterations, [0, 4, 9, 12, 16])
     assert result.n_iterations == 24
     assert result.convergence.x_final == 5.0 and result.convergence.x_delta == 4.0
 
@@ -119,7 +119,7 @@ def test_the_joined_history_is_stored_beside_a_per_stage_selection(tmp_path):
         stage = ds["algorithm__fic__history__stage"]
         assert stage.dims == ds["algorithm__fic__history__x"].dims == ("iteration",)
         assert list(stage.values) == [0, 0, 0, 1, 1]
-        assert list(stage["iteration"].values) == [0, 4, 9, 0, 4]
+        assert list(stage["iteration"].values) == [0, 4, 9, 12, 16]
         assert ds["algorithm__fic__selected_iteration"].dims == ("stage",)
 
 
@@ -172,7 +172,7 @@ def test_all_stages_keeps_every_stage_at_the_declared_interval(tmp_path):
     joined = result.algorithms["fic"]
     last = _fic(save_every=5).run("tvboptim", mode="algorithms", quiet=True).algorithms["fic"]
     first = _fic(save_every=5, stages=(0.10,)).run("tvboptim", mode="algorithms", quiet=True).algorithms["fic"]
-    assert list(joined.iterations) == [0, 4, 9, 0, 4, 9]
+    assert list(joined.iterations) == [0, 4, 9, 12, 16, 21]
     assert list(joined.history.stage) == [0, 0, 0, 1, 1, 1]
     assert joined.n_iterations == 24 and last.n_iterations == 12
     for track in ("J_i", "mean_S_e"):
@@ -185,7 +185,7 @@ def test_all_stages_keeps_every_stage_at_the_declared_interval(tmp_path):
     with _container(result, tmp_path) as ds:
         assert ds["algorithm__fic__history__J_i"].dims[0] == "iteration"
         assert list(ds["algorithm__fic__history__stage"].values) == [0, 0, 0, 1, 1, 1]
-        assert list(ds["algorithm__fic__history__stage"]["iteration"].values) == [0, 4, 9, 0, 4, 9]
+        assert list(ds["algorithm__fic__history__stage"]["iteration"].values) == [0, 4, 9, 12, 16, 21]
 
 
 @pytest.mark.backend_tvboptim

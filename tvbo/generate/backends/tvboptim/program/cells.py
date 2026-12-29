@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from tvbo.generate.backends.tvboptim.analyses import linear_responses, refuse_unread_by_linear_response
 from tvbo.generate.backends.tvboptim.literals import max_of, observed_code, times
 from tvbo.generate.backends.tvboptim.program.parameters import noise_draw
 from tvbo.generate.backends.tvboptim.starts import refuse_trial_starts_under_algorithms
 from tvbo.generate.backends.tvboptim.stream_periods import streaming_block_size
 from tvbo.specify.elaboration.observation_axes import TRAJECTORY_DIMS, observable_dims, observation_closure
-from tvbo.specify.elaboration.pipeline import functions_by_name, pipeline_stage_is_host
+from tvbo.specify.elaboration.pipeline import pipeline_stage_is_host
 from tvbo.specify.records import as_list, value_of
 
 
@@ -50,11 +51,27 @@ def _axes_by_binding(sweep: dict, known) -> dict[str, Any]:
 def _computed(sweep: dict, known) -> dict[str, Any]:
     """What a cell hands back: the observations it records or bundles (``returns_bunch``), a score, or its trajectory (``returns_trajectory``), and which of them it folds as it integrates.
 
-    A cell folds every observation it records (``streams``), bundles (``bundle_streams``) or scores (``call_streams``) or none, since one that is not folded needs the whole trajectory. A parameter swept per node, a swept seed, noise injected per trial and an algorithm run in the cell keep the trajectory, but for a bundle a swept seed and an algorithm do not. A folded observation is one array, so a score that reads another of its outputs keeps the trajectory too.
+    A cell folds every observation it records (``streams``), bundles (``bundle_streams``) or scores (``call_streams``) or none, since one that is not folded needs the whole trajectory. A parameter swept per node, a swept seed, noise injected per trial and an algorithm run in the cell keep the trajectory, but for a bundle a swept seed and an algorithm do not. A folded observation is one array, so a score that reads another of its outputs keeps the trajectory too, as does one that reads an analysis.
+
+    ``cell`` are the names a cell's run is bound to, ``observed`` the call that computes what the cell reads and ``analysed`` the one that evaluates the analyses at it. An analysis is taken on the network at the state the measured window opened from, which a cell that settles hands on (``hands_opening``).
+
+    Raises:
+        ValueError: An observation the cell reads is computed from a linear response that does not follow an axis of the sweep.
     """
     called = sweep["observable_type"] == "function_call"
     named = bool(sweep["observable"])
     bundles = not called and not named and bool(known.observation_names or known.derived_observation_names)
+    if called:
+        reads = [argument["obs"] for argument in sweep["observable_args"] if argument.get("obs")]
+    else:
+        reads = [sweep["observable"]] if named else [*known.observations, *known.derived_observations_dict] if bundles else []
+    reads = sweep["record"] or reads
+    refuse_unread_by_linear_response(
+        f"exploration {sweep['name']!r}",
+        {axis["label"]: axis["path"] for axis in sweep["axes"]},
+        linear_responses(known.experiment, known.derived_observation_names & {*reads}),
+    )
+    reads_analysis = bool(known.analyses_behind(reads))
     recorded = [name for name in sweep["record"] if name not in known.analysis_observations_dict]
     plain = not (known.stochastic_param_info or sweep["node_axes"])
     can_fold = plain and not sweep["algorithms"] and all(axis["scope"] != "execution" for axis in sweep["axes"])
@@ -63,9 +80,10 @@ def _computed(sweep: dict, known) -> dict[str, Any]:
     )
     folded = known.stream_plan["names"]
     whole = all(a.get("obs") not in folded or a.get("key") in (None, "data") for a in sweep["observable_args"])
-    closure = [] if streams else sorted(_closure(known, recorded))
+    closure = [] if streams else sorted(observation_closure(known.experiment, recorded))
     stages = [stage for name in closure for stage in getattr(known.all_observations.get(name), "pipeline", None) or []]
     record_on_host = any(map(pipeline_stage_is_host, stages))
+    hands_opening = known.has_transient and not streams and reads_analysis
     computed = {
         "returns_bunch": bundles or bool(sweep["record"]),
         "returns_trajectory": not (called or named or bundles or sweep["record"]),
@@ -74,12 +92,14 @@ def _computed(sweep: dict, known) -> dict[str, Any]:
         "stream_block": streaming_block_size([known.reductions.get(name) for name in recorded], declared=sweep["block_size"]),
         "bundles": bundles,
         "bundle_streams": bundles and known.base_streams and plain and not known.analysis_observations_dict,
-        "call_streams": called and known.base_streams and can_fold and whole,
+        "call_streams": called and known.base_streams and can_fold and whole and not reads_analysis,
         "record_closure": closure,
         "record_on_host": record_on_host,
         "on_host": known.has_host_pipeline_obs or record_on_host,
-        # An analysis starts from the state the measured window opened from, which a cell that settles hands on.
-        "hands_opening": known.has_transient and not streams and len(recorded) < len(sweep["record"]),
+        "hands_opening": hands_opening,
+        "cell": "result, settle, _opened" if hands_opening else "result, settle",
+        "analysed": f"compute_analysis_observations({'_opened, _network, settle=settle' if hands_opening else 's, _network'})",
+        "observed": f"compute_all_observations(result, {'_opened' if hands_opening else 's'}, settle=settle{known.asks_for(reads)}{', network=_network' if reads_analysis else ''})",
     }
     return computed | (_score(sweep, known) if called else {})
 
@@ -90,7 +110,7 @@ def _score(sweep: dict, known) -> dict[str, Any]:
     derived = names & {*known.derived_observation_names}
     simulated = (names & {*known.observation_names}) - {*known.network_observation_names} - derived
     folded = known.stream_plan["names"]
-    reached = _closure(known, names)
+    reached = observation_closure(known.experiment, names)
 
     def argument(given: dict, streamed: bool) -> str:
         if "literal" in given:
@@ -111,14 +131,9 @@ def _score(sweep: dict, known) -> dict[str, Any]:
         "folded_score": call(True),
         "scored": sorted(simulated),
         "score_needs_derived": bool(derived),
-        "score_closure": sorted(_closure(known, derived) & {*known.derived_observation_names}),
+        "score_closure": sorted(observation_closure(known.experiment, derived) & {*known.derived_observation_names}),
         "score_folds": [n for n in folded if n in reached] or folded,
     }
-
-
-def _closure(known, names) -> set:
-    """The observations *names* and every one they read, among the experiment's (:func:`observation_closure`)."""
-    return observation_closure(known.all_observations, names, functions_by_name(known.experiment))
 
 
 def _seeded(sweep: dict, known) -> dict[str, Any]:
