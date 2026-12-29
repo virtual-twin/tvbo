@@ -16,11 +16,14 @@ _TVBO_MODEL_CLS = ${context['experiment'].dynamics.name}
 experiment = context['experiment']
 
 from tvbo.adapters.tvb import tvb_node_fields as _tvb_node_fields
+from tvbo.codegen.templater import time_dependent_equations
 from tvbo.behaviour.network import _holds_tract
 from tvbo.utils import connections_delayed as _connections_delayed
 
 _tvb_coupling = context['coupling']
 _float64 = str(getattr(experiment.execution, 'precision', None) or 'float64') == 'float64'
+_simulator = 'Float64Simulator' if _float64 else 'Simulator'
+_clocked = bool(time_dependent_equations(experiment.dynamics))
 
 _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions
 _undelayed = not _connections_delayed(experiment.network) and _holds_tract(experiment.network.lengths_matrix)
@@ -67,6 +70,16 @@ class Float64Simulator(Simulator):
 
 
 %endif
+%if _clocked:
+class ClockedSimulator(${_simulator}):
+    """TVB's `Simulator` that tells the integrator the time each step starts at, on the clock that opens the measured window at zero."""
+
+    def _loop_update_stimulus(self, step, stimulus):
+        self.integrator.t = (step - 1) * self.integrator.dt - ${settle['transient_time']}
+        super()._loop_update_stimulus(step, stimulus)
+
+
+%endif
 ######### Simulation #########
 OPENING_STATE = np.array(${repr(_opening_state)})
 """The declared state the simulation opens on, by state variable, node and mode, with a single node standing for all where every node opens alike."""
@@ -79,7 +92,7 @@ NODE_PARAMETERS = {
 """The model parameters the network's nodes set for themselves, one value per node, which `define_simulation` gives the model wherever its `model_kwargs` name no other value."""
 
 
-class OpenedSimulator(${'Float64Simulator' if _float64 else 'Simulator'}):
+class OpenedSimulator(${'ClockedSimulator' if _clocked else _simulator}):
     """TVB's `Simulator`, opening on `OPENING_STATE` held over the longest delay where it is given no initial conditions, for which TVB would draw a state."""
 
     def _configure_history(self, initial_conditions=None):

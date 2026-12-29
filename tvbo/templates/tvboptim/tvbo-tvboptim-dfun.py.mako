@@ -243,7 +243,7 @@ ${_fdef}
         % endfor
 
         % for ei_name in external_inputs_dict:
-        ${external_local[ei_name]} = jnp.atleast_1d(external.${ei_name})[0] if hasattr(external, '${ei_name}') else 0.0
+        ${external_local[ei_name]} = ${ei_name + ' + ' if ei_name in input_names else ''}(jnp.atleast_1d(external.${ei_name})[0] if hasattr(external, '${ei_name}') else 0.0)
         % endfor
 
         % if model.derived_variables:

@@ -172,7 +172,7 @@ Most users never need to call `elaborate()` directly, because every render, run,
 exp.elaborate()         # a new record; every render and run reads it
 exp.collect_initial_conditions()   # build a TimeSeries of initial states
 exp.collect_state()                 # snapshot of dynamics + parameters
-exp.add_stimulus(stim)              # attach a Stimulus or ontology term
+exp.add_stimulus(stim)              # attach a Stimulus or ontology term, which TVB runs; every other backend runs stimulus events
 ```
 
 

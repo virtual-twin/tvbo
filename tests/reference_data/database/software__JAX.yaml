@@ -28,7 +28,6 @@ backends:
     - GPUSupport
     - VectorizedRNG
     - CodeGeneration
-    - ExperimentEvents
     - ModelEvents
     - Noise
     - NoisePerState

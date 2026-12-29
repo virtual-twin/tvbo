@@ -69,8 +69,8 @@ backends:
     - BuiltinModelLibrary
     - DelayHistoryBuffer
     - StochasticSolver
-    - ExperimentEvents
     - RunTiming
+    - Stimulation
     - Noise
     - NoisePerState
     - MultiplicativeNoise

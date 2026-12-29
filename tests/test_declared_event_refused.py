@@ -1,6 +1,6 @@
-"""A backend with no stimulus path refuses an event the experiment declares, by name, rather than run the unstimulated model.
+"""An event the experiment declares changes the trajectory or is refused by name; none is dropped.
 
-A backend has a stimulus path when its record lists `ExperimentEvents`; the continuation backends, which continue an equilibrium where a stimulus has no place, do not. Every backend whose record does not list it refuses through a public path: rendering (`render_code`, which renders through the export registry) where a format renders it, else `run`. An event the dynamics reads by name is refused as well, before it can reach a render as a free symbol. Every backend whose record lists it passes the check; tvboptim, tvb and jax render the stimulus, python and pyrates run it, and tvboptim still runs the event.
+A stimulus that is an equation of time runs on every backend that integrates (`tvbo.semantics.stimuli`). Any other event needs a backend whose record lists its capability.
 """
 
 from __future__ import annotations
@@ -11,9 +11,8 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.semantics import refuse_unsupported
 
-from .refusals import lacking, listing, refuses
+from .refusals import lacking, refuses
 from .test_initial_state_distribution import ONE_VARIABLE
 
 DRIVE = {
@@ -22,48 +21,66 @@ DRIVE = {
     "parameters": {"amp": {"name": "amp", "value": 1.0}},
     "target_variable": "x",
 }
+RECORDED = {"event_type": "stimulus", "dataLocation": "recording.npy", "target_variable": "x"}
+CROSSING = {
+    "event_type": "continuous",
+    "condition": {"rhs": "x - 0.5"},
+    "condition_states": ["x"],
+    "affect": {"rhs": "exp(-tau)"},
+    "target_variable": "x",
+}
+LISTED = {"event_type": "preset_time", "trigger_times": [1.0]}
 
 
-def _driven(rhs="-a * x", event=DRIVE):
+def _driven(rhs="0 * x", event=DRIVE, **top):
     """G240's one-variable recipe as one node, ``dx/dt = rhs``, with *event* declared as ``drive``."""
     spec = copy.deepcopy(ONE_VARIABLE)
     del spec["network"]
     spec["dynamics"]["state_variables"]["x"]["equation"]["rhs"] = rhs
-    spec["events"] = {"drive": copy.deepcopy(event)}
-    return SimulationExperiment(**spec)
+    return SimulationExperiment(**spec, events={"drive": copy.deepcopy(event)}, **top)
 
 
-@pytest.mark.parametrize("backend", lacking("ExperimentEvents"))
-def test_a_backend_with_no_stimulus_path_refuses_a_declared_event(backend):
-    """The refusal names the backend, the capability it lacks and the event, before it reads any model or continuation."""
-    refuses(_driven, backend, "ExperimentEvents", "event 'drive'")
+@pytest.mark.parametrize(
+    ("event", "capability", "needs"),
+    [
+        (RECORDED, "Stimuli", "event 'drive', whose signal is no equation of time"),
+        (CROSSING, "ExperimentEvents", "event 'drive'"),
+        (LISTED, "PresetTimeEvents", "event 'drive'"),
+    ],
+)
+@pytest.mark.parametrize("backend", ["python", "jax", "tvb", "pyrates", "brian2", "julia", "modelingtoolkit"])
+def test_an_event_that_is_no_equation_of_time_is_refused(backend, event, capability, needs):
+    assert backend in lacking(capability)
+    refuses(lambda: _driven(event=event), backend, capability, needs)
 
 
-@pytest.mark.parametrize("backend", listing("ExperimentEvents"))
-def test_a_backend_that_lists_experiment_events_passes_the_check(backend):
-    refuse_unsupported(_driven(), backend)
+@pytest.mark.parametrize("backend", ["bifurcationkit", "pyrates-bifurcation", "numcont"])
+def test_a_continuation_refuses_a_stimulus(backend):
+    """It continues an equilibrium, where a stimulus has no place."""
+    refuses(_driven, backend, "Stimuli", "event 'drive'")
 
 
-def test_an_event_the_dynamics_reads_by_name_is_refused_at_render():
-    """An event the equation names, with no target, is refused when the Julia renders rather than reaching it as a free symbol."""
-    referenced = {"event_type": "stimulation", "equation": {"rhs": "sin(t)"}}
-    refuses(lambda: _driven(rhs="-a * x + drive", event=referenced), "julia", "ExperimentEvents", "event 'drive'")
+def test_an_event_at_listed_times_is_refused_by_tvboptim():
+    refuses(lambda: _driven(event=LISTED), "tvboptim", "PresetTimeEvents", "event 'drive'")
 
 
-@pytest.mark.parametrize("backend", ["tvboptim", "tvb", "jax"])
-def test_a_render_that_integrates_a_stimulus_passes(backend):
-    """tvboptim, tvb and jax render the declared stimulus."""
-    assert _driven().render_code(backend)
+def test_the_stimulation_slot_is_refused_outside_tvb():
+    refuses(lambda: _driven(stimulation={"equation": {"rhs": "1.0"}}), "python", "Stimulation", "`stimulation`")
 
 
-@pytest.mark.parametrize("backend", ["python", "pyrates"])
-def test_a_run_only_backend_that_integrates_a_stimulus_passes(backend):
-    """The run-only python and pyrates, which no format registers, evaluate a stimulus and run."""
-    assert _driven().run(backend).integration is not None
+@pytest.mark.parametrize("backend", ["tvboptim", "python", "jax", "tvb", "pyrates"])
+def test_a_constant_stimulus_raises_the_state(backend):
+    """The control: ``dx/dt = drive`` with a constant drive of 1 rises, where the unstimulated model stays at 0."""
+    pytest.importorskip({"tvb": "tvb.simulator", "python": "numpy"}.get(backend, backend))
+    assert np.asarray(_driven().run(backend).integration.data).ravel()[-1] > 0.5
 
 
-def test_tvboptim_still_runs_the_event():
-    """The control: ``dx/dt = drive`` with a constant drive of 1 rises on tvboptim, where the unstimulated model would stay at 0."""
-    data = _driven(rhs="0 * x").run("tvboptim").integration.data
-    final = float(np.asarray(data.sel(variable="x")).ravel()[-1])
-    assert final > 0.5, final
+def test_a_stimulus_nothing_reads_is_refused():
+    unread = {**DRIVE, "target_variable": None}
+    with pytest.raises(ValueError, match="'drive' drives nothing"):
+        _driven(event=unread).elaborate()
+
+
+def test_a_weight_per_node_is_needed():
+    with pytest.raises(ValueError, match="2 weights and targets 1 node"):
+        _driven(event={**DRIVE, "nodes": [0], "weights": [1.0, 2.0]}).elaborate()

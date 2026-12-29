@@ -18,4 +18,4 @@ backends:
     - pde-python
     supports:
     - CodeGeneration
-    - ExperimentEvents
+    - Stimuli

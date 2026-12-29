@@ -48,7 +48,6 @@ backends:
     - EventDrivenIntegration
     supports:
     - CodeGeneration
-    - ExperimentEvents
     - ModelEvents
     - NetworkSimulation
     - MixedDynamics
@@ -65,7 +64,6 @@ backends:
     - EventDrivenIntegration
     supports:
     - CodeGeneration
-    - ExperimentEvents
     - ModelEvents
     - NetworkSimulation
     - MixedDynamics
