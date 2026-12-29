@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
+from tvbo.common.memo import memo_scope, read_once
 from tvbo.run.requirements import declared_requirements
 from tvbo.run.study.options import RunOptions
 from tvbo.specify.elaboration.analyses import analysis_refs
@@ -103,28 +104,20 @@ _REVISIONS: ContextVar[dict | None] = ContextVar("tvbo_revisions", default=None)
 @contextmanager
 def one_revision(places=()):
     """The scope of one run, of a study or of the tree of studies it is part of, in which :func:`followed_revision` reads each document's revision once, that of each ``(spec, root)`` of *places* as it opens, so a commit made while the run computes is not recorded for what follows it."""
-    if _REVISIONS.get() is not None:
-        yield
-        return
-    token = _REVISIONS.set({})
-    try:
-        for spec, root in places:
+    with memo_scope(_REVISIONS) as opened:
+        for spec, root in places if opened else ():
             if (document := spec_file(spec)) is not None:
                 followed_revision(document, provenance_root(spec, None, base=root))
         yield
-    finally:
-        _REVISIONS.reset(token)
 
 
 def followed_revision(document: Path, root: Path) -> str | None:
     """The revision of *document* a run of the study at *root* records (:func:`tvbo.run.provenance.plan_revision`), the one its run began with where it is part of one (:func:`one_revision`)."""
     from tvbo.run.provenance import plan_revision
 
-    held = _REVISIONS.get()
-    held = {} if held is None else held
-    if document not in held:
-        held[document] = _for_the_record(f"revision of {document.name}", plan_revision, document, root)
-    return held[document]
+    return read_once(
+        _REVISIONS, document, lambda: _for_the_record(f"revision of {document.name}", plan_revision, document, root)
+    )
 
 
 def _for_the_record(missing: str, read, *arguments):

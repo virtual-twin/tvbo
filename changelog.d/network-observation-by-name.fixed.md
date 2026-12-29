@@ -1,0 +1,1 @@
+- **An equation can name an observation that reads the network.** A pipeline whose expression names such an observation, as a fit to an empirical functional connectivity does, stopped with an `UnboundLocalError` on the tvboptim backend.

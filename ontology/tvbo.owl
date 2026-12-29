@@ -32,7 +32,7 @@
         <terms:description xml:lang="en">TVB-O, The Virtual Brain Ontology, describes large-scale brain network models and their simulation: neural mass and neural field models with their parameters, state variables and equations, coupling functions, connectomes and brain atlases, integrators and noise, observation models, and the simulation experiments and studies that combine them. Every model, network and experiment curated in the TVB-O database is an individual of the ontology at https://w3id.org/tvbo/&lt;collection&gt;/&lt;name&gt;.</terms:description>
         <terms:issued rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2025-11-20</terms:issued>
         <terms:license rdf:resource="https://creativecommons.org/licenses/by/4.0/"/>
-        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-28</terms:modified>
+        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-29</terms:modified>
         <terms:rights xml:lang="en">TVB-O&apos;s original ontology content, LinkML schema and original curated records are licensed under CC BY 4.0. Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in REUSE.toml of the repository https://github.com/virtual-twin/tvbo. The TVB-O software is licensed under the EUPL v1.2 or later, as described in the repository&apos;s LICENSE and README.</terms:rights>
         <terms:title xml:lang="en">The Virtual Brain Ontology</terms:title>
         <pav:version>0.11.3</pav:version>
@@ -1005,6 +1005,18 @@
         <skos:definition>Child branches to continue from detected bifurcation points (PO from Hopf, fold continuation, etc.).</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>branches</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/buffer_strategy -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/buffer_strategy">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>buffer strategy</rdfs:label>
+        <skos:definition>For delayed coupling: how the history buffer is stored (BufferStrategy). It changes what a step costs and no number the run computes, so it is declared where the cost is what a run measures. Left out, a backend stores the history its own way. The tvboptim backend builds the coupling with it; the other backends keep their own history and compute the same run.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>buffer_strategy</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -2618,7 +2630,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/likelihood">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>likelihood</rdfs:label>
-        <skos:definition>Observation model p(data | sim(theta)).</skos:definition>
+        <skos:definition>Observation model p(data | sim(theta)). Required by `sampler: nuts`.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>likelihood</skos:notation>
     </owl:ObjectProperty>
@@ -7053,8 +7065,6 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/distance">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>distance</rdfs:label>
-        <skos:definition>Edge length / tract distance (explicit edges, mm)</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>distance</skos:notation>
     </owl:DatatypeProperty>
     
@@ -9272,7 +9282,7 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/num_chains">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>num chains</rdfs:label>
-        <skos:definition>Independent MCMC chains.</skos:definition>
+        <skos:definition>Independent MCMC chains (`nuts`).</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>num_chains</skos:notation>
     </owl:DatatypeProperty>
@@ -9284,7 +9294,7 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/num_samples">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>num samples</rdfs:label>
-        <skos:definition>Posterior samples to draw.</skos:definition>
+        <skos:definition>Posterior samples to draw; for `population_monte_carlo` the size of every generation.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>num_samples</skos:notation>
     </owl:DatatypeProperty>
@@ -9296,7 +9306,7 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/num_warmup">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>num warmup</rdfs:label>
-        <skos:definition>Warmup/adaptation steps before sampling.</skos:definition>
+        <skos:definition>Warmup/adaptation steps before sampling (`nuts`).</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>num_warmup</skos:notation>
     </owl:DatatypeProperty>
@@ -10333,7 +10343,7 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/sampler">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>sampler</rdfs:label>
-        <skos:definition>MCMC sampler (&apos;nuts&apos;). Each backend maps its own way.</skos:definition>
+        <skos:definition>How the posterior is drawn. &apos;nuts&apos; (default): gradient-based MCMC under the `likelihood`. &apos;population_monte_carlo&apos;: approximate Bayesian computation, a population of `num_samples` parameter sets moved through generations of falling thresholds on the `distance`; the result holds the last generation with its `weights`, the `distance` of each draw and a `history` over the generations.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>sampler</skos:notation>
     </owl:DatatypeProperty>
@@ -18681,6 +18691,30 @@ Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: whi
     
 
 
+    <!-- https://w3id.org/tvbo/BufferStrategy -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/BufferStrategy">
+        <owl:equivalentClass>
+            <owl:Class>
+                <owl:unionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/BufferStrategy#circular"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/BufferStrategy#preallocated"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/BufferStrategy#roll"/>
+                </owl:unionOf>
+            </owl:Class>
+        </owl:equivalentClass>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Buffer strategy</rdfs:label>
+        <skos:definition>How a delayed coupling stores the history it reads its delayed states from. The values integrate the same system to the same numbers and differ in cost only.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>BufferStrategy</skos:notation>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/BufferStrategy#circular"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/BufferStrategy#preallocated"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/BufferStrategy#roll"/>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/Bursting -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/Bursting">
@@ -20633,6 +20667,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
     <owl:Class rdf:about="https://w3id.org/tvbo/Coupling">
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/buffer_strategy"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/BufferStrategy"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/coupling_function"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Equation"/>
             </owl:Restriction>
@@ -20675,6 +20715,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/buffer_strategy"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/coupling_function"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -20713,6 +20759,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/pre_expression"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/buffer_strategy"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -28870,6 +28922,12 @@ A directive that varies down the rows or across the columns is still written as 
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/parameters"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Parameter"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/priors"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Prior"/>
             </owl:Restriction>
@@ -28895,7 +28953,13 @@ A directive that varies down the rows or across the columns is still written as 
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/likelihood"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/parameters"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -28936,6 +29000,12 @@ A directive that varies down the rows or across the columns is still written as 
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/distance"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/label"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
@@ -28979,6 +29049,12 @@ A directive that varies down the rows or across the columns is still written as 
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/distance"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -29027,6 +29103,12 @@ A directive that varies down the rows or across the columns is still written as 
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/distance"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -29074,7 +29156,7 @@ A directive that varies down the rows or across the columns is still written as 
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Inference</rdfs:label>
-        <skos:definition>Bayesian inference of model parameters from an observation, via MCMC. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a likelihood + a sampler instead of a loss + optimizer. It runs the SAME differentiable forward model, wrapped in a probabilistic model (sample priors -&gt; forward -&gt; likelihood).</skos:definition>
+        <skos:definition>Bayesian inference of model parameters from an observation. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a sampler instead of a loss + optimizer, and runs the SAME forward model. `sampler: nuts` needs a `likelihood` and a differentiable forward model; `sampler: population_monte_carlo` is likelihood-free and needs a `distance` instead.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Inference"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>Inference</skos:notation>
@@ -51260,6 +51342,42 @@ Named for the entity rather than for the experiment because an analysis containe
     
 
 
+    <!-- https://w3id.org/tvbo/BufferStrategy#circular -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/BufferStrategy#circular">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/BufferStrategy"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>circular (buffer strategy)</rdfs:label>
+        <skos:definition>The newest state overwrites the oldest at a moving index and the delayed states are read relative to it, so the cost of a step does not depend on the number of steps the longest delay spans.</skos:definition>
+        <skos:notation>circular</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/BufferStrategy#preallocated -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/BufferStrategy#preallocated">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/BufferStrategy"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>preallocated (buffer strategy)</rdfs:label>
+        <skos:definition>The whole trajectory is allocated before the run and the delayed states are read from it, which makes a forward run fastest and lets memory grow with the length of the run, in a gradient more than in a forward run.</skos:definition>
+        <skos:notation>preallocated</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/BufferStrategy#roll -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/BufferStrategy#roll">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/BufferStrategy"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>roll (buffer strategy)</rdfs:label>
+        <skos:definition>The whole history is shifted by one step at every integration step, so the cost of a step grows with the number of steps the longest delay spans: with the step size falling at fixed delays, a run slows down.</skos:definition>
+        <skos:notation>roll</skos:notation>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/CartesianAxis#x -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/CartesianAxis#x">
@@ -67032,7 +67150,7 @@ It uses FHN-like parameters and shows that an existing TVBO database model rende
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/experiments/Hopf_Pareto_ParallelOpt">
         <rdf:type rdf:resource="https://w3id.org/tvbo/SimulationExperiment"/>
-        <terms:description>Fit a delay-coupled SupHopf network to two competing targets — empirical FC and a spatial peak-frequency gradient — replicating tvboptim Hopf_Pareto_ParallelOpt. Stage 0: NSGA-II genetic pre-search over (G, a, log10 sigma). Stage 1: parallel gradient refinement from every Pareto seed. Byte-identical to the reference workflow.
+        <terms:description>Fit a delay-coupled SupHopf network to two competing targets — empirical FC and a spatial peak-frequency gradient — replicating tvboptim Hopf_Pareto_ParallelOpt. Stage 0: NSGA-II genetic pre-search over (G, a, log10 sigma). Stage 1: parallel gradient refinement from every Pareto seed. The peak-frequency gradient falls linearly from 11 to 7 Hz with the mean tract length to the two lateral occipital regions, and `omega` holds the same frequencies in rad per ms.
 </terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Hopf_Pareto_ParallelOpt</rdfs:label>
@@ -68540,7 +68658,7 @@ is the dyadic map with symbolic dynamics given by binary shift.</terms:descripti
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CakanObermayer">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6321"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6333"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -68588,7 +68706,7 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
         <rdfs:label>CakanObermayer</rdfs:label>
         <skos:prefLabel xml:lang="en">Cakan-Obermayer ALN</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6321">
+    <rdf:Description rdf:nodeID="genid6333">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68712,7 +68830,7 @@ bifurcation route to chaos. [^Chua2007]</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6322"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6334"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68741,7 +68859,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6322">
+    <rdf:Description rdf:nodeID="genid6334">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68753,7 +68871,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6323"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6335"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68773,7 +68891,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6323">
+    <rdf:Description rdf:nodeID="genid6335">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68927,7 +69045,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/DumontGutkin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6324"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6336"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68964,7 +69082,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>DumontGutkin</rdfs:label>
         <skos:prefLabel xml:lang="en">Dumont-Gutkin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6324">
+    <rdf:Description rdf:nodeID="genid6336">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68976,8 +69094,8 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6325"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6326"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6337"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6338"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -69024,11 +69142,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>Epileptor</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6325">
+    <rdf:Description rdf:nodeID="genid6337">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6326">
+    <rdf:Description rdf:nodeID="genid6338">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
     </rdf:Description>
@@ -69040,7 +69158,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6327"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6339"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -69079,7 +69197,7 @@ Note:
         <rdfs:label>Epileptor2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6327">
+    <rdf:Description rdf:nodeID="genid6339">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -69120,7 +69238,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6328"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6340"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -69180,7 +69298,7 @@ Note:
         <rdfs:label>Epileptor5D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 5D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6328">
+    <rdf:Description rdf:nodeID="genid6340">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -69296,7 +69414,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6329"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6341"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -69360,7 +69478,7 @@ This model, its motivation and derivation can be found in the published article 
         <rdfs:label>EpileptorRestingState</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor (resting-state)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6329">
+    <rdf:Description rdf:nodeID="genid6341">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -69431,7 +69549,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6330"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6342"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -69476,7 +69594,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SD</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic depression)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6330">
+    <rdf:Description rdf:nodeID="genid6342">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -69488,7 +69606,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6331"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6343"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -69516,7 +69634,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SF</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic facilitation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6331">
+    <rdf:Description rdf:nodeID="genid6343">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -69528,8 +69646,8 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Generic2dOscillator">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6332"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6333"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6344"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6345"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Excitable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -69560,13 +69678,13 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>Generic2dOscillator</rdfs:label>
         <skos:prefLabel xml:lang="en">Generic 2-D oscillator</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6332">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6333">
+    <rdf:Description rdf:nodeID="genid6344">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid6345">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -70092,7 +70210,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Jansen1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6334"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6346"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -70130,7 +70248,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>ModelJansen1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (single column)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6334">
+    <rdf:Description rdf:nodeID="genid6346">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -70142,7 +70260,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6335"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6347"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -70187,7 +70305,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>JansenRit</rdfs:label>
         <skos:prefLabel xml:lang="en">Jansen-Rit</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6335">
+    <rdf:Description rdf:nodeID="genid6347">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -70199,7 +70317,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6336"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6348"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -70233,7 +70351,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
         <rdfs:label>JansenRit1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (1995)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6336">
+    <rdf:Description rdf:nodeID="genid6348">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -70245,7 +70363,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/KIonEx">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6337"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6349"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -70334,7 +70452,7 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <rdfs:label>KIonEx</rdfs:label>
         <skos:prefLabel xml:lang="en">K-ion exchange</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6337">
+    <rdf:Description rdf:nodeID="genid6349">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -70415,7 +70533,7 @@ vector field.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/LarterBreakspear">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6338"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6350"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Chaotic"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -70492,7 +70610,7 @@ Note:
         <rdfs:label>LarterBreakspear</rdfs:label>
         <skos:prefLabel xml:lang="en">Larter-Breakspear</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6338">
+    <rdf:Description rdf:nodeID="genid6350">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -70763,8 +70881,8 @@ bursts separated by quiescent phases.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6339"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6340"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6351"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6352"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -70788,11 +70906,11 @@ bursts separated by quiescent phases.</terms:description>
         <rdfs:label>MontbrioPazoRoxin</rdfs:label>
         <skos:prefLabel xml:lang="en">Montbrio-Pazo-Roxin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6339">
+    <rdf:Description rdf:nodeID="genid6351">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6340">
+    <rdf:Description rdf:nodeID="genid6352">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71550,7 +71668,7 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu &gt; 0.</t
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6341"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6353"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71571,7 +71689,7 @@ This normal form has a supercritical bifurcation at &apos;a=0&apos; with &apos;a
         <rdfs:label>SupHopf</rdfs:label>
         <skos:prefLabel xml:lang="en">Supercritical Hopf</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6341">
+    <rdf:Description rdf:nodeID="genid6353">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SupercriticalHopf"/>
     </rdf:Description>
@@ -71805,8 +71923,8 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/WilsonCowan">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6342"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6343"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6354"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6355"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -71873,13 +71991,13 @@ Note:
         <rdfs:label>WilsonCowan</rdfs:label>
         <skos:prefLabel xml:lang="en">Wilson-Cowan</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6342">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6343">
+    <rdf:Description rdf:nodeID="genid6354">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid6355">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -71910,7 +72028,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6344"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6356"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -72030,7 +72148,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZerlautAdaptationFirstOrder</rdfs:label>
         <skos:prefLabel xml:lang="en">Zerlaut (first-order adaptation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6344">
+    <rdf:Description rdf:nodeID="genid6356">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -72134,7 +72252,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZetterbergJansen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6345"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6357"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/LimitCycle"/>
@@ -72182,7 +72300,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZetterbergJansen</rdfs:label>
         <skos:prefLabel xml:lang="en">Zetterberg-Jansen</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6345">
+    <rdf:Description rdf:nodeID="genid6357">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -94257,6 +94375,45 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
     
 
 
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 114 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat`. The thalamic nuclei keep the names and positions of hcpython&apos;s atlas. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=DKThalamicNuclei. Nodes follow atlas DKThalamicNuclei, defined in MNI152NLin2009bAsym: cortex nodes are the mean over the vertices of each region of the subject&apos;s own FreeSurfer aparc labels on fsLR-32k (aparc.32k_fs_LR.label.gii); volume nodes (labels 69-114) are overlap-weighted means over HCP&apos;s 2 mm subcortical grayordinates in MNI152NLin6Asym, each voxel weighted by the share of it the node covers once the atlas is carried from MNI152NLin2009bAsym by the deformation field of the normative tractogram, with no thalamus mask; each volume node&apos;s description gives its effective voxels and purity.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>DesikanKillianyThalamicNuclei (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1ThalamicNuclei_desc-SCFC_relmat -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1ThalamicNuclei_desc-SCFC_relmat">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1ThalamicNuclei_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 406 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat`. The thalamic nuclei keep the names and positions of hcpython&apos;s atlas. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=HCPMMP1ThalamicNuclei. Nodes follow atlas HCPMMP1ThalamicNuclei, defined in MNI152NLin2009bAsym: cortex nodes are the mean over the vertices of each parcel of the group fsLR-32k dlabel tpl-fsLR_den-32k_atlas-HCPMMP1_dseg.dlabel.nii, the same for every subject; volume nodes (labels 361-406) are overlap-weighted means over HCP&apos;s 2 mm subcortical grayordinates in MNI152NLin6Asym, each voxel weighted by the share of it the node covers once the atlas is carried from MNI152NLin2009bAsym by the deformation field of the normative tractogram, with no thalamus mask; each volume node&apos;s description gives its effective voxels and purity.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1ThalamicNuclei_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>HCPMMP1ThalamicNuclei (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 379 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat`. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=HCPMMP1.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>HCPMMP1 (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat">
@@ -94293,30 +94450,41 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat -->
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/conduction_speed"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/fcd_edges"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/fcd_hist"/>
-        <terms:description>Group-average connectome of the HCP Young Adult S900 release on 84 Desikan-Killiany regions, 34 cortical, 7 subcortical and the cerebellar cortex per hemisphere: normalised streamline counts (`weight`) and mean tract lengths (`length`) from diffusion MRI, the Pearson correlation of resting-state BOLD (`fc`), and an empirical histogram of FCD values (the network arrays `fcd_edges` and `fcd_hist`). The arrays are tvboptim&apos;s `dk_average` (`src/tvboptim/data/connectivity/dk_average/data.npz` and `functional/dk_average/data.npz`) at the float64 values tvboptim ships, imported by `scripts/import_tvboptim_networks.py`; `networks/bids/dk_average/dataset_description.json` lists Schirner, Deco and Ritter (2023) under `SourceDatasets`.</terms:description>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 87 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat`. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=aparcaseg.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat</rdfs:label>
-        <skos:prefLabel>DesikanKilliany (avgMatrix SC+FC)</skos:prefLabel>
+        <rdfs:label>tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>DesikanKilliany (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
     </owl:NamedIndividual>
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat -->
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Destrieux_desc-SCFC_relmat -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Destrieux_desc-SCFC_relmat">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat/parameters/conduction_speed"/>
-        <terms:description>The Desikan-Killiany avgMatrix network `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat`, and so the HCP Young Adult S900 group average, aggregated to 8 lobes per hemisphere by `compute_lobar_avgmatrix` and `build_lobar8_network` in `scripts/create_lobar_network.py` (commit 25b293c40). Each of a hemisphere&apos;s 42 regions joins one lobe by the script&apos;s `DK_ABBREV_TO_LOBE`: 11 cortical regions Frontal, 5 Parietal, 9 Temporal, 4 Occipital, 4 Cingulate and the insula Insular; the thalamus, caudate, putamen, pallidum, hippocampus, amygdala and accumbens Subcortical; the cerebellar cortex Cerebellum. For each pair of lobes, over every pair of their regions, a region paired with itself included, `weight` is the mean weight, `length` the mean tract length weighted by the weights (the sum of weight times length over the sum of weights) and `fc` the mean correlation; the Desikan-Killiany diagonal is zero in all three.</terms:description>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Destrieux_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 167 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Destrieux_desc-SC_relmat`. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=aparcA2009saseg.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat</rdfs:label>
-        <skos:prefLabel>Lobar8 (avgMatrix)</skos:prefLabel>
+        <rdfs:label>tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Destrieux_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>Destrieux (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <terms:description>The average Desikan-Killiany connectome `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat` of 1063 people of the HCP Young Adult release on 8 lobes per hemisphere, made by `scripts/create_lobar8_network.py`. 11 cortical regions of a hemisphere join Frontal, 5 Parietal, 9 Temporal, 4 Occipital, 4 Cingulate and the insula Insular; the thalamus, caudate, putamen, pallidum, hippocampus, amygdala, accumbens and ventral diencephalon Subcortical; the cerebellar cortex Cerebellum; the brainstem none. For each pair of lobes, over every pair of their regions, a region paired with itself included, `weight` is the mean weight, `length` the mean tract length weighted by the weights and `fc` the mean correlation; the Desikan-Killiany diagonal is zero in all three.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>Lobar8 (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
     </owl:NamedIndividual>
     
 
@@ -94451,6 +94619,48 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>tpl-MNI152NLin6Asym_cohort-HCPYA_rec-Hansen2022_atlas-Schaefer2018_seg-7Networks_scale-100_desc-SCFC_relmat</rdfs:label>
         <skos:prefLabel>Schaefer2018_100_7Networks_Hansen2022_SCFC</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat/parameters/functional_network_labels"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 1017 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SC_relmat`, `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat`. The average holds 998 of the 1,000 cortical parcels. The subcortical regions are placed at their centres in the HCP segmentation of TemplateFlow. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=Schaefer1000.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>Schaefer1000 (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat/parameters/functional_network_labels"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 219 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SC_relmat`, `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat`. The subcortical regions are placed at their centres in the HCP segmentation of TemplateFlow. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=Schaefer200.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>Schaefer200 (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat/parameters/conduction_speed"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat/parameters/functional_network_labels"/>
+        <terms:description>Average connectome of 1063 people of the HCP Young Adult release on 419 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`) from diffusion MRI, and resting-state functional connectivity (`fc`), every layer over the same people. The averages are hcpython&apos;s, stored here at single precision; the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SC_relmat`, `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat`. The subcortical regions are placed at their centres in the HCP segmentation of TemplateFlow. Functional average: Group-average resting-state functional connectivity over N=1063 subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC and mapped back to Pearson r. atlas=Schaefer400.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat</rdfs:label>
+        <skos:prefLabel>Schaefer400 (HCP Young Adult, SC and FC of 1063 people)</skos:prefLabel>
     </owl:NamedIndividual>
     
 
@@ -94777,19 +94987,6 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat -->
-
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat/parameters/conduction_speed"/>
-        <terms:description>Group-average HCP connectome on the Glasser HCP-MMP1 atlas (360 cortical + 19 subcortical = 379 nodes). SC = average structural connectivity (streamline weights); FC = HCP1200 average resting-state functional connectivity. Node order is canonical L-cortical, R-cortical, L-subcortical, R-subcortical, Brainstem (identical to the rec-dTOR HCPMMP1 network). Node coordinates are fsLR den-32k midthickness parcel centroids (templateflow) for cortex and MNI152 2mm voxel centroids (Glasser dlabel Atlas_ROIs) for subcortex. Per-node HCP-MMP colours stored as the &apos;color&apos; parameter.</terms:description>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat</rdfs:label>
-        <skos:prefLabel>HCPMMP1 (avgMatrix SC+FC)</skos:prefLabel>
-    </owl:NamedIndividual>
-    
-
-
     <!-- https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-dTOR_atlas-Lobar_den-32k_desc-surf_relmat -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-dTOR_atlas-Lobar_den-32k_desc-surf_relmat">
@@ -94819,11 +95016,11 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_atlas-DesikanKilliany_desc-MEGAlpha_dscalar">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
-        <terms:description>Per-region MEG alpha-band amplitude values aligned with the 68 cortical parcels of the Desikan-Killiany atlas. The values are the group map of MEG alpha power (8-12 Hz) of 33 participants of the Human Connectome Project that neuromaps distributes (`hcps1200`, `megalpha`, `fsLR`, `4k`), taken to fsaverage and averaged over the vertices of each parcel. The medial wall is left out, so the 68 cortical parcels remain.
+        <terms:description>Per-region MEG alpha-band amplitude values aligned with the 68 cortical parcels of the Desikan-Killiany atlas. The values are the group map of MEG alpha power (8-12 Hz) of 33 participants of the Human Connectome Project that neuromaps distributes (`hcps1200`, `megalpha`, `fsLR`, `4k`), taken to fsaverage from the three nearest vertices, weighted by inverse distance, and averaged over the vertices of each parcel. The medial wall is left out, so the 68 cortical parcels remain.
 
 The measure exhibits the canonical cortical-hierarchy gradient:
   - unimodal sensory regions (pericalcarine, cuneus, lateraloccipital, transversetemporal) score high (~0.40)
-  - transmodal regions (rostralanteriorcingulate, frontalpole, temporalpole, medialorbitofrontal) score low (~0.15)
+  - prefrontal regions (frontalpole, rostralmiddlefrontal, parsorbitalis, superiorfrontal) score low (~0.2)
 
 Used as a per-region cortical-gradient signal in experiments that need to ground a hierarchy (e.g. reservoir-computing frequency-gradient targets, JR-MEG peak-frequency optimisation). The values are dimensionless normalised amplitudes; downstream consumers rescale to a task-appropriate range (e.g. omega in Hz).
 </terms:description>
@@ -94834,40 +95031,40 @@ Used as a per-region cortical-gradient signal in experiments that need to ground
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat -->
+    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed"/>
         <terms:description>The Lobar8 parcellation on both hemispheres of FreeSurfer&apos;s fsaverage, left then right, the right&apos;s triangles offset by the left&apos;s vertex count: TemplateFlow&apos;s `tpl-fsaverage_hemi-L|R_den-164k_pial.surf.gii`, each vertex taking the lobe of its Desikan-Killiany region in `tpl-fsaverage_hemi-L|R_den-164k_atlas-Desikan2006_seg-aparc_desc-curated_dseg.label.gii` by `DK_REGION_TO_LOBE` in `scripts/create_lobar8_surface.py` and indexing the 16 nodes of its parent network. Normals are each vertex&apos;s sum of its triangles&apos; cross products, normalised. A medial-wall vertex takes the lobe of the nearest labelled vertex of its hemisphere, where the hemisphere surfaces keep it -1. The arrays are as commit 2766c501b wrote them.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat</rdfs:label>
+        <rdfs:label>tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat</rdfs:label>
         <skos:prefLabel>Lobar8 surface (fsaverage 164k, 327684 vertices)</skos:prefLabel>
     </owl:NamedIndividual>
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat -->
+    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed"/>
         <terms:description>The Lobar8 parcellation on the left hemisphere of FreeSurfer&apos;s fsaverage, TemplateFlow&apos;s `tpl-fsaverage_hemi-L_den-164k_pial.surf.gii`, each vertex taking the lobe of its Desikan-Killiany region in `tpl-fsaverage_hemi-L_den-164k_atlas-Desikan2006_seg-aparc_desc-curated_dseg.label.gii` by `DK_REGION_TO_LOBE` in `scripts/create_lobar8_surface.py` and indexing the 16 nodes of its parent network. Normals are each vertex&apos;s sum of its triangles&apos; cross products, normalised. A medial-wall vertex, which has no aparc region, is -1. The arrays are as commit e3892f642 wrote them.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat</rdfs:label>
+        <rdfs:label>tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat</rdfs:label>
         <skos:prefLabel>Lobar8 LH surface (fsaverage 164k, 163842 vertices)</skos:prefLabel>
     </owl:NamedIndividual>
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat -->
+    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Network"/>
-        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed"/>
+        <tvbo:hasParameter rdf:resource="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed"/>
         <terms:description>The Lobar8 parcellation on the right hemisphere of FreeSurfer&apos;s fsaverage, TemplateFlow&apos;s `tpl-fsaverage_hemi-R_den-164k_pial.surf.gii`, each vertex taking the lobe of its Desikan-Killiany region in `tpl-fsaverage_hemi-R_den-164k_atlas-Desikan2006_seg-aparc_desc-curated_dseg.label.gii` by `DK_REGION_TO_LOBE` in `scripts/create_lobar8_surface.py` and indexing the 16 nodes of its parent network. Normals are each vertex&apos;s sum of its triangles&apos; cross products, normalised. A medial-wall vertex, which has no aparc region, is -1. The arrays are as commit e3892f642 wrote them.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat</rdfs:label>
+        <rdfs:label>tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat</rdfs:label>
         <skos:prefLabel>Lobar8 RH surface (fsaverage 164k, 163842 vertices)</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -94950,6 +95147,45 @@ Used as a per-region cortical-gradient signal in experiments that need to ground
     
 
 
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat/parameters/conduction_speed -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat/parameters/conduction_speed">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>mm_per_ms</tvbo:unit>
+        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>conduction_speed</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1ThalamicNuclei_desc-SCFC_relmat/parameters/conduction_speed -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1ThalamicNuclei_desc-SCFC_relmat/parameters/conduction_speed">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>mm_per_ms</tvbo:unit>
+        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1ThalamicNuclei_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>conduction_speed</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat/parameters/conduction_speed -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat/parameters/conduction_speed">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>mm_per_ms</tvbo:unit>
+        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>conduction_speed</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat/parameters/conduction_speed -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat/parameters/conduction_speed">
@@ -94989,51 +95225,40 @@ Used as a per-region cortical-gradient signal in experiments that need to ground
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/conduction_speed -->
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/conduction_speed -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/conduction_speed">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/conduction_speed">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
         <tvbo:unit>mm_per_ms</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>conduction_speed (tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat parameter)</rdfs:label>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat parameter)</rdfs:label>
         <skos:notation>conduction_speed</skos:notation>
     </owl:NamedIndividual>
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/fcd_edges -->
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Destrieux_desc-SCFC_relmat/parameters/conduction_speed -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/fcd_edges">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>Edges of the bins of the empirical FCD-value histogram `fcd_hist`, from -1 to 1: tvboptim&apos;s `fcd_edges` in `src/tvboptim/data/functional/dk_average/data.npz`.</terms:description>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>fcd_edges (tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat parameter)</rdfs:label>
-        <skos:notation>fcd_edges</skos:notation>
-    </owl:NamedIndividual>
-    
-
-
-    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/fcd_hist -->
-
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat/parameters/fcd_hist">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>The empirical FCD-value histogram tvboptim ships with dk_average, one value per bin of `fcd_edges`: tvboptim&apos;s `fcd_hist` in `src/tvboptim/data/functional/dk_average/data.npz`. `tvboptim.data.load_fcd_distribution` divides it by its sum and the bin width to give the density on the bin midpoints that Pille et al. (2026) fit the FCD to. tvboptim describes it as a typical empirical FCD value-distribution shape on DK-84, intended as a qualitative reference for testing and examples rather than a calibrated benchmark, and states that the sliding-window parameters used to build it are not recorded, so the window and step of a simulated FCD compared with it are the study&apos;s choice.</terms:description>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>fcd_hist (tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat parameter)</rdfs:label>
-        <skos:notation>fcd_hist</skos:notation>
-    </owl:NamedIndividual>
-    
-
-
-    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat/parameters/conduction_speed -->
-
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat/parameters/conduction_speed">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Destrieux_desc-SCFC_relmat/parameters/conduction_speed">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
         <tvbo:unit>mm_per_ms</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>conduction_speed (tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat parameter)</rdfs:label>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Destrieux_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>conduction_speed</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat/parameters/conduction_speed -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat/parameters/conduction_speed">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>mm_per_ms</tvbo:unit>
+        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat parameter)</rdfs:label>
         <skos:notation>conduction_speed</skos:notation>
     </owl:NamedIndividual>
     
@@ -95189,6 +95414,81 @@ Used as a per-region cortical-gradient signal in experiments that need to ground
         <terms:description>The names of the functional networks the parcels belong to, one entry for each network in each hemisphere, as the parcel labels spell them (LH_Vis in 7Networks_LH_Vis_1).</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>functional_network_labels (tpl-MNI152NLin6Asym_cohort-HCPYA_rec-Hansen2022_atlas-Schaefer2018_seg-7Networks_scale-100_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>functional_network_labels</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat/parameters/conduction_speed -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat/parameters/conduction_speed">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>mm_per_ms</tvbo:unit>
+        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>conduction_speed</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat/parameters/functional_network_labels -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat/parameters/functional_network_labels">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <terms:description>The names of the functional networks the parcels belong to, one entry for each network in each hemisphere, as the parcel labels spell them (LH_VisCent in 17Networks_LH_VisCent_ExStr_1). Regions outside the cortex have the entry Subcortical.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>functional_network_labels (tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>functional_network_labels</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat/parameters/conduction_speed -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat/parameters/conduction_speed">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>mm_per_ms</tvbo:unit>
+        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>conduction_speed</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat/parameters/functional_network_labels -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat/parameters/functional_network_labels">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <terms:description>The names of the functional networks the parcels belong to, one entry for each network in each hemisphere, as the parcel labels spell them (LH_VisCent in 17Networks_LH_VisCent_ExStr_1). Regions outside the cortex have the entry Subcortical.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>functional_network_labels (tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>functional_network_labels</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat/parameters/conduction_speed -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat/parameters/conduction_speed">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>mm_per_ms</tvbo:unit>
+        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>conduction_speed (tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat parameter)</rdfs:label>
+        <skos:notation>conduction_speed</skos:notation>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat/parameters/functional_network_labels -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat/parameters/functional_network_labels">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <terms:description>The names of the functional networks the parcels belong to, one entry for each network in each hemisphere, as the parcel labels spell them (LH_VisCent in 17Networks_LH_VisCent_ExStr_1). Regions outside the cortex have the entry Subcortical.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>functional_network_labels (tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-400_desc-SCFC_relmat parameter)</rdfs:label>
         <skos:notation>functional_network_labels</skos:notation>
     </owl:NamedIndividual>
     
@@ -95783,19 +96083,6 @@ Used as a per-region cortical-gradient signal in experiments that need to ground
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat/parameters/conduction_speed -->
-
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat/parameters/conduction_speed">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <tvbo:unit>mm_per_ms</tvbo:unit>
-        <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>conduction_speed (tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat parameter)</rdfs:label>
-        <skos:notation>conduction_speed</skos:notation>
-    </owl:NamedIndividual>
-    
-
-
     <!-- https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-dTOR_atlas-Lobar_den-32k_desc-surf_relmat/parameters/conduction_speed -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsLR_cohort-HCPYA_rec-dTOR_atlas-Lobar_den-32k_desc-surf_relmat/parameters/conduction_speed">
@@ -95822,40 +96109,40 @@ Used as a per-region cortical-gradient signal in experiments that need to ground
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed -->
+    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
         <tvbo:unit>mm_per_ms</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>conduction_speed (tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat parameter)</rdfs:label>
+        <rdfs:label>conduction_speed (tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat parameter)</rdfs:label>
         <skos:notation>conduction_speed</skos:notation>
     </owl:NamedIndividual>
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed -->
+    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
         <tvbo:unit>mm_per_ms</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>conduction_speed (tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat parameter)</rdfs:label>
+        <rdfs:label>conduction_speed (tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat parameter)</rdfs:label>
         <skos:notation>conduction_speed</skos:notation>
     </owl:NamedIndividual>
     
 
 
-    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed -->
+    <!-- https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed -->
 
-    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed">
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/networks/tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat/parameters/conduction_speed">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
         <tvbo:unit>mm_per_ms</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">3.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>conduction_speed (tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat parameter)</rdfs:label>
+        <rdfs:label>conduction_speed (tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat parameter)</rdfs:label>
         <skos:notation>conduction_speed</skos:notation>
     </owl:NamedIndividual>
     
@@ -102938,14 +103225,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -102959,14 +103246,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.m-2</qudt:ucumCode>
@@ -103058,14 +103345,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-2L4I0M2H0T-9D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV2.ms-3</qudt:ucumCode>
@@ -103100,14 +103387,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.s-1</qudt:ucumCode>
@@ -103121,14 +103408,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mm.ms-1</qudt:ucumCode>
@@ -103142,14 +103429,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.cm-3</qudt:ucumCode>
@@ -103284,14 +103571,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>rad.ms-1</qudt:ucumCode>
@@ -103305,14 +103592,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uA.cm-2</qudt:ucumCode>

@@ -1176,6 +1176,26 @@ def test_a_spine_ends_on_the_ticks_a_panel_declares():
     assert bounds == (0.2, 0.75), "the data starts at 0.2, below the first tick, so the spine starts there"
 
 
+def test_a_log_axis_numbers_only_the_ticks_a_panel_declares():
+    """A log axis over less than a decade labels its minor ticks as well, so the ticks a panel declares are the only ones that carry a number, on either axis."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ns: dict = {}
+    exec(compile(render_code(_cartesian_figure(), TAHER_BASE, "out.png"), "<figure>", "exec"), ns)
+    fig, ax = plt.subplots()
+    ax.set(xscale="log", yscale="log", xlim=(3, 9), ylim=(3, 9))
+    fig.canvas.draw()
+    assert any(label.get_text() for label in ax.get_xticklabels(minor=True)), "the axis labels no minor tick by itself"
+    ns["_apply_axopts"](ax, {"xticks": [3, 9], "yticks": [3, 9]})
+    fig.canvas.draw()
+    minor = [label.get_text() for axis in (ax.xaxis, ax.yaxis) for label in axis.get_ticklabels(minor=True)]
+    plt.close(fig)
+    assert not any(minor)
+
+
 def test_powers_of_ten_keep_their_minus_under_computer_modern():
     r"""Under the `cm` math font matplotlib's `\mathdefault` has no minus sign, so a log axis would print a dummy symbol in `10^{-1}`."""
     import matplotlib

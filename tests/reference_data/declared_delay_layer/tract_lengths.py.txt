@@ -616,8 +616,6 @@ def run_simulation(
             precomputed={_n: observations[_n] for _n in []},
         )
 
-        # Analysis observations (operate on the solve/loss, not result.data)
-
     return Bunch(
         model_fn=model_fn,
         state=state,
@@ -956,7 +954,6 @@ def run_experiment(
             precomputed={_n: observations[_n] for _n in []},
         )
 
-        # Analysis observations (operate on the solve/loss, not result.data)
     else:
         observations = None
 

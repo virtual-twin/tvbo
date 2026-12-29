@@ -368,22 +368,35 @@ class ResultContainer:
             )
 
     def _inferences(self):
-        """The posterior and the diagnostics of every parameter; the parameters of one inference share a chain of draws, so its axes carry one name in all of them."""
+        """The posterior and the diagnostics of every parameter, with the weight and the distance of each draw and what a sampler recorded per generation; the variables of one inference share its axes, so a draw stays beside its weight, and inferences whose axes differ in length keep an axis of their own each."""
         draw_dims = {1: ("draw",), 2: ("chain", "draw")}
+        of_inference: dict[str, dict] = {}
         for inf_name, inf in (self._result.inferences or {}).items():
+            prefix = f"inference__{container_name(inf_name)}__"
+            arrays = of_inference.setdefault(prefix, {})
             for param, samples in (getattr(inf, "posterior", None) or {}).items():
                 da = self._numeric(container_name(param), samples, dims=draw_dims.get(np.ndim(samples)))
                 if da is not None:
-                    self.variables[f"inference__{container_name(inf_name)}__posterior__{container_name(param)}"] = da
+                    arrays[f"posterior__{container_name(param)}"] = da
+            for quantity in ("weights", "distance"):
+                if (values := getattr(inf, quantity, None)) is not None:
+                    arrays[quantity] = self._numeric(quantity, values, dims=("draw",))
+            for quantity, values in (getattr(inf, "history", None) or {}).items():
+                arrays[f"history__{container_name(quantity)}"] = self._numeric(
+                    container_name(quantity), values, dims=("generation",)
+                )
             for param, stats in (getattr(inf, "diagnostics", None) or {}).items():
                 if not hasattr(stats, "items"):
                     continue
                 for stat, value in stats.items():
                     da = self._numeric(container_name(stat), value)
                     if da is not None:
-                        self.variables[
-                            f"inference__{container_name(inf_name)}__diagnostics__{container_name(param)}__{container_name(stat)}"
-                        ] = da
+                        self.variables[f"{prefix}diagnostics__{container_name(param)}__{container_name(stat)}"] = da
+        lengths = {(dim, size) for arrays in of_inference.values() for da in arrays.values() for dim, size in da.sizes.items()}
+        contested = [dim for dim in ("chain", "draw", "generation") if sum(name == dim for name, _ in lengths) > 1]
+        for prefix, arrays in of_inference.items():
+            for quantity, da in arrays.items():
+                self.variables[prefix + quantity] = da.rename({dim: prefix + dim for dim in contested if dim in da.dims})
 
     def _algorithms(self):
         """What every tuning algorithm achieved, tracked over its iterations and read in its last window."""
