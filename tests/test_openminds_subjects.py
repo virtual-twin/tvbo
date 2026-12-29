@@ -326,7 +326,7 @@ def test_a_graph_says_nothing_of_a_persons_sex_age_or_diagnosis_unless_asked(ran
     with caplog.at_level(logging.DEBUG, logger="tvbo"):
         graph = study.to_openminds(path)
     _says_none_of(path.read_text(encoding="utf-8") + caplog.text, [*DETAILS, "Patients"])
-    assert f"names {ran.name} by its checksum and does not quote it" in caplog.text
+    assert f"names {ran.name} and does not quote it" in caplog.text
     _round_trips(study, path)
     assert {node["internalIdentifier"] for node in _nodes(graph, "Subject")} == {"01", "03"}
     assert not any("isPartOf" in node for node in _nodes(graph, "Subject")), "a cohort's name can say what its members have"
@@ -358,12 +358,50 @@ def test_a_condition_the_study_states_in_words_only_is_left_out_unless_asked(edi
     assert all(subject["isPartOf"] == [{"@id": group["@id"]}] for subject in _nodes(asked, "Subject"))
 
 
-def test_a_graph_of_a_document_changed_since_is_refused_where_it_holds_a_checksum_only(edited):
+def test_a_graph_holds_no_checksum_that_tells_the_details_a_document_states(edited):
+    """The graph is the same whatever the age, so nobody finds the age by trying values, and it still goes back to the study."""
+    spec = edited(lambda dataset: None)
+    stated = spec.read_text(encoding="utf-8")
+
+    def graph(age, details):
+        spec.write_text(stated.replace("83.25", str(age)), encoding="utf-8")
+        study, path = tvbo.SimulationStudy.from_file(str(spec)), spec.parent / "Toy.jsonld"
+        held = study.to_openminds(path, subject_details=details)
+        if not details:
+            _round_trips(study, path)
+        (document,) = (node for node in _nodes(held, "LocalFile") if node["path"] == spec.name)
+        (configuration,) = (node for node in _nodes(held, "Configuration") if node.get("lookupLabel") == spec.name)
+        return document.get("hash"), configuration["configuration"]
+
+    assert graph(61, False) == graph(62, False)
+    assert graph(61, False)[0] is None
+    assert graph(61, True)[0]["digest"] != graph(62, True)[0]["digest"]
+
+
+def test_a_study_changed_since_is_refused_where_its_graph_does_not_quote_it(edited):
     spec = edited(lambda dataset: None)
     tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
-    spec.write_text(spec.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
+    changed = yaml.safe_load(spec.read_text(encoding="utf-8"))
+    changed["title"] = "Another study"
+    spec.write_text(yaml.safe_dump(changed, sort_keys=False), encoding="utf-8")
     with pytest.raises(ValueError, match="has changed since"):
         tvbo.SimulationStudy.from_openminds(spec.parent / "Toy.jsonld")
+
+
+def test_the_checksum_of_a_study_is_the_same_wherever_tvbo_is_installed(tmp_path, monkeypatch):
+    """A curated experiment names its files in the database of the installation, a study read elsewhere names them there."""
+    from tvbo.explore import database
+    from tvbo.share.openminds import _without_details
+    from tvbo.specify.sources import yaml_loader
+
+    def checksum(root, name="net.yaml"):
+        monkeypatch.setattr(database, "DATABASE_ROOT", root)
+        declared = {"experiments": {1: {"network": {"data_file": str(root.resolve() / "networks" / name)}}}}
+        monkeypatch.setattr(yaml_loader, "load_as_dict", lambda source: declared)
+        return _without_details(tmp_path / "Toy.yaml")
+
+    assert checksum(tmp_path / "here") == checksum(tmp_path / "there")
+    assert checksum(tmp_path / "here") != checksum(tmp_path / "here", "other.yaml")
 
 
 @pytest.mark.parametrize("stated", [{"sex": "female"}, {"group": "patient"}, {"metadata": "UPDRS 31"}, {"label": "Ada"}])

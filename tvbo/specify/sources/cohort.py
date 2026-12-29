@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
+from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
@@ -111,8 +112,8 @@ _SESSION_IN_WORDS = ("label", "condition")
 """The slots of a ``Session`` that may name the condition it was recorded in."""
 
 
-def states_subject_details(document) -> bool:
-    """Whether a study or experiment *document*, as plain data, holds what a text that leaves the study may not quote, in each spelling a dataset takes it in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``). That is more of a subject than :data:`PUBLISHABLE`, :data:`_SESSION_IN_WORDS` of a session, and of a cohort any of :data:`_IN_WORDS` or its typed members, since a cohort's identifier can name a condition too."""
+def without_subject_details(document) -> dict:
+    """A copy of a study or experiment *document*, as plain data, without what a text that leaves the study may not quote, in each spelling a dataset takes it in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``). Left out is what it states of a subject beyond :data:`PUBLISHABLE`, :data:`_SESSION_IN_WORDS` of a session, and of a cohort :data:`_IN_WORDS` and its typed members, since a cohort's identifier can name a condition too."""
 
     def entries(held) -> list[dict]:
         if isinstance(held, list):
@@ -122,15 +123,21 @@ def states_subject_details(document) -> bool:
             members = held.values() if isinstance(held, dict) else ()
         return [member for member in members if isinstance(member, dict)]
 
-    subjects, sessions, cohorts = (
-        [entry for _, node in mappings(document) for entry in entries(node.get(slot))]
-        for slot in ("subjects", "sessions", "cohorts")
-    )
-    return (
-        any(subject.keys() - {"subject_id", *PUBLISHABLE} for subject in subjects)
-        or any(session.keys() & set(_SESSION_IN_WORDS) for session in sessions)
-        or any(cohort.keys() & {"members", *_IN_WORDS} for cohort in cohorts)
-    )
+    document = deepcopy(document)
+    for _, node in list(mappings(document)):
+        for subject in entries(node.get("subjects")):
+            for slot in subject.keys() - {"subject_id", *PUBLISHABLE}:
+                del subject[slot]
+        for slot, withheld in (("sessions", _SESSION_IN_WORDS), ("cohorts", ("members", *_IN_WORDS))):
+            for entry in entries(node.get(slot)):
+                for stated in entry.keys() & set(withheld):
+                    del entry[stated]
+    return document
+
+
+def states_subject_details(document) -> bool:
+    """Whether a study or experiment *document*, as plain data, holds anything :func:`without_subject_details` leaves out."""
+    return without_subject_details(document) != document
 
 
 def by_identifier(cohort):
