@@ -616,6 +616,7 @@ Everything in this section is generated from `tvbo/explore/database/study_layout
 | `_dataset` | one `Dataset` |
 | `_dataref` | one `DataRef` |
 | `_theme` | one `Theme` |
+| `_argument` | one `ScientificArgument` |
 | `_function` | one `Function` |
 | `_target` | one `ReplicationTarget` |
 | `_algorithm` | one `Algorithm` |
