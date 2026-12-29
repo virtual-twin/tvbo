@@ -16,12 +16,12 @@ from tvbo.run.study.experiment import reading_whole_run, run_experiment
 from tvbo.run.study.options import RunOptions, results_root
 from tvbo.run.study.recording import one_revision
 from tvbo.run.study.selection import (
+    analyses_to_run,
     import_figure_code_modules,
     in_dependency_order,
     refuse_reads_of_later_analyses,
     runtime_experiment,
     select_experiments,
-    transient_reads,
 )
 from tvbo.specify.elaboration.references import experiment_ids
 from tvbo.specify.sources.study_layout import spec_base
@@ -52,7 +52,7 @@ def run_study(
 
     The one path every study run takes — `tvbo run <recipe>`, each study of a tree, and `SimulationStudy.run()` — so the flags a run honours and the provenance it records cannot depend on how it was launched.
 
-    A run narrowed by *experiment* or by ``options.shard``, or one told to skip its analyses, runs its experiments with only the analyses they read: no analysis stage and no figures, since both would read a half-refreshed set of containers. An unsharded narrowed run then names the analysis containers it left stale.
+    A run narrowed by *experiment* or by ``options.shard``, or one told to skip its analyses, runs its experiments after only those of the analyses they read whose container is missing: no analysis stage and no figures, since both would read a half-refreshed set of containers. An unsharded narrowed run then names the analysis containers it left stale.
 
     Args:
         study: The loaded study.
@@ -72,6 +72,7 @@ def run_study(
     """
     from tvbo.specify.elaboration.analyses import analysis_name
     from tvbo.specify.records import as_list
+    from tvbo.specify.sources.containers import locate_analysis_container
 
     options = options or RunOptions()
     base = Path(base).resolve() if base is not None else spec_base(spec)
@@ -93,7 +94,19 @@ def run_study(
     records = in_dependency_order(records, spec)
     if whole:
         refuse_reads_of_later_analyses(records, after)
-    staged = before if whole else transient_reads(study, before, records, base)
+
+    whole_root = results_root(spec, out_dir, base=base)
+
+    def held(name: str) -> bool:
+        """Whether this run leaves the analysis alone: its container can be read, or it is read from a directory this run does not write into (``--results-root``). A sampled run reads what it does not make from the whole run's directory (:func:`reading_whole_run`)."""
+        if options.results_root is not None and Path(options.results_root).resolve() != root:
+            return True
+        try:
+            return locate_analysis_container(whole_root, name).is_file()
+        except FileNotFoundError:
+            return False
+
+    staged = before if whole else analyses_to_run(study, before, records, base, held)
     running = staged + (after if whole else [])
     produced = [analysis_name(a) for a in running]
     ran = [i for r in records for i in experiment_ids(r)]
@@ -110,7 +123,13 @@ def run_study(
             if options.shard is None:
                 # Not per shard: an array task holds one slice of one sweep, so every task would repeat the warning and its "refresh now" remedy would run on a half-done grid.
                 warn_stale_analyses(
-                    before + after, spec, root, experiments=set(ran), study=study, records=select_experiments(study)
+                    before + after,
+                    spec,
+                    root,
+                    experiments=set(ran),
+                    recomputed=produced,
+                    study=study,
+                    records=select_experiments(study),
                 )
             return True
         ok = run_study_analyses(study, after, spec, root, stage="after", out_dir=out_dir, base=base)

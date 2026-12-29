@@ -18,6 +18,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tvbo.common.addresses import without_credentials
 from tvbo.specify import datamodel
 from tvbo.specify.sources.files import placed
 
@@ -248,15 +249,6 @@ def build_provenance(
     )
 
 
-_WEB_ADDRESS = re.compile(r"(https?://)(?:[^/\s@]*@)?([^\s?#]*)\S*")
-"""A web address in a command line: its scheme, then its host and path, without the user, query and fragment around them."""
-
-
-def without_credentials(text: str) -> str:
-    """*text* with every web address in it cut to its host and path, since the user or the query of one can hold a password or an access token."""
-    return _WEB_ADDRESS.sub(r"\1\2", text)
-
-
 def _invocation() -> str:
     """The command line, with the executable named rather than located and its web addresses `without_credentials`, as the record is published with the results.
 
@@ -313,13 +305,13 @@ def emit(container: Path, **run) -> Path:
 _ALTERED_RUN = re.compile(r"--(?:limit|max-iterations|smoke|rendered|set|duration)\b")
 """The options of ``tvbo run`` under which the parts of a sweep are together no run of the experiment as its spec declares it: those that run less of it or other code (:attr:`tvbo.run.study.options.RunOptions.as_declared`), and those that change it."""
 
-_SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
+SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
 """The share ``i/N`` of a sweep a recorded ``tvbo run`` command took."""
 
 
 def _whole_as_declared(commands: list[str]) -> bool:
     """Whether the runs *commands* started are together a run of the experiment as its spec declares it: none altered it (``_ALTERED_RUN``), and every share ``i/N`` of a sharded sweep is among them. A share past the last cell of a sweep writes no container, so a sweep of fewer cells than shares counts as not whole: nothing recorded tells it from one that lost a share."""
-    shares = {tuple(map(int, found.groups())) for found in map(_SHARD.search, commands) if found}
+    shares = {tuple(map(int, found.groups())) for found in map(SHARD.search, commands) if found}
     return not any(map(_ALTERED_RUN.search, commands)) and all(
         (i, count) in shares for count in {count for _, count in shares} for i in range(count)
     )

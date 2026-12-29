@@ -1,0 +1,89 @@
+---
+title: "The argument of a study"
+description: "What a publication argues, from which premises, on what evidence and against which objections, as typed entries that can be checked, drawn and exchanged."
+subtitle: "Thesis, premises, claims, evidence and objections"
+jupyter: python3
+---
+
+A `SimulationStudy` states what was done. A `ScientificArgument` states what is concluded from it: every sentence the publication rests on is one entry with an identifier, and the entries name each other. That makes the argument a graph. A premise leads to the place in another publication it is taken from, a claim to the results that show it, an objection to the entry it attacks.
+
+The example is the argument of the abstract of @Deco2014. Its file is [`desc-Deco2014_argument.yaml`](desc-Deco2014_argument.yaml).
+
+```{mermaid}
+%%| file: desc-Deco2014_argument.mmd
+```
+
+## The entries
+
+| Entry | What it is | What it needs |
+|---|---|---|
+| `propositions` | Sentences that are true or false, each with a `role` | depends on the role |
+| role `thesis` | What the publication as a whole argues, or a part of it | `follows_from`, `inference` |
+| role `lemma` | A conclusion on the way, which a later step uses | `follows_from`, `inference` |
+| role `premise` | Taken from elsewhere and not derived here | `cites`, with the place and what is taken from it |
+| role `claim` | Asserted on the strength of the publication's own results | `evidence` |
+| `definitions` | What a term means, fixed by saying so | `term`, `statement` |
+| `evidence_items` | What was computed, measured or built, described without what it shows | where it is found, or what it `awaits` |
+| `objections` | An attack on an entry, as a referee would raise it | `attacks`, one `outcome`, and `replies` or `settled_by` |
+| `symbols` | The signs the formulas use | `kind`, `description` |
+
+The role belongs to the publication and not to the sentence: the claim of one paper is a premise of the next. The `Claim` of a [replication target](../5-report/index.qmd) is the same class of proposition in the role of a claim, with the quote and the place it is read from.
+
+Only one side of a link is written. Which entries use a premise, and which objections attack a claim, is read from the entries that say so:
+
+```{python}
+from tvbo import ScientificArgument
+
+argument = ScientificArgument.from_file("desc-Deco2014_argument.yaml")
+for link in argument.links():
+    print(f"{link.source:3} {link.relation:12} {link.target}")
+```
+
+## Statements in symbols
+
+A `formula` restates a sentence in symbols and adds nothing to it; where the two differ, the sentence decides. It is read by the same parser as every equation of TVB-O, so it is an expression a program can work with and not a picture of one. It may use only the declared `symbols` and the signs of logic: `And`, `Or`, `Not`, `Implies`, `Equivalent`, `ForAll(x, D, statement)`, `Exists(x, D, statement)`, `Element(x, D)`, `Subset(A, B)` and `Union(A, B)`.
+
+```{python}
+#| output: asis
+for p in argument.propositions:
+    if p.formula:
+        print(f"- **{p.id}** {p.statement} $${argument.formula_latex(p)}$$")
+```
+
+A definition is written with both sides, `formula: {lhs: "Complete(s, r)", rhs: "Subset(Dep(r), Fields(s))"}`, and prints as "holds exactly when".
+
+## Check it
+
+```bash
+tvbo validate argument spec/desc-main_argument.yaml
+```
+
+The command reports identifiers that do not exist or stand for the wrong kind of entry, an entry that follows from itself, a premise without a source or without what is taken from it, a claim without evidence, an objection that has not ended, and a formula with an undeclared symbol. Whether a premise is true and a step holds is for a reader to say.
+
+A study states its own argument under `argument`, usually as a file of its own:
+
+```yaml
+argument: !include spec/desc-main_argument.yaml
+```
+
+Its evidence then names the study's results with `used`, as an analysis or a figure does, or a replication target with `replication_target`, and `tvbo validate study` checks that each is declared.
+
+## Draw and exchange it
+
+```bash
+tvbo export mermaid          spec/desc-main_argument.yaml -o argument.mmd
+tvbo export micropublication spec/desc-main_argument.yaml -o argument.ttl
+tvbo export aif              spec/desc-main_argument.yaml -o argument.aif.ttl
+```
+
+| TVB-O | [Micropublications](http://purl.org/mp/) | [Argument Interchange Format](http://www.arg.dundee.ac.uk/aif) |
+|---|---|---|
+| the argument | `mp:Micropublication`, which `mp:argues` the thesis | the graph |
+| proposition, definition, reply | `mp:Statement`; what is argued is the `mp:Claim` | `aif:I-node` |
+| evidence | `mp:Data`, `mp:dataSupports` | `aif:I-node`, premise of an inference |
+| source | `mp:Reference` | `aif:I-node`, premise of an inference |
+| `follows_from`, `inference` | `mp:supports` | one `aif:RA-node`, which `aif:fulfils` the scheme of the inference |
+| objection | `mp:directlyChallenges` the entry | `aif:CA-node` against the entry, or against its inference |
+| reply to an answered objection | `mp:directlyChallenges` the objection | `aif:CA-node` against the objection |
+
+Neither vocabulary has a term for what is granted (`despite`), for the premise a claim answers (`answers`) or for a formula, so these stay in the TVB-O file. The role, the kind of inference and the outcome are written as terms of the TVB-O ontology beside those of the vocabulary. An export names the entries by the `doi` of the publication, or by its `citekey` where it has none yet.

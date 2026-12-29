@@ -32,6 +32,12 @@ def _render_openminds(exp, outputfile=None, results=None, subject_details=False,
     return json.dumps(to_openminds(exp, outputfile, results, subject_details), indent=kw.get("indent", 2))
 
 
+def _shared(target: str) -> Renderer:
+    """The renderer that calls *target*, a function of :mod:`tvbo.share` written as ``module:function``, imported when it is called."""
+    module, function = target.split(":")
+    return lambda record: getattr(import_module(f"tvbo.share.{module}"), function)(record)
+
+
 def _import_openminds(path):
     from tvbo.share.openminds import load_openminds
 
@@ -122,6 +128,38 @@ _BUILTINS = [
         _through("neuroml.adapter:NeuroMLAdapter"),
         language="xml",
         states_method=False,
+    ),
+    # a scientific argument
+    ExportFormat(
+        "mermaid",
+        "Argument map (Mermaid)",
+        ".mmd",
+        "text/vnd.mermaid",
+        _shared("argument_map:mermaid"),
+        description="The map of a ScientificArgument: what supports and what challenges each entry.",
+        integrates=False,
+        record="ScientificArgument",
+    ),
+    ExportFormat(
+        "micropublication",
+        "Micropublication (RDF)",
+        ".ttl",
+        "text/turtle",
+        _shared("argument:to_micropublication"),
+        aliases=("mp",),
+        description="A ScientificArgument in the Micropublications vocabulary, in Turtle.",
+        integrates=False,
+        record="ScientificArgument",
+    ),
+    ExportFormat(
+        "aif",
+        "Argument Interchange Format (RDF)",
+        ".ttl",
+        "text/turtle",
+        _shared("argument:to_aif"),
+        description="A ScientificArgument in the Argument Interchange Format, in Turtle.",
+        integrates=False,
+        record="ScientificArgument",
     ),
     # code: python
     ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _through("tvb.adapter:TvbAdapter"), language="python"),
@@ -305,8 +343,8 @@ _IMPORTERS: list[ExportFormat] = [
         ".xlsx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         importer=_import_table,
-        extensions=(".csv", ".tsv"),
-        description="An Excel workbook, or a delimited text file, read into named arrays by a declared mapping of its sheets and columns (`TableVariable`), the conversion an analysis's `table` runs.",
+        extensions=(".csv", ".tsv", ".npz"),
+        description="An Excel workbook, a delimited text file or a NumPy archive, read into named arrays by a declared mapping of its sheets and columns (`TableVariable`), the conversion an analysis's `table` runs.",
     ),
 ]
 

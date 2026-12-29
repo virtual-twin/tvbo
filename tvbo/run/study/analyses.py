@@ -282,7 +282,7 @@ def run_named_analyses(
 
 
 def write_targets(study, spec: str, out_dir: Path | None = None, *, base: Path | None = None) -> list[Path]:
-    """Score *study*'s ``targets:`` from the containers under its results directory and write the replication pairs and the scorecard there (:func:`tvbo.run.analysis.targets.write`), each recording its run and the containers it read as an analysis container does; nothing for a study that declares none."""
+    """Score *study*'s ``targets:`` from the containers under its results directory and write the replication pairs and the verdicts there (:func:`tvbo.run.analysis.targets.write`), each recording its run and the containers it read as an analysis container does; nothing for a study that declares none."""
     from tvbo.run.analysis import targets
     from tvbo.run.provenance import input_containers
     from tvbo.specify.records import as_list

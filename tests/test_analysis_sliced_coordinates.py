@@ -201,7 +201,7 @@ def test_a_spectrum_is_taken_over_time_wherever_that_axis_stands(bold):
 )
 def test_a_matrix_function_names_the_axes_of_an_operand_it_cannot_take(bold, rhs, message):
     x = bold.expand_dims(variable=["r_E"], axis=1)
-    w = xr.DataArray(np.ones((3, 2)), dims=["node", "mode"])
+    w = xr.DataArray(np.ones((3, 2)), dims=["region", "mode"])
     with pytest.raises(ValueError, match=message):
         render(rhs, {"x": x, "w": w})
 

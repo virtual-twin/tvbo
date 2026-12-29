@@ -1,0 +1,1 @@
+- **Sums, absolute values and names that are words print as mathematics.** An equation of a recipe with `sum(x, time)` or `abs(x)` prints a sum sign over the axis and bars in every report, and a name of three letters or more without a declared `symbol:` stands upright between multiplication dots, where `A*a*samples` read as one word.

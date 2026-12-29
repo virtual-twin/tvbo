@@ -20,6 +20,7 @@ from tvbo.run.analysis.arguments import reference_context
 from tvbo.run.analysis.execute import run_analysis
 from tvbo.run.analysis.table_import import _index_labels
 from tvbo.run.provenance import _shared_command
+from tvbo.run.results.container import SHARE
 from tvbo.run.results.shards import _recorded_pins, reassemble_experiment_results
 from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.specify.sources.containers import AmbiguousContainerError, locate_exp_container
@@ -1097,6 +1098,78 @@ def test_a_chunked_paired_sweep_runs_as_one_job(tmp_path):
     """Its shards would be counted over the grid of its axes, three times as many as its points."""
     smk = _snakefile(tmp_path, _zipped("chunk: 8"))
     assert "_gather:" not in smk and "SHARD" not in smk
+
+
+def _paired_shards(tmp_path, count: int, omegas: str = "[0.05, 0.06, 0.07]", gains: str = "[0.5, 1.0, 1.5]") -> Path:
+    """The recipe of a paired sweep of three points beside its whole run and its *count* shards, whose records hold the command of this test process, as those of a run from Python do."""
+    recipe = tmp_path / "paired.yaml"
+    recipe.write_text(_zipped("chunk: 8").replace("[0.05, 0.06, 0.07]", omegas).replace("[0.5, 1.0, 1.5]", gains))
+    _tvbo("run", recipe, "-o", tmp_path / "whole")
+    for shard in range(count):
+        _tvbo("run", recipe, f"--shard={shard}/{count}", "-o", tmp_path / "shards" / f"job{count - shard}")
+    return recipe
+
+
+def _drop_share(h5: Path) -> None:
+    """Make the shard at *h5* one whose container does not state its share, as an earlier version wrote it."""
+    ds = xr.load_dataset(h5, engine="h5netcdf")
+    ds.attrs = {k: v for k, v in ds.attrs.items() if k not in SHARE}
+    ds.to_netcdf(h5, engine="h5netcdf", mode="w")
+
+
+def _finalize(tmp_path, recipe):
+    parts, out = str(tmp_path / "shards"), str(tmp_path / "out")
+    return runner.invoke(app, ["workflow", "finalize", parts, "-o", out, "--stem", STEM, "--spec", str(recipe)])
+
+
+@pytest.mark.parametrize("count", [2, 3])
+@pytest.mark.parametrize(
+    ("omegas", "gains"),
+    [("[0.07, 0.05, 0.06]", "[1.5, 0.5, 1.0]"), ("[0.06, 0.05, 0.06]", "[1.0, 0.5, 1.0]")],
+    ids=["unsorted", "a-point-twice"],
+)
+def test_the_shards_of_a_paired_sweep_gather_into_the_points_the_whole_sweep_writes(tmp_path, count, omegas, gains):
+    """Its points are a list and no grid: pivoted by value they would leave most of the grid empty."""
+    result = _finalize(tmp_path, _paired_shards(tmp_path, count, omegas, gains))
+    assert result.exit_code == 0, result.output
+    whole, gathered = (xr.load_dataset(tmp_path / d / f"{STEM}.h5", engine="h5netcdf") for d in ("whole", "out"))
+    xr.testing.assert_allclose(gathered, whole)
+    assert gathered["results"].dims == whole["results"].dims and gathered.sizes["point"] == 3
+    assert not {"is_shard", *SHARE} & set(gathered.attrs)
+
+
+def test_shards_whose_containers_state_no_share_are_placed_by_the_recorded_command(tmp_path):
+    recipe = _paired_shards(tmp_path, 3)
+    for shard in range(3):
+        h5 = next((tmp_path / "shards" / f"job{3 - shard}").glob("*_result.h5"))
+        _drop_share(h5)
+        _record_command(h5, f"tvbo run paired.yaml --shard {shard}/3")
+    assert _finalize(tmp_path, recipe).exit_code == 0
+    whole, gathered = (xr.load_dataset(tmp_path / d / f"{STEM}.h5", engine="h5netcdf") for d in ("whole", "out"))
+    xr.testing.assert_allclose(gathered, whole)
+
+
+def test_a_paired_sweep_sized_at_run_time_that_lost_its_last_shard_is_refused(tmp_path):
+    """Its axes declare no number of points, so the shards' own count of the whole sweep tells."""
+    _paired_shards(tmp_path, 3)
+    shutil.rmtree(tmp_path / "shards" / "job1")
+    with pytest.raises(ValueError, match=r"one whole sweep of 3 points.*without the points \[2\]"):
+        reassemble_experiment_results(tmp_path / "shards", tmp_path / "out", stem=STEM, paired=True)
+
+
+@pytest.mark.parametrize("lost", [0, 2], ids=["first", "last"])
+def test_a_paired_sweep_that_lost_a_shard_is_refused_with_its_point(tmp_path, lost):
+    recipe = _paired_shards(tmp_path, 3)
+    shutil.rmtree(tmp_path / "shards" / f"job{3 - lost}")
+    result = _finalize(tmp_path, recipe)
+    assert result.exit_code == 1 and f"without the points [{lost}]" in _said(result)
+
+
+def test_a_shard_of_a_paired_sweep_without_its_share_is_refused_by_name(tmp_path):
+    recipe = _paired_shards(tmp_path, 3)
+    _drop_share(next((tmp_path / "shards" / "job1").glob("*_result.h5")))
+    result = _finalize(tmp_path, recipe)
+    assert result.exit_code == 1 and "names no share of its sweep" in _said(result)
 
 
 def test_a_chunked_warm_started_sweep_runs_as_one_job(tmp_path):

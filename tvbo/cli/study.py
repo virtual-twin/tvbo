@@ -197,6 +197,8 @@ def init(
             (root / rel).mkdir(parents=True, exist_ok=True)
             typer.echo(f"  mkdir    {rel}/")
 
+    from tvbo.report.document.replication import source
+
     bids_version = str(record.bids_version)
     for rel, entry in layout_rules.iter_files(record, templates):
         rel = layout_rules.interpolate(rel, name)
@@ -217,6 +219,8 @@ def init(
                 [{"URL": "../.."}] if nested else None,
             )
             write(rel, json.dumps(body, indent=2))
+        elif role == "report" and "replication" in templates:
+            write(rel, source())
         elif (seed := layout_rules.template_for(entry, templates)) is not None:
             write(rel, _seeded(seed, name, license))
 
@@ -314,6 +318,32 @@ def bep034(
         typer.echo(
             f"  note     {path.relative_to(out)} reads by reference (`used:`) at {', '.join(places)}, and the dataset does not hold what is named there"
         )
+
+
+@app.command("report")
+def report(
+    root: Path = typer.Argument(
+        ..., exists=True, file_okay=False, help="The replication study to write the report source of."
+    ),
+    force: bool = typer.Option(False, "--force", help="Overwrite a report source that exists, with every edit made to it."),
+) -> None:
+    """Write the `docs/report.qmd` a replication starts from, as the one outline in tvbo gives it.
+
+    The file is then the author's to edit. The texts only the author can write are listed as long as the recipe's `report_texts:` does not hold them; each can be written there or into the file.
+    """
+    from tvbo import SimulationStudy
+    from tvbo.report.document.replication import recipe_path, report_path, source, texts, written_texts
+
+    path = report_path(root)
+    if path.exists() and not force:
+        raise typer.BadParameter(f"{path.relative_to(root)} exists; --force overwrites it.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source(), encoding="utf-8")
+    typer.echo(f"  write    {path.relative_to(root)}")
+    written = written_texts(SimulationStudy.from_file(str(recipe_path(root))))
+    for name, block in texts().items():
+        if name not in written:
+            typer.echo(f"  todo     {name}: {block.prompt} ({block.length})")
 
 
 @app.command("prov")

@@ -128,6 +128,8 @@ website:
                         href: 2-specify/Integrators/CrossBackendParity.qmd
                   - text: "Linked experiments in a SimulationStudy"
                     href: 2-specify/SimulationStudies.qmd
+                  - text: "The argument of a study"
+                    href: 2-specify/Arguments.qmd
                   - text: "Fan-out over subjects and phenotypes"
                     href: 2-specify/FanOut.qmd
                   - text: "Writing TVB-O YAML"
@@ -1196,8 +1198,6 @@ website:
                             href: api/report/document/recorded.qmd
                           - text: "Records"
                             href: api/report/document/records.qmd
-                          - text: "Scorecard"
-                            href: api/report/document/scorecard.qmd
                           - text: "Study Document"
                             href: api/report/document/study_document.qmd
                           - text: "Tables"

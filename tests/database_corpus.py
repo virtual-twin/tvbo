@@ -31,6 +31,7 @@ TARGETS = {
     "reducers": "Reducer",
     "themes": "Theme",
     "study_layouts": "StudyLayout",
+    "study_documents": "StudyDocument",
 }
 
 

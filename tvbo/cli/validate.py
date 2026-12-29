@@ -117,6 +117,26 @@ def backend(
         raise typer.Exit(code=1)
 
 
+@app.command("argument", help="Check a ScientificArgument: its links, its backing, its objections and its formulas.")
+def argument(
+    path: Path = typer.Argument(..., exists=True, dir_okay=False, readable=True, help="YAML file of the argument."),
+) -> None:
+    """Check the argument in *path* against the rules of :mod:`tvbo.report.checks.argument`. What its evidence names in a study is checked by ``tvbo validate study``."""
+    from tvbo import ScientificArgument
+    from tvbo.report.checks.argument import argument_problems
+
+    try:
+        checked = ScientificArgument.from_file(path)
+    except Exception as exc:
+        _common.die(f"{path} does not load: {str(exc) or type(exc).__name__}")
+    problems = argument_problems(checked)
+    if problems:
+        for problem in problems:
+            typer.echo(f"  {problem}", err=True)
+        _common.die(f"{len(problems)} problem(s) in {path}.")
+    typer.echo(f"OK — {path} holds an argument of {len(checked.entries())} entries and {len(checked.links())} links.")
+
+
 @app.command("bids", help="Validate a BIDS dataset directory.")
 def bids(
     path: Path = typer.Argument(..., exists=True, file_okay=False, dir_okay=True, readable=True, help="BIDS dataset root."),
@@ -299,7 +319,7 @@ def study(
 
     The layout: the entry recipe loads, the tree matches the record (:mod:`tvbo.specify.sources.study_layout`), each spec fragment's BIDS suffix agrees with the class its envelope declares, and its entity values are legal BIDS. Every rule the record generates must still be present in the ignore files; a study may add its own rules and order them as git requires, but silently dropping one of the record's is reported. A DataLad dataset (a ``.datalad/`` directory at the root) is held to the ignore rules of an annexed study.
 
-    The content (:mod:`tvbo.report.checks.study`), once the recipe loads: every spec fragment is referenced, every container an analysis binds is declared and, where it has run, gives the output it names, no analysis container was written from an older declaration, every whole-run cell an experiment declares can be built as `tvbo run` and a kit's plan build it, every declared reference image exists, no report source types a display equation or narrates its own history, and a replication-pairs container keeps the contract. A container that has not been produced yet is waited for, not failed. ``--native`` adds :func:`tvbo.report.checks.study.non_native`.
+    The content (:mod:`tvbo.report.checks.study`), once the recipe loads: every spec fragment is referenced, every container an analysis binds is declared and, where it has run, gives the output it names, no analysis container was written from an older declaration, every whole-run cell an experiment declares can be built as `tvbo run` and a kit's plan build it, every declared reference image exists, every claim of a replication carries its quote, its place and the reasons of its tests, the study's own argument keeps its rules (:mod:`tvbo.report.checks.argument`), no report source types a display equation or narrates its own history, and a replication-pairs container keeps the contract. A container that has not been produced yet is waited for, not failed. ``--native`` adds :func:`tvbo.report.checks.study.non_native`.
     """
     import json
 
@@ -388,6 +408,9 @@ def study(
             *checks.cell_problems(loaded),
             *checks.missing_reference_images(loaded, recipe),
             *checks.published_item_problems(loaded),
+            *checks.claim_problems(loaded),
+            *checks.study_argument_problems(loaded, results_dir),
+            *checks.citation_problems(loaded, root),
             *checks.typed_equations(documents, root),
             *checks.self_history(documents, root),
             *checks.pairs_problems(loaded, results_dir),

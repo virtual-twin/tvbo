@@ -1,0 +1,2 @@
+- **`Claim` is a `Proposition`**, defined as what a publication asserts on the strength of its own results. A replication target states it as before.
+- **A command of `tvbo` loads a file as the class its `tvbo_class` declares**, so `tvbo export` reads a network, a coupling or an argument, where it tried a study, an experiment and a model alone.

@@ -897,9 +897,7 @@ def run_experiment(
 
     # Use custom state if provided (e.g., from previous optimization)
     if state is not None:
-        # Merge custom state parameters into the default state structure
-        # This preserves internal state (_internal, coupling history, etc.)
-        # while using the custom dynamics/coupling parameters
+        # The custom dynamics and coupling parameters are merged into the default state, which keeps its internal state such as the coupling history.
         use_state = copy.deepcopy(default_state)
 
         # `getattr(...) is not None` rather than `hasattr`, which a Bunch always answers True, so a partial custom state does not reach `None.keys()` below.
@@ -976,8 +974,7 @@ def run_experiment(
         model_fn=model_fn,
         state=state,
         network=network,
-        # Integration result (mirrors integration section in YAML)
-        # Access: results.integration.get_state(...), .data (measured) / .transient (settle) / .full
+        # results.integration: .data is the measured window, .transient the settle, .full both, and .get_state(...) one state.
         integration=main_result,
     )
     _log("  Simulation complete.")
@@ -1011,8 +1008,7 @@ if __name__ == "__main__":
     distances = globals().get("distances")
     region_labels = globals().get("region_labels")
 
-    # Run the experiment
-    # Order: 1) Simulation → 2) Explorations → 3) Algorithms → 4) Optimization
+    # Order: simulation, explorations, algorithms, optimization.
     raw_results = run_experiment(
         weights,
         distances=distances,

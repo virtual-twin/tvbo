@@ -1,0 +1,79 @@
+tvbo_class: tvbo:ScientificArgument
+label: Local feedback inhibition and whole-brain dynamics
+description: "The argument of the abstract of Deco et al. (2014), which is all of the article this example reads. The objection is the example's own and not raised by the authors."
+citekey: Deco2014
+doi: 10.1523/jneurosci.5068-13.2014
+
+symbols:
+  - {name: M, kind: set, description: the large-scale brain models that are compared}
+  - {name: m, kind: item, description: "one model, an element of M"}
+  - {name: m_reg, kind: item, symbol: 'm_{\mathrm{reg}}', description: the model with regulated feedback inhibition}
+  - {name: m_free, kind: item, symbol: 'm_{\mathrm{free}}', description: the model without the regulation}
+  - {name: Regulated, kind: property, description: the feedback inhibition of a model is regulated, defined_by: Df1}
+  - {name: Coactivated, kind: property, description: default-mode areas are systematically co-activated when the network of a model is stimulated}
+  - {name: fit, kind: function, description: how well a model predicts the measured functional connectivity}
+  - {name: H, kind: quantity, description: the entropy of the evoked responses of a model}
+  - {name: J, kind: quantity, description: the Fisher information of the evoked responses of a model}
+
+definitions:
+  - id: Df1
+    term: Regulated feedback inhibition
+    statement: The feedback inhibition of each area is constrained so that it compensates for the excess of long-range excitation the area receives and the asynchronous state is preserved.
+    basis: the authors' own
+
+propositions:
+  - id: T
+    role: thesis
+    label: The local ratio shapes global dynamics
+    statement: The local ratio of excitation and inhibition affects the structure of spontaneous activity and the transmission of information at the scale of the whole brain.
+    follows_from: [P1, P2, C1, C2, C3]
+    inference: generalisation
+  - id: P1
+    role: premise
+    label: Distant areas are correlated
+    statement: Long-range correlations of spontaneous activity are highly structured in space and time.
+    cites:
+      - {citekey: Deco2014, doi: 10.1523/jneurosci.5068-13.2014, locus: Abstract, taken: neuroimaging studies show these correlations as resting-state networks}
+  - id: P2
+    role: premise
+    label: Neighbouring neurons correlate little
+    statement: Correlations between neighbouring neurons are low, although the neurons share much of their input.
+    cites:
+      - {citekey: Deco2014, doi: 10.1523/jneurosci.5068-13.2014, locus: Abstract, taken: neurophysiological reports show low short-range correlations}
+  - id: C1
+    role: claim
+    label: Regulation improves the prediction
+    statement: Regulated feedback inhibition improves the model's prediction of the measured functional connectivity.
+    formula: fit(m_reg) > fit(m_free)
+    evidence: [R1]
+    established: tested
+    shown_on: one model of the resting human brain, set beside measured data
+    counts_against: The model without the regulation predicts the measured functional connectivity as well.
+  - id: C2
+    role: claim
+    label: Without it default-mode areas co-activate
+    statement: Without the regulation, stimulation co-activates areas of the default-mode network systematically, which the regulation prevents.
+    formula: ForAll(m, M, Equivalent(Coactivated(m), Not(Regulated(m))))
+    evidence: [R2]
+    follows_from: [Df1]
+  - id: C3
+    role: claim
+    label: Responses carry more information
+    statement: The regulation increases both the entropy and the Fisher information of the responses the network gives to a stimulus.
+    formula: And(H(m_reg) > H(m_free), J(m_reg) > J(m_free))
+    evidence: [R3]
+
+evidence_items:
+  - {id: R1, label: Fit at rest, description: the functional connectivity of the model with and without the regulation beside the measured one, comes_from: Abstract}
+  - {id: R2, label: Evoked activity, description: the activity the network shows under stimulation with and without the regulation, comes_from: Abstract}
+  - {id: R3, label: Information measures, description: the entropy and the Fisher information of the evoked responses, comes_from: Abstract}
+
+objections:
+  - id: O1
+    label: More freedom fits better
+    statement: The regulation sets one inhibitory weight per area, so the better prediction may come from the added freedom and not from the mechanism.
+    attacks: [T]
+    aim: [inference]
+    topic: What the comparison can show
+    outcome: open
+    settled_by: A comparison with a model that sets as many weights by another rule. If that model predicts as well, the objection ends as a limit.

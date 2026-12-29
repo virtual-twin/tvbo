@@ -46,5 +46,5 @@ def test_a_format_a_record_is_not_written_in_is_refused_by_name():
         Coupling.from_db("Linear").render("julia")
     with pytest.raises(ValueError, match="a Network has no report of its own"):
         Network(number_of_nodes=2).report()
-    with pytest.raises(ValueError, match="takes parameters, equations, inputs, reorder, and not baseline"):
+    with pytest.raises(ValueError, match="takes parameters, decomposition, equations, inputs, reorder, and not baseline"):
         Coupling.from_db("Linear").report(baseline=None)

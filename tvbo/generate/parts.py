@@ -222,7 +222,9 @@ def render(part, format: str, **options) -> str:
     kind = kind_of(part)
     key, spec = part_format(kind, format)
     if spec is None and formats.has(key) and not formats.resolve(key).integrates:
-        return formats.resolve(key).renderer(part, **options)
+        fmt = formats.resolve(key)
+        formats.refuse_other_record(fmt, kind)
+        return fmt.renderer(part, **options)
     if spec is None:
         if kind in ("Dynamics", "Network"):
             return formats.render(alone(part, options.pop("continuation", None)), format, **options)

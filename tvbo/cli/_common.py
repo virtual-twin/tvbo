@@ -48,8 +48,8 @@ def fetched(ctx: typer.Context, spec: str) -> str:
         return spec
     import requests
 
+    from tvbo.common.addresses import without_credentials
     from tvbo.common.files import written_whole
-    from tvbo.run.provenance import without_credentials
 
     address = without_credentials(spec)
     try:
@@ -182,9 +182,19 @@ def _load_from_file(path: Path) -> tuple[str, Any]:
         return _classify(obj), obj
 
     # YAML — try Study (it can contain Experiments, and a study-of-studies is just one with `studies:`), falling back to Experiment. `declares_study` takes a file that names its own class in the `tvbo_class:` envelope at its word and reads the shape of one that does not.
-    from tvbo.specify.sources.yaml_loader import declares_study
+    from tvbo.specify.sources.yaml_loader import declared_class, declares_study
 
-    looks_like_study = declares_study(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    declared = declared_class(text)
+    if declared not in ("SimulationStudy", "SimulationExperiment", "Dynamics") and hasattr(
+        getattr(tvbo, declared or "", None), "from_file"
+    ):
+        try:
+            obj = getattr(tvbo, declared).from_file(str(path))
+        except Exception as e:
+            raise typer.BadParameter(f"Could not load {path} as the {declared} it declares: {type(e).__name__}: {e}") from e
+        return _classify(obj), obj
+    looks_like_study = declares_study(text)
     # Each fallback's error is kept: when they all fail, the last one (Dynamics) is about the least likely interpretation, so reporting only that sends the reader chasing a "bad Dynamics" that was never what the file is. A spec the running tvbo is too old to parse looked exactly like a malformed Dynamics until the earlier errors were surfaced.
     attempts: list[tuple[str, Exception]] = []
     if looks_like_study:
@@ -231,6 +241,7 @@ def _classify(obj: Any) -> str:
         "Dynamics": "dynamics",
         "Network": "network",
         "Coupling": "coupling",
+        "ScientificArgument": "argument",
     }.get(cls_name, cls_name.lower())
 
 

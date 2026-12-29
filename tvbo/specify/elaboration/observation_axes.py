@@ -2,7 +2,7 @@
 
 import re
 from collections import ChainMap
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from typing import Any, NamedTuple
 
 from tvbo.specify.elaboration.axis_calls import text_arguments
@@ -417,8 +417,8 @@ def observations_read(obs: Any, obs_by_name: Mapping[str, Any], functions: Mappi
     return {r.split(".", 1)[0] for r in refs} & set(obs_by_name)
 
 
-def observation_closure(experiment: Any, roots: Iterable[str]) -> set:
-    """*roots* and every observation of *experiment* they reach through what each reads (:func:`observations_read`), so an observable traces only what it reads."""
+def observation_closure(experiment: Any, roots: Iterable[str], stop_at: Container[str] = ()) -> set:
+    """*roots* and every observation of *experiment* they reach through what each reads (:func:`observations_read`), so an observable traces only what it reads. What an observation named in *stop_at* reads is not followed."""
     observations = observations_by_name(experiment)
     functions = functions_by_name(experiment)
     needed: set = set()
@@ -428,7 +428,7 @@ def observation_closure(experiment: Any, roots: Iterable[str]) -> set:
         if name in needed:
             continue
         needed.add(name)
-        if name in observations:
+        if name in observations and name not in stop_at:
             stack.extend(observations_read(observations[name], observations, functions) - needed)
     return needed
 

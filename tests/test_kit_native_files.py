@@ -5,6 +5,7 @@ A foreign file, a workbook or a delimited table, is read in one place, the decla
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -125,7 +126,7 @@ def _loss(container: Path) -> np.ndarray:
 
 def test_foreign_is_what_the_table_importer_reads():
     """A foreign file is one only the `table` conversion reads, by the suffixes its importer claims, and a tvbo container or spec is none."""
-    assert all(is_foreign(f"sourcedata/x{suffix}") for suffix in (".xlsx", ".csv", ".tsv", ".XLSX"))
+    assert all(is_foreign(f"sourcedata/x{suffix}") for suffix in (".xlsx", ".csv", ".tsv", ".XLSX", ".npz"))
     assert not any(is_foreign(f"x{suffix}") for suffix in (".h5", ".yaml", ".npy", ""))
 
 
@@ -172,6 +173,58 @@ def test_a_conversion_whose_file_is_not_on_this_machine_stops_the_kit(tmp_path):
     made = _emit(_write_study(tmp_path), tmp_path / "kit")
     assert made.exit_code != 0
     assert "'grid'" in made.output and "not on this machine" in made.output
+
+
+def test_a_kit_fetches_a_table_only_to_convert_it(tmp_path):
+    """The container of a workbook that is converted already serves another emission without the workbook; one that has to be converted and cannot be fetched stops the kit, by the analysis's name."""
+    workbook = tmp_path / "sourcedata" / "SourceData.xlsx"
+    source = "source: sourcedata/SourceData.xlsx"
+    assert STUDY.count(source) == 1
+    recipe = _write_study(tmp_path)
+    _write_workbook(workbook)
+    digest = hashlib.sha256(workbook.read_bytes()).hexdigest()
+    published = f"{source}\n      url: http://127.0.0.1:1/SourceData.xlsx\n      digest: {{SHA-256: {digest}}}"
+    recipe.write_text(STUDY.replace(source, published), encoding="utf-8")
+    assert _emit(recipe, tmp_path / "kit").exit_code == 0
+    workbook.unlink()
+    again = _emit(recipe, tmp_path / "kit")
+    assert again.exit_code == 0, again.output
+    made = _emit(recipe, tmp_path / "other")
+    assert made.exit_code != 0
+    assert "'grid'" in made.output and "fetching it from http://127.0.0.1:1/SourceData.xlsx failed" in " ".join(
+        made.output.split()
+    )
+
+
+def test_a_table_labelled_by_another_table_is_converted_after_it(tmp_path):
+    """`grid` takes the labels of its G axis from the table `gains`, which nothing else of the kit reads. The kit carries both, reads the labels from its own conversion and not from this machine's results, and converts `grid` again when only `gains` changed."""
+    labels = "index: {G: {labels: {analysis: gains, output: gain}}, w: {positional: true}}"
+    grid = "{name: loss, sheet: landscape, column: loss, dims: [G, w]}"
+    gains = "  - name: gains\n    table:\n      source: sourcedata/gains.csv\n      variables:\n        - {name: gain, column: gain, dims: [G]}\n"
+    assert STUDY.count(grid) == 1
+    study = STUDY.replace(grid, f"{{name: loss, sheet: matrix, dims: [G, w], {labels}}}") + gains
+    recipe = _write_study(tmp_path, study)
+    pytest.importorskip("openpyxl")
+    source = tmp_path / "sourcedata"
+    pd.DataFrame(np.reshape(LOSS, (2, 2)), columns=["a", "b"]).to_excel(
+        source / "SourceData.xlsx", sheet_name="matrix", index=False
+    )
+    for names in (["high", "low"], ["strong", "weak"]):
+        (source / "gains.csv").write_text("G,gain\n" + "".join(f"{n},1.0\n" for n in names), encoding="utf-8")
+        made = _emit(recipe, tmp_path / "kit")
+        assert made.exit_code == 0, made.output
+        with xr.open_dataset(tmp_path / "kit" / "derivatives" / "tvbo" / "ana-grid_result.h5", engine="h5netcdf") as grid_:
+            assert grid_["G"].values.tolist() == names
+
+    grid_container = tmp_path / "kit" / "derivatives" / "tvbo" / "ana-grid_result.h5"
+    made_at = grid_container.stat().st_mtime_ns
+    assert _emit(recipe, tmp_path / "kit").exit_code == 0
+    assert grid_container.stat().st_mtime_ns == made_at, "an emission over unchanged tables converts none"
+    (source / "gains.csv").write_text("G,gain\nonly,1.0\n", encoding="utf-8")
+    assert _emit(recipe, tmp_path / "kit").exit_code != 0
+    assert _emit(recipe, tmp_path / "kit").exit_code != 0, (
+        "the labels that did not fit are not forgotten once `gains` is converted"
+    )
 
 
 def test_an_analysis_opening_the_workbook_itself_is_left_out_with_what_reads_it(emitted):

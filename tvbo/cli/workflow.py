@@ -11,7 +11,7 @@ from typing import Annotated, Any
 import typer
 
 from tvbo.cli import _common
-from tvbo.run.axes import gathered_axes
+from tvbo.run.axes import gathered_axes, pairs_axes
 from tvbo.run.study.recording import (
     provenance_ctx,
     record_gathered,
@@ -547,6 +547,7 @@ def finalize(
             recipe=_recipe if has_spec else None,
             compress=compress,
             axes=(lambda: _gathered()[0]) if has_spec else None,
+            paired=has_spec and pairs_axes(_declared()),
             whole_run=_gathered()[1] if has_spec else frozenset(),
             names=axis_names(_declared()) if has_spec else None,
         )

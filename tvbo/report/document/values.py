@@ -8,6 +8,15 @@ from tvbo.specify.elaboration.shapes import shape_terms
 from tvbo.specify.records import as_list, keyed_items, slot_of
 from tvbo.specify.sources.references import reference_source
 
+_GREEK = {
+    ord(letter): rf"$\{name}$"
+    for names, letters in (
+        ("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau", "αβγδεζηθικλμνξπρστ"),
+        ("upsilon phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega", "υφχψωΓΔΘΛΞΠΣΦΨΩ"),
+    )
+    for name, letter in zip(names.split(), letters, strict=True)
+}
+
 
 def present(value):
     """True when a value carries information (not ``None`` / empty / ``''``)."""
@@ -38,15 +47,15 @@ def display_symbol(obj, name):
     return symbol_latex(sym) if sym else symbol_latex(name)
 
 
-_LISTED = 8
+LISTED = 8
 """How many values a report cell lists before it says how many there are."""
 
 
 def told_by_span(value) -> bool:
-    """Whether a report cell tells *value* by its count and span: it is a list of more than :data:`_LISTED` numbers."""
+    """Whether a report cell tells *value* by its count and span: it is a list of more than :data:`LISTED` numbers."""
     return (
         isinstance(value, (list, tuple))
-        and len(value) > _LISTED
+        and len(value) > LISTED
         and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
     )
 
@@ -54,7 +63,7 @@ def told_by_span(value) -> bool:
 def format_number(value, decimals=4):
     """APA-style numeric formatting for report-table cells.
 
-    Rounds to at most ``decimals`` decimal places and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). A list of more than ``_LISTED`` numbers is told by their count and span, since a cell holding all of them runs over pages. Other values (strings, symbolic expressions, shorter lists) and booleans pass through unchanged.
+    Rounds to ``decimals`` decimal places, or to as many as a small number needs for three significant digits, and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``0.00256`` → ``0.00256``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). A list of more than ``LISTED`` numbers is told by their count and span, since a cell holding all of them runs over pages. Other values (strings, symbolic expressions, shorter lists) and booleans pass through unchanged.
     """
     if isinstance(value, bool):
         return value
@@ -74,7 +83,8 @@ def format_number(value, decimals=4):
     if abs(x) >= 1e6 or abs(x) < 10.0 ** (-decimals):
         mant, _, exp = f"{x:.{decimals}e}".partition("e")
         return f"{mant.rstrip('0').rstrip('.')}e{int(exp):+d}"
-    return f"{x:.{decimals}f}".rstrip("0").rstrip(".")
+    places = max(decimals, 2 - math.floor(math.log10(abs(x))))
+    return f"{x:.{places}f}".rstrip("0").rstrip(".")
 
 
 def name_items(collection):
@@ -93,21 +103,24 @@ def unit_text(unit):
 
 
 def range_text(range_obj):
-    """One-line summary of an explored range / domain (the labels of its values, ``[lo, hi]``, step, n)."""
+    """One-line summary of an explored range / domain (the labels of its values, ``[lo, hi]``, step, n), its numbers as declared, to eight decimals, since values close to a bifurcation differ in the fifth."""
     from tvbo.run.cells import axis_labels
+
+    def number(value):
+        return format_number(value, decimals=8)
 
     if not range_obj:
         return ""
-    values = [str(format_number(v)) for v in axis_labels(range_obj)]
+    values = [str(number(v)) for v in axis_labels(range_obj)]
     if values:
-        return "{" + ", ".join(values[:_LISTED]) + ("..." if len(values) > _LISTED else "") + "}"
+        return "{" + ", ".join(values[:LISTED]) + ("..." if len(values) > LISTED else "") + "}"
     lo, hi = slot_of(range_obj, "lo"), slot_of(range_obj, "hi")
     step, n_points = slot_of(range_obj, "step"), slot_of(range_obj, "n")
     parts = []
     if lo is not None or hi is not None:
-        parts.append(f"[{format_number(lo) if lo is not None else '-inf'}, {format_number(hi) if hi is not None else 'inf'}]")
+        parts.append(f"[{number(lo) if lo is not None else '-inf'}, {number(hi) if hi is not None else 'inf'}]")
     if step is not None:
-        parts.append(f"step={format_number(step)}")
+        parts.append(f"step={number(step)}")
     if n_points is not None:
         parts.append(f"n={n_points}")
     if slot_of(range_obj, "log_scale", False):
@@ -116,16 +129,19 @@ def range_text(range_obj):
 
 
 def distribution_text(distribution):
-    """One-line summary of a sampling distribution (name, domain, axis, seed)."""
+    """One-line summary of a sampling distribution (name, domain, parameters, axis, seed)."""
     if not distribution:
         return ""
     parts = [str(slot_of(distribution, "name", "Distribution"))]
     domain = range_text(slot_of(distribution, "domain"))
     if domain:
         parts.append(domain)
+    parts += [
+        f"{name}={format_number(slot_of(p, 'value'))}" for name, p in name_items(slot_of(distribution, "parameters", None))
+    ]
     axis, seed = slot_of(distribution, "axis"), slot_of(distribution, "seed")
     if axis:
-        parts.append(f"axis={axis}")
+        parts.append(f"along {axis}")
     if seed is not None:
         parts.append(f"seed={seed}")
     return " ".join(parts)
@@ -173,9 +189,18 @@ STATE_VAR_FLAGS = [("coupling_variable", "coupling"), ("stimulation_variable", "
 PARAM_FLAGS = [("heterogeneous", "heterogeneous")]
 
 
-def plural(n, noun):
-    """``1 state variable`` / ``2 state variables`` — a count with its noun agreed."""
-    return f"{n} {noun}" + ("" if n == 1 else "s")
+_NUMBER_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+
+
+def spelled(n: int) -> str:
+    """A small computed count as a word, so a sentence can open with it. Anything past twelve stays a numeral."""
+    n = int(n)
+    return _NUMBER_WORDS[n] if 0 <= n < len(_NUMBER_WORDS) else str(n)
+
+
+def plural(n, noun, words=False):
+    """``1 state variable`` / ``2 state variables`` — a count with its noun agreed, with *words* a small count as a word."""
+    return f"{spelled(n) if words else n} {noun}" + ("" if n == 1 else "s")
 
 
 def derived_unit_text(derived, name):
@@ -228,7 +253,9 @@ def initial_text(sv):
 def source_name(used):
     """What a reader knows the source of a stored value by: its experiment's number, its cohort's or analysis' name, or its IRI."""
     source, name = reference_source(used) or ("", "another run")
-    return {"experiment": f"exp {name}", "cohort": f"cohort {name}"}.get(source, str(name))
+    return {"experiment": f"Experiment {name}", "analysis": f"the analysis `{name}`", "cohort": f"the cohort {name}"}.get(
+        source, str(name)
+    )
 
 
 def sourced_text(p):
@@ -264,10 +291,12 @@ def meaning(obj, name=""):
 def time_text(value, unit=None, decimals=4):
     """A time with the integrator's own unit, never an assumed one.
 
-    The integration block used to print a hardcoded ``ms``, so Jansen1995 — whose rate constants are per second and whose recipe declares 2.0 — reported a 2 ms run of a model that integrates for 2 s, with a 0.5 ms transient in place of 0.5 s.
+    A time of a second or more declared in milliseconds is given in seconds.
     """
     if value in (None, ""):
         return ""
+    if unit == "ms" and isinstance(value, (int, float)) and abs(value) >= 1000:
+        value, unit = value / 1000, "s"
     return f"{format_number(value, decimals)} {unit or 's'}".strip()
 
 
@@ -307,3 +336,45 @@ def id_text(ids):
 def slug(text):
     """A stable cross-reference slug: lowercase, non-alphanumerics collapsed to hyphens."""
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", str(text).lower())).strip("-") or "x"
+
+
+def greek_latex(text: str) -> str:
+    """*text* with every Greek letter outside a formula as LaTeX, for text quoted from a source: the typefaces of a printed report have no Greek."""
+    parts = str(text).split("$")
+    return "$".join(part if i % 2 else part.translate(_GREEK) for i, part in enumerate(parts))
+
+
+def capital(text: str) -> str:
+    """*text* with a capital first letter, unless it starts with a symbol such as ``a_d``, and its Greek letters as formulas."""
+    text = greek_latex(text)
+    return text if set(text.partition(" ")[0]) & set("_^") else text[:1].upper() + text[1:]
+
+
+def sentence(text) -> str:
+    """*text* as a sentence, with a capital first letter and a stop."""
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    return capital(text) if text[-1] in ".!?" else capital(text) + "."
+
+
+def clause(title: str) -> str:
+    """A *title* as it stands inside a sentence; a first word with a capital or a digit after its first letter (EEG, N1) and an abbreviated one (Fig.) keep their capital."""
+    first = title.split(" ", 1)[0]
+    return title if first.endswith(".") or not (first[1:].islower() or first == "A") else title[:1].lower() + title[1:]
+
+
+def listed(items) -> str:
+    """*items* as an English list: ``a``, ``a and b``, ``a, b and c``."""
+    items = [str(i) for i in items]
+    return " and ".join(filter(None, [", ".join(items[:-1]), *items[-1:]]))
+
+
+def quantity_text(p) -> str:
+    """The value of a parameter with its unit, or where another run gives it."""
+    return sourced_text(p) or " ".join(filter(None, [value_text(p), unit_text(slot_of(p, "unit"))]))
+
+
+def setting_text(p, name) -> str:
+    """A parameter as a sentence sets it: its symbol, its value and its unit, or where another run gives it."""
+    return f"${display_symbol(p, name)}$ {'' if sourced_text(p) else '= '}{quantity_text(p)}"

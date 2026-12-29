@@ -244,12 +244,12 @@ def _vmapped(fn, in_axes: tuple):
     return fn
 
 
-def held(value, inner) -> tuple:
-    """The axes of the *inner* axes the argument *value* carries, in their order: the axes it holds as the expression reads it (:func:`aligned`)."""
-    return tuple(d for d in inner if d in dims_and_values(value)[0])
+def held(value, mapped) -> tuple:
+    """The axes the argument *value* carries beside the *mapped* ones, in its own order: the axes it holds as the expression reads it (:func:`mapped_first`)."""
+    return tuple(d for d in dims_and_values(value)[0] if d not in mapped)
 
 
-def labelled_axes(kwargs, names, inner) -> dict:
+def labelled_axes(kwargs, names, mapped) -> dict:
     """Each argument's axes as the expression reads them (:func:`held`), each labelled by the argument's own coordinate values, :class:`tvbo.specify.elaboration.axis_labels.Unlabelled` where the argument carries none; none for a scalar, and unknown for a bare array."""
     import numpy as np
 
@@ -260,20 +260,22 @@ def labelled_axes(kwargs, names, inner) -> dict:
 
     def axes(value):
         if dims_and_values(value)[0]:
-            return tuple((d, labels(value, d)) for d in held(value, inner))
+            return tuple((d, labels(value, d)) for d in held(value, mapped))
         return () if np.ndim(value) == 0 else None
 
     return {key: axes(kwargs[key]) for key in names}
 
 
-def aligned(value, arg_dims, dims):
-    """One argument as an array with its own axes in the expression's axis order *dims*, the mapped axes first.
+def mapped_first(value, mapped):
+    """One argument as an array in its own axis order, but for the *mapped* axes it carries, which lead in theirs, as ``jax.vmap`` takes them.
 
-    The containers the arguments come from are keyed, so two inputs may carry the same axes in different orders — ``(node, time)`` and ``(time, node)`` are the same data. Each argument keeps only the axes it carries, in the order of *dims*, and the expression combines its operands by those names (:func:`tvbo.specify.elaboration.axis_pairing.broadcast_by_name`), never by position, so a per-node vector meets a ``(node, time)`` array on its node axis whether or not a reduction came between.
+    Two inputs may carry the same axes in different orders, ``(node, time)`` and ``(time, node)``. Neither is laid as the other is: the expression combines its operands by the names of their axes (:func:`tvbo.specify.elaboration.axis_pairing.broadcast_by_name`), so what an argument means never depends on the arguments beside it.
     """
     import numpy as np
 
-    return np.asarray(value.transpose(*(d for d in dims if d in arg_dims)).values)
+    dims, array = dims_and_values(value)
+    leading = [d for d in mapped if d in dims]
+    return np.asarray(value.transpose(*leading, ...).values if leading else array)
 
 
 def cell_value(declared, value, axis):
@@ -288,12 +290,14 @@ def cell_value(declared, value, axis):
 
 
 def elementwise_dims(kwargs, mapped: list) -> tuple:
-    """Axis names an elementwise expression over *kwargs* produces, the mapped axes first, in the order named.
+    """Axis names an elementwise expression over *kwargs* produces, the mapped axes first, in the order the arguments first name them."""
+    return (*mapped, *dict.fromkeys(d for value in kwargs.values() for d in held(value, mapped)))
 
-    Order is first-mention across the labelled inputs, which is what makes the derivation reproducible from the recipe rather than from any one input's storage layout.
-    """
-    order = dict.fromkeys(d for value in kwargs.values() for d in dims_and_values(value)[0])
-    return (*mapped, *(d for d in order if d not in mapped))
+
+def one_order(kwargs, mapped: list) -> bool:
+    """Whether every argument carries its axes in the order of :func:`elementwise_dims`, so an expression whose axes cannot be followed leaves them in it."""
+    order = elementwise_dims(kwargs, mapped)[len(mapped) :]
+    return all(held(value, mapped) == tuple(d for d in order if d in held(value, mapped)) for value in kwargs.values())
 
 
 def pin_accelerator(execution) -> None:

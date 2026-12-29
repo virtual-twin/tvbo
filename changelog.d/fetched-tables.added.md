@@ -1,0 +1,1 @@
+- `table:` of an analysis takes a `url`, and a `member` for a file in a zip archive. Where the file is not on the machine, tvbo fetches it to its `source` once and checks it against the declared `SHA-256`, so a study carries the declaration of published data and not a copy.

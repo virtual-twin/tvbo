@@ -35,7 +35,7 @@ from tvbo.specify.sources.study_layout import spec_base
 
 def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str], address: str | None = None) -> None:
     """Re-run the ``tvbo`` command line *argv* (``run SPEC …``), less ``--datalad``, under ``datalad run`` in the dataset holding *spec*: one commit records the command and the results under *out_dir*, else the study's ``derivatives/tvbo``, and ``datalad rerun`` repeats it. ``datalad run -d`` runs the command in the dataset root, so a spec file is named relative to that root, and so is the output, which DataLad would leave locked under the resolved path of a linked directory. A spec fetched from the web *address* is saved first, by itself and into git, since ``datalad run`` starts only in a dataset without unsaved files. Exits with the run's code."""
-    from tvbo.run.provenance import without_credentials
+    from tvbo.common.addresses import without_credentials
     from tvbo.run.workflow.kit.launch import datalad_launcher
 
     datalad = datalad_launcher()
@@ -93,7 +93,7 @@ def run(
     targets: bool = typer.Option(
         False,
         "--targets",
-        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run without --results-root score them on their own.",
+        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the verdicts; runs no experiment or analysis. A whole-study run and an --analysis run without --results-root score them on their own.",
     ),
     duration: float = typer.Option(None, "--duration", help="Override integration.duration (ms)."),
     engine: str = typer.Option(

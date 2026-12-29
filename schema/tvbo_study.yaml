@@ -249,6 +249,7 @@ classes:
       - species
       - age_category
       - subjects
+      - provenance
     attributes:
       repository:
         range: uriorcurie
@@ -697,6 +698,8 @@ enums:
         description: "The dataset license."
       changelog:
         description: "``CHANGES``."
+      report:
+        description: "The Quarto source of the study's report."
       recipe:
         description: "The entry recipe: the one specification a run is given."
       gitignore:

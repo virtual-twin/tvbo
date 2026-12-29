@@ -8,7 +8,6 @@ from tvbo.generate.printing.expressions import dims_and_values
 from tvbo.run.analysis.declared import first_coordinate, mapped_axes
 from tvbo.run.analysis.mapping import (
     Overlay,
-    aligned,
     axis_carriers,
     declared_precision,
     elementwise_dims,
@@ -18,6 +17,8 @@ from tvbo.run.analysis.mapping import (
     held,
     labelled_axes,
     map_over,
+    mapped_first,
+    one_order,
     per_entry,
     pin_accelerator,
 )
@@ -91,14 +92,14 @@ def render_equation(analysis, kwargs) -> tuple:
     pin_accelerator(slot_of(analysis, "execution"))
     mapped = mapped_axes(analysis)
     axis_carriers(analysis, kwargs, mapped)
-    frame = elementwise_dims(kwargs, mapped)
-    lane = frame[len(mapped) :]
-    fn, src, expr = expression_fn(analysis, names, tuple(constants.items()), dims={k: held(kwargs[k], lane) for k in names})
+    fn, src, expr = expression_fn(analysis, names, tuple(constants.items()), dims={k: held(kwargs[k], mapped) for k in names})
     floats = {sp.Symbol(key): sp.Rational(float(a)) for key, a in scalars.items() if a.dtype.kind == "f" and np.isfinite(a)}
-    axes = expression_axes(expr.xreplace(floats), labelled_axes(kwargs, names, lane))
+    axes = expression_axes(expr.xreplace(floats), labelled_axes(kwargs, names, mapped))
     if axes is not None:
         axes = tuple((d, first_coordinate(kwargs, names, d)) for d in mapped) + axes
-    dims = frame if axes is None else tuple(a for a, _ in axes)
+    dims = elementwise_dims(kwargs, mapped) if axes is None else tuple(a for a, _ in axes)
+
+    untold = axes is None and not one_order(kwargs, mapped)
 
     over, reduce = _aggregation(analysis)
     if over and over not in dims:
@@ -106,12 +107,11 @@ def render_equation(analysis, kwargs) -> tuple:
             f"analysis {name!r}: `aggregate.over: {over}` names an axis the "
             f"expression does not produce (it produces {list(dims)})."
         )
+    if untold and over and over not in mapped:
+        raise _two_orders(name)
 
     precision, at_precision = declared_precision(slot_of(analysis, "execution"))
-    args = []
-    for key in names:
-        arg_dims, array = dims_and_values(kwargs[key])
-        args.append(floats_as(aligned(kwargs[key], arg_dims, frame) if arg_dims else np.asarray(array), precision))
+    args = [floats_as(mapped_first(kwargs[key], mapped), precision) for key in names]
     in_axes = tuple(tuple(0 if d in dims_and_values(kwargs[key])[0] else None for key in names) for d in mapped)
 
     with at_precision:
@@ -124,13 +124,18 @@ def render_equation(analysis, kwargs) -> tuple:
 
     declared = tuple(str(d) for d in as_list(slot_of(analysis, "dims")))
     if declared and axes is not None and len(dims) == np.ndim(produced) and dims != declared:
-        raise ValueError(
-            f"analysis {name!r}: declares the axes {list(declared)} where its expression leaves {list(dims)}; `dims` names the axes of a result whose axes its expression does not tell, and never renames or reorders the axes it does."
-        )
+        if sorted(dims) != sorted(declared):
+            raise ValueError(
+                f"analysis {name!r}: declares the axes {list(declared)} where its expression leaves {list(dims)}; `dims` names the axes of a result whose axes its expression does not tell, and never renames the axes it does."
+            )
+        produced = np.transpose(produced, [dims.index(d) for d in declared])
+        axes = tuple(axes[dims.index(d)] for d in declared)
     if declared:
         dims = declared
     elif np.ndim(produced) == 0:
         dims = ()  # an expression that reduces every axis leaves none to name, and an empty `dims:` cannot be told from an absent one
+    elif untold:
+        raise _two_orders(name)
     if produced.ndim != len(dims):
         raise ValueError(
             f"analysis {name!r}: the expression returned a rank-{produced.ndim} result "
@@ -142,6 +147,12 @@ def render_equation(analysis, kwargs) -> tuple:
         axes = None
     coords = _coordinates(kwargs, names, dims, axes, expr, mapped)
     return xr.DataArray(produced, dims=list(dims), coords=coords), axes is not None
+
+
+def _two_orders(name: str) -> ValueError:
+    return ValueError(
+        f"analysis {name!r}: its expression does not tell the axes of its result, and its arguments carry them in different orders. Name the axis a function acts on, or the axes of the result with `dims:`."
+    )
 
 
 def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:

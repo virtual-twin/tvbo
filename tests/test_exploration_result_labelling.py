@@ -3,9 +3,12 @@
 Every results payload carries named dims, whatever the producer handed over, so consumers select by key rather than by position. Labelling does not reshape: the payload keeps the shape the backend emitted, and ``as_grid()`` is what expands the flat run axis into one dim per exploration axis. A cell's axes are the ones its producer declares: a length is never read as evidence of what an axis is.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import xarray as xr
+import yaml
 
 from tvbo.run.results.exploration import ExplorationResult
 from tvbo.run.results.grid import cells_to_grid, is_partial_shard, label_cells
@@ -420,6 +423,50 @@ def test_shards_carry_the_sidecar_through_the_gather_pass(tmp_path):
         assert "net.length" in ds["results"].dims
     finally:
         ds.close()
+
+
+def _paired_matrix_result(cells, is_shard):
+    """An ExperimentResult holding *cells* of a sweep that pairs three matrices with three gains, the first matrix twice."""
+    from types import SimpleNamespace
+
+    from tvbo.run.results.experiment import ExperimentResult
+
+    cells = np.asarray(cells)
+    expl = ExplorationResult(
+        name="sweep",
+        results=cells[:, None] * np.ones((1, 5)),
+        axes=[_axis("net.length", [0, 1, 2]), _axis("M.g", [0.5, 0.1, 0.3])],
+        dt=0.1,
+        cell_coords={"net.length": cells, "M.g": np.asarray([0.5, 0.1, 0.3])[cells]},
+        axis_points={"net.length": np.stack([MATS[0], MATS[1], MATS[0]])},
+        is_shard=is_shard,
+    )
+    src = SimpleNamespace(network=SimpleNamespace(node_labels=["r0", "r1"]))
+    return ExperimentResult(explorations={"sweep": expl}, source=src)
+
+
+@pytest.mark.parametrize("gathered", [False, True], ids=["whole-run", "gathered"])
+def test_each_point_of_a_paired_sweep_names_the_matrix_it_ran_with(tmp_path, gathered):
+    """Its points stay flat, so the axis is a coordinate on them, which the table of matrices must not displace."""
+    from tvbo.run.results.shards import reassemble_experiment_results
+
+    if gathered:
+        for i in range(3):
+            for path in _paired_matrix_result([i], is_shard=True).save(
+                str(tmp_path / f"part{2 - i}"), compress=False, record_only=False
+            ):
+                if path.endswith(".h5"):
+                    record = {"provenance": {"activities": [{"command": f"tvbo run r.yaml --shard {i}/3"}]}}
+                    Path(path).with_suffix(".yaml").write_text(yaml.safe_dump(record))
+        out = str(tmp_path / "gathered")
+        written = reassemble_experiment_results(str(tmp_path), out, pattern="**/result.h5", compress=False, paired=True)
+    else:
+        written = _paired_matrix_result([0, 1, 2], is_shard=False).save(str(tmp_path), compress=False, record_only=False)
+    with xr.open_dataset(next(p for p in written if p.endswith(".h5")), engine="h5netcdf") as ds:
+        assert ds["net.length"].dims == ds["M.g"].dims == ("point",)
+        assert ds["net.length"].values.tolist() == [0, 1, 2] and ds["M.g"].values.tolist() == [0.5, 0.1, 0.3]
+        assert ds["axis_points__net.length"].dims == ("net.length__point", "node_i", "node_j")
+        np.testing.assert_allclose(ds["results"].values[:, 0], [0, 1, 2])
 
 
 def _object_array(values):

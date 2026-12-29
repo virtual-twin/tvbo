@@ -17,7 +17,10 @@ BESIDE = {"api", "cli", "skills"}
 SHORTCUTS = ("specify/methods/", "run/results/")
 EXCEPTIONS = {
     ("explore/platform.py", "specify"): "the platform client returns the records it loads",
-    ("generate/formats/builtin.py", "share"): "the registry names every format, and openMINDS is written by its own module",
+    (
+        "generate/formats/builtin.py",
+        "share",
+    ): "the registry names every format, and openMINDS and an argument are written by modules of their own",
     (
         "specify/elaboration/generators/procedural.py",
         "generate",

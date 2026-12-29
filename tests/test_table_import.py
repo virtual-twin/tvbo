@@ -3,7 +3,11 @@
 A workbook's sheets and a delimited text file become named arrays under declared dims, equal element for element to what pandas reads; downstream analyses read the container with a plain `used: {analysis: ...}`; the file's digest enters the staleness digest; a mapping the table cannot satisfy, and a cell the array cannot hold, are refused by name.
 """
 
+import functools
 import hashlib
+import threading
+import zipfile
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import numpy as np
@@ -252,7 +256,7 @@ def test_a_delimited_text_file_converts_as_one_table(tmp_path):
 
 
 def test_the_format_follows_the_suffix():
-    assert {export.resolve_by_extension(s).key for s in (".xlsx", ".csv", ".tsv")} == {"table"}
+    assert {export.resolve_by_extension(s).key for s in (".xlsx", ".csv", ".tsv", ".npz")} == {"table"}
 
 
 @pytest.mark.parametrize(
@@ -294,6 +298,74 @@ def test_variables_sharing_a_dim_name_must_share_its_axis(workbook, pair):
 def test_no_mapping_is_refused(workbook):
     with pytest.raises(ValueError, match="declared mapping"):
         export.load("table", workbook)
+
+
+@pytest.fixture
+def archive(tmp_path):
+    """A NumPy archive holding a matrix, the labels of its rows and columns stored as bytes, and a histogram on an axis of its own."""
+    path = tmp_path / "published.npz"
+    np.savez(
+        path,
+        weights=MATRIX,
+        regions=np.array([b"L.A", b"L.B", b"R.A"]),
+        counts=np.array([4, 0, 2, 1]),
+        repeated=np.array(list("abca")),
+    )
+    return path
+
+
+REGIONS = {"node_i": {"sheet": "regions"}, "node_j": {"sheet": "regions"}}
+
+
+def test_the_arrays_of_a_numpy_archive_convert_unchanged_on_their_labels(archive, tmp_path):
+    variables = [
+        {"name": "sc", "sheet": "weights", "dims": ["node_i", "node_j"], "index": REGIONS, "description": "Streamlines"},
+        {"name": "hist", "sheet": "counts", "dims": ["bin"], "index": {"bin": {"positional": True, "unit": "1"}}},
+    ]
+    analysis = Analysis(name="published", table={"source": archive.name, "variables": variables})
+    with xr.open_dataset(run_analysis(analysis, tmp_path / "results", source_dir=tmp_path), engine="h5netcdf") as ds:
+        sc, hist = ds["observation__sc"].load(), ds["observation__hist"].load()
+    np.testing.assert_array_equal(sc.values, MATRIX)
+    assert sc.sel(node_i="L.B", node_j="R.A") == 1.0
+    assert sc.attrs["description"] == "Streamlines"
+    np.testing.assert_array_equal(hist.values, [4, 0, 2, 1])
+    assert hist.dtype.kind == "i" and hist["bin"].values.tolist() == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "variable, error, match",
+    [
+        ({"sheet": "absent", "dims": ["bin"]}, KeyError, "absent"),
+        ({"dims": ["bin"]}, ValueError, "`sheet`"),
+        ({"sheet": "weights", "dims": ["node"]}, ValueError, r"shape \(3, 3\)"),
+        ({"sheet": "counts", "dims": ["bin"], "column": "x"}, ValueError, "`column`"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"bin": {"sheet": "regions"}}}, ValueError, "holds 4 along it"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"bin": {"sheet": "repeated"}}}, ValueError, "repeats a label"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"node": {"positional": True}}}, ValueError, "not among its dims"),
+        ({"sheet": "counts", "dims": ["bin"], "index": {"bin": {"column": "x"}}}, ValueError, "by one of"),
+        (
+            {"sheet": "counts", "dims": ["bin"], "index": {"bin": {"sheet": "regions", "positional": True}}},
+            ValueError,
+            "by one of",
+        ),
+    ],
+)
+def test_an_archive_mapping_the_file_cannot_satisfy_is_refused(archive, variable, error, match):
+    with pytest.raises(error, match=match):
+        import_table(archive, [{"name": "v", **variable}])
+
+
+def test_an_archive_array_takes_the_labels_a_reference_carries(archive):
+    labels = np.array(["a", "b", "c", "d"])
+    read = import_table(archive, [{"name": "hist", "sheet": "counts", "dims": ["bin"], "index": {"bin": {"labels": labels}}}])
+    assert read["hist"].sel(bin="c") == 2
+
+
+def test_an_archive_of_pickled_objects_is_refused(tmp_path):
+    """Loading a pickle runs what it holds, so a fetched archive with an object array is never read."""
+    np.savez(tmp_path / "objects.npz", objects=np.array([{}], dtype=object))
+    with pytest.raises(ValueError, match="allow_pickle"):
+        import_table(tmp_path / "objects.npz", [{"name": "v", "sheet": "objects", "dims": ["k"]}])
 
 
 def _table_analysis(workbook, **table):
@@ -411,6 +483,98 @@ def test_a_changed_file_marks_the_container_stale(workbook, tmp_path):
     assert stale_or_missing_analyses(study, results, spec) == [
         f"source_data: its source {workbook.name} changed since its container was written (not re-run since)"
     ]
+
+
+@pytest.fixture
+def site(workbook, tmp_path):
+    """The address of a server that offers the workbook in the archive ``data.zip``, with the requests it answered."""
+    folder, asked = tmp_path / "site", []
+    folder.mkdir()
+    with zipfile.ZipFile(folder / "data.zip", "w") as archive:
+        archive.write(workbook, "in/book.xlsx")
+
+    class Handler(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            asked.append(self.path)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=folder))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield SimpleNamespace(url=f"http://127.0.0.1:{server.server_port}/data.zip", asked=asked)
+    server.shutdown()
+    server.server_close()
+
+
+def _published(workbook, site, **changes):
+    """The analysis that converts the workbook the server offers, declared at a path this machine does not hold."""
+    digest = {"SHA-256": hashlib.sha256(workbook.read_bytes()).hexdigest()}
+    table = {"source": "sourcedata/book.xlsx", "url": site.url, "member": "in/book.xlsx", "digest": digest, **changes}
+    return _table_analysis(workbook, **table)
+
+
+def test_a_missing_file_is_fetched_once_from_its_address(workbook, site, tmp_path):
+    study = tmp_path / "study"
+    analysis = _published(workbook, site)
+    before = source_digests(analysis, study)
+    assert not site.asked and not study.exists(), "asking whether a result is current fetches nothing"
+    run_analysis(analysis, study / "results", source_dir=study)
+    assert (study / "sourcedata/book.xlsx").read_bytes() == workbook.read_bytes()
+    run_analysis(analysis, study / "again", source_dir=study)
+    assert len(site.asked) == 1
+    assert source_digests(analysis, study) == before
+
+
+@pytest.mark.parametrize(
+    "changes, error, match",
+    [
+        ({"digest": {"SHA-256": "0" * 64}}, ValueError, "has SHA-256"),
+        ({"digest": {}}, ValueError, "needs a `digest`"),
+        ({"member": "other.xlsx"}, FileNotFoundError, "in/book.xlsx"),
+        ({"url": None}, ValueError, "declares no `url`"),
+        ({"url": "http://127.0.0.1:1/data.zip"}, FileNotFoundError, "is not on this machine"),
+        ({"source": "../sourcedata/book.xlsx"}, ValueError, "only to a `source` inside the study"),
+    ],
+)
+def test_a_file_that_cannot_be_fetched_as_declared_is_refused_and_not_kept(workbook, site, tmp_path, changes, error, match):
+    with pytest.raises(error, match=match):
+        run_analysis(_published(workbook, site, **changes), tmp_path / "results", source_dir=tmp_path / "study")
+    assert not (tmp_path / "study/sourcedata/book.xlsx").exists()
+
+
+def test_the_address_of_a_file_is_no_part_of_what_was_computed(workbook, site):
+    here = {"source": workbook.name, "digest": {"SHA-256": hashlib.sha256(workbook.read_bytes()).hexdigest()}}
+    fetched, held = _published(workbook, site, **here), _table_analysis(workbook, **here)
+    assert analysis_fingerprint(fetched) == analysis_fingerprint(held)
+
+
+def test_a_link_to_a_file_this_machine_lacks_is_left_as_it_is(workbook, site, tmp_path):
+    link = tmp_path / "study/sourcedata/book.xlsx"
+    link.parent.mkdir(parents=True)
+    link.symlink_to("annex/objects/book.xlsx")
+    with pytest.raises(FileNotFoundError):
+        run_analysis(_published(workbook, site), tmp_path / "results", source_dir=tmp_path / "study")
+    assert link.is_symlink() and not site.asked
+
+
+def test_two_members_of_one_archive_come_from_one_download(workbook, site, tmp_path):
+    for name in ("one.xlsx", "two.xlsx"):
+        run_analysis(_published(workbook, site, source=name), tmp_path / name, source_dir=tmp_path / "study")
+    assert len(site.asked) == 1
+
+
+@pytest.mark.parametrize(
+    "address", ["{site}?token=SECRET", "{site}.gone?token=SECRET", "http://me:SECRET@127.0.0.1:1/data.zip?token=SECRET"]
+)
+def test_a_refusal_shows_no_access_token(workbook, site, tmp_path, address):
+    analysis = _published(workbook, site, url=address.format(site=site.url), digest={"SHA-256": "0" * 64})
+    with pytest.raises((ValueError, FileNotFoundError), match="data.zip") as refused:
+        run_analysis(analysis, tmp_path / "results", source_dir=tmp_path / "study")
+    assert "SECRET" not in str(refused.value)
+
+
+def test_an_address_that_gives_no_archive_is_refused_by_name(workbook, site, tmp_path):
+    page = site.url.removesuffix("data.zip")
+    with pytest.raises(FileNotFoundError, match=f"{page} gives no zip archive"):
+        run_analysis(_published(workbook, site, url=page), tmp_path / "results", source_dir=tmp_path / "study")
 
 
 def test_an_analysis_reading_no_table_digests_as_before():

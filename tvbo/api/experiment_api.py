@@ -109,7 +109,7 @@ def get_export_formats():
     """Return supported export formats for UI dropdowns."""
     from tvbo.generate import formats as _export
 
-    return _export.list_format_dicts()
+    return _export.list_format_dicts(of_experiments=True)
 
 
 @router.get("/{experiment_id}/render")

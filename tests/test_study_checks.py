@@ -741,3 +741,80 @@ def test_native_reads_a_callable_the_study_states_through_a_merge_key(tmp_path):
         "library callable numpy.max: 1 use(s), first at study.analyses[peak].callable",
         "library callable numpy.mean: 1 use(s), first at study.experiments[1].observations[bold].pipeline[extra].callable",
     ]
+
+
+CLAIM = """
+targets:
+  - id: T1
+    claim: {statement: The rate rises, quote: The rate rises., locus: Abstract}
+    divergences: [D1]
+    quantities: [{name: rise, reproduced: {used: {analysis: source, output: present}}}]
+    tests: [{label: rise, value: rise, criteria: [{op: gt, bound: 0, basis: the claim}], rationale: a rise is positive}]
+divergences:
+  - {id: D1, label: Another seed, between: paper_unclear, where: numerics, evidence: No seed is printed., effect: number, outcome: answered}
+provenance: {derived_from: the paper}
+"""
+
+
+UNPAIRED = RECIPE.replace("name: replication_pairs", "name: paired_by_hand")
+"""The recipe with its pairs analysis under another name, since the targets write a container of that one."""
+
+
+def _faulty(old: str, new: str) -> str:
+    assert CLAIM.count(old) == 1
+    return CLAIM.replace(old, new)
+
+
+@pytest.mark.parametrize(
+    ("block", "problem"),
+    [
+        (CLAIM, None),
+        ("", None),
+        (_faulty(", quote: The rate rises.", ""), "target T1: its claim has no quote"),
+        (_faulty(", locus: Abstract", ""), "target T1: its claim has no locus"),
+        (_faulty(", rationale: a rise is positive", ""), "target T1, test 1: no rationale says why it decides the claim"),
+        (_faulty(", basis: the claim", ""), "target T1, test 1: the criterion 0 has no basis"),
+        (
+            _faulty("divergences: [D1]", "divergences: [D2]"),
+            "target T1: no divergence is declared as 'D2'",
+        ),
+        (_faulty("evidence: No seed is printed., ", ""), "divergence D1: no evidence"),
+        (
+            _faulty("provenance: {derived_from: the paper}", ""),
+            "the study's provenance does not say what the specification is derived from",
+        ),
+    ],
+    ids=["complete", "no targets", "quote", "locus", "rationale", "basis", "undeclared", "evidence", "provenance"],
+)
+def test_a_replications_argument_is_complete(toy, block, problem):
+    (toy / "Toy2000.yaml").write_text(UNPAIRED + block)
+    assert checks.claim_problems(_load(toy)) == ([problem] if problem else [])
+
+
+def test_a_paper_missing_from_the_bibliography_is_named(toy):
+    """The claims are cited by the study's label, so its paper stands under that key in `docs/references.bib`."""
+    (toy / "Toy2000.yaml").write_text(UNPAIRED + CLAIM)
+    study = _load(toy)
+    key = study.study_label()
+    (problem,) = checks.citation_problems(study, toy)
+    assert problem.startswith(f"docs/references.bib: no entry {key!r}")
+    (toy / "docs").mkdir()
+    (toy / "docs" / "references.bib").write_text(f"@article{{{key},\n  title = {{Toy}}\n}}\n")
+    assert checks.citation_problems(study, toy) == []
+
+
+def test_an_input_that_is_not_on_disk_is_not_judged(toy):
+    """A checkout holds no source data, so an experiment that reads a network from them cannot be built there."""
+    record = yaml.safe_load(UNPAIRED + CLAIM)
+    record["experiments"][0]["network"] = {"bids_dir": "sourcedata/none"}
+    (toy / "Toy2000.yaml").write_text(yaml.safe_dump(record))
+    study = _load(toy)
+    with pytest.raises(ValueError, match="No BEP017 relmat files"):
+        study.get_experiment(study.experiment_ids()[0])
+    assert checks.claim_problems(study) == []
+
+
+def test_a_text_the_report_has_no_place_for_is_named(toy):
+    (toy / "Toy2000.yaml").write_text(UNPAIRED + CLAIM + "report_texts: [{name: epilogue, text: The end.}]\n")
+    (problem,) = checks.claim_problems(_load(toy))
+    assert problem.startswith("report_texts: the report has no text 'epilogue'; it has ")

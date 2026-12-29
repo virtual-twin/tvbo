@@ -1,0 +1,1 @@
+- **`Scorecard`, `divergence_register` and `require_attempted`, and with them `docs/analysis/targets.md` and `docs/analysis/methods-vs-code.md`.** A replication declares its claims and divergences in the recipe, and `tvbo.report.document.replication.open_report` reads them.

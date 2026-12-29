@@ -34,18 +34,6 @@ def p_text(p, floor: float = 1e-3) -> str:
     return f"p < {floor:g}".replace("0.", ".") if p < floor else f"p = {p:.3f}".replace("= 0.", "= .")
 
 
-_NUMBER_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
-
-
-def spelled(n: int) -> str:
-    """A small computed count as a word, so a sentence can open with it.
-
-    Reports compute their own counts, and a computed count often lands where prose wants a word rather than a numeral. Anything past twelve stays a numeral, which is where the convention itself gives up.
-    """
-    n = int(n)
-    return _NUMBER_WORDS[n] if 0 <= n < len(_NUMBER_WORDS) else str(n)
-
-
 def recipe_param(experiment, name, group: str = "dynamics"):
     """A declared parameter's value, read from the recipe rather than typed into prose.
 

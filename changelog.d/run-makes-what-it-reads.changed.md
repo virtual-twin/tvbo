@@ -1,0 +1,3 @@
+- `tvbo run <study> --experiment <id>` first makes every analysis the experiment reads that has no container yet, so an experiment runs from a fresh copy of a study. A container that exists is left as it is.
+- A workflow kit stages a table whose axes another table labels, converted after it.
+- A result container and an analysis's record are written whole or not at all, so a run that is cut off leaves no partial file, and jobs that write the same one together do not break it.
