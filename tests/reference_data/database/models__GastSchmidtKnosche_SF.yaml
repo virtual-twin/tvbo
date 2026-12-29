@@ -108,13 +108,13 @@ description: ''
 references:
 - Gast2020
 coupling_inputs:
-  c_glob0:
-    name: c_glob0
-    dimension: 1
+  c_r:
+    name: c_r
+    state: r
     local: false
-  c_glob1:
-    name: c_glob1
-    dimension: 1
+  c_V:
+    name: c_V
+    state: V
     local: false
 state_variables:
   A:
@@ -160,7 +160,7 @@ state_variables:
       log_scale: false
     equation:
       lhs: Derivative(V, t)
-      rhs: (-A + I + J*r*tau + V**2 + c_glob0*cr + c_glob1*cv + eta - pi**2*r**2*tau**2)/tau
+      rhs: (-A + I + J*r*tau + V**2 + c_r*cr + c_V*cv + eta - pi**2*r**2*tau**2)/tau
       latex: false
     record: true
     variable_of_interest: true

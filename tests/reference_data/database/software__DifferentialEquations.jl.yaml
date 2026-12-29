@@ -47,6 +47,21 @@ same_as:
 - https://www.wikidata.org/entity/Q111486832
 issue_tracker: https://github.com/SciML/DifferentialEquations.jl/issues
 is_accessible_for_free: true
+backends:
+  julia:
+    key: julia
+    label: DifferentialEquations.jl
+    aliases:
+    - diffeq
+    - differentialequations
+    - differentialequations.jl
+    performs:
+    - ODEIntegration
+    - SDEIntegration
+    supports:
+    - JuliaJIT
+    - DiffEqIntegrators
+    - StochasticSolver
 modules:
 - OrdinaryDiffEqTsit5
 - OrdinaryDiffEqLowOrderRK

@@ -58,8 +58,8 @@
     <Parameter name="taux" dimension="none"/>
     <Parameter name="dynamic" dimension="none"/>
     <!-- Coupling inputs -->
-    <Parameter name="c_glob0" dimension="none"/>
-    <Parameter name="c_glob1" dimension="none"/>
+    <Parameter name="c_x" dimension="none"/>
+    <Parameter name="c_theta" dimension="none"/>
     <!-- Initial condition parameters -->
     <Parameter name="theta_0" dimension="none"/>
     <Parameter name="x_0" dimension="none"/>
@@ -88,8 +88,8 @@
       <!-- ── Flat dynamics (no spike events) ── -->
 
       <!-- Time derivatives -->
-      <TimeDerivative variable="theta" value="(H(H(dynamic) - 0.75) * ((c_glob1 - theta)/tauT) + (1 - H(H(dynamic) - 0.75)) * ((c_glob0 - x)/taux)) / SEC"/>
-      <TimeDerivative variable="x" value="((c_glob0 - x)/taux) / SEC"/>
+      <TimeDerivative variable="theta" value="(H(H(dynamic) - 0.75) * ((c_theta - theta)/tauT) + (1 - H(H(dynamic) - 0.75)) * ((c_x - x)/taux)) / SEC"/>
+      <TimeDerivative variable="x" value="((c_x - x)/taux) / SEC"/>
 
       <!-- Initial conditions -->
       <OnStart>
@@ -107,7 +107,7 @@
   <!-- ════════════════════════════════════════════════════════════════
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
-  <Component id="Hopfield_inst" type="Hopfield" tauT="5.0" taux="1.0" dynamic="0.0" c_glob0="0" c_glob1="0" theta_0="0.1" x_0="0.1"/>
+  <Component id="Hopfield_inst" type="Hopfield" tauT="5.0" taux="1.0" dynamic="0.0" c_x="0" c_theta="0" theta_0="0.1" x_0="0.1"/>
 
 
 

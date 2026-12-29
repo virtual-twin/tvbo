@@ -40,8 +40,8 @@ def dfun(current_state, t, cX, _p):
     p_i = d * iU3 / np.sqrt(sigma)
 
     # Coupling
-    c_glob0 = cX[0]
-    c_glob1 = cX[1]
+    c_xi = cX[0]
+    c_alpha = cX[1]
     local_coupling = 0
 
     # State variables
@@ -62,7 +62,7 @@ def dfun(current_state, t, cX, _p):
         + local_coupling * xi
         - K12 * (-xi + np.dot(alpha, B_ik))
         - a_i * xi**3
-        + np.sum(c_glob0, axis=-1, keepdims=True)
+        + np.sum(c_xi, axis=-1, keepdims=True)
     )
     deta_dt = c_i - eta - d_i * xi**2
     dtau_dt = -m_i - r * tau + r * s * xi
@@ -74,7 +74,7 @@ def dfun(current_state, t, cX, _p):
         + f_i * alpha**2
         + local_coupling * xi
         - e_i * alpha**3
-        + np.sum(c_glob0, axis=-1, keepdims=True)
+        + np.sum(c_xi, axis=-1, keepdims=True)
     )
     dbeta_dt = h_i - beta - p_i * alpha**2
     dgamma_dt = -n_i - gamma * r + alpha * r * s

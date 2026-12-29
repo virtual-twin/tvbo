@@ -169,11 +169,14 @@ def test_the_report_names_the_coupling_by_its_input_and_prints_its_terms_as_writ
 
 
 def test_the_experiment_report_prints_the_coupling_as_the_study_report_does():
-    """One experiment's report and a study's name the coupling by its input, read its states at their times and keep the recipe's order; `reorder` asks both for SymPy's."""
+    """One experiment's report and a study's name the coupling by its input, read its states at their times over a network with delays and keep the recipe's order; `reorder` asks both for SymPy's."""
     from tvbo import SimulationExperiment
 
     coupling = {"parameters": {"a": {"value": 0.5}, "b": {"value": 0.1}}, "post_expression": {"rhs": "a * gx + b"}}
-    experiment = SimulationExperiment.from_dict(_network(coupling=coupling))
+    spec = _network(coupling=coupling)
+    nodes = [{"id": n, "label": label} for n, label in ((1, "A"), (2, "B"))]
+    edges = [{"source": 1, "target": 2, "parameters": {"weight": {"value": 1.0}, "delay": {"value": 5.0, "unit": "ms"}}}]
+    experiment = SimulationExperiment.from_dict({**spec, "network": {**spec["network"], "nodes": nodes, "edges": edges}})
     text = experiment.report()
     assert r"$$c_{glob} = a \sum_{j=0}^{n_{nodes} - 1}" in text and r"\theta_{j}{\left(t - {\tau}_{i,j} \right)}" in text
     assert r"c_{\text{pre}} = \sin{\left(\theta_{j} - \theta_{i} \right)}" in text

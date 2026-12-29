@@ -20,7 +20,7 @@ from tvbo.adapters.base import (
 from tvbo.adapters.julia_model import initial_state_draws
 from tvbo.data.array_formats import sender_row
 from tvbo.export.registry import StartKind
-from tvbo.templates.base.utils import transmitted_states
+from tvbo.semantics.coupling import is_list_expression, sent_states, transmitted_states
 
 if TYPE_CHECKING:
     from tvbo.data.types import ExperimentResult, SimulationResult
@@ -165,24 +165,24 @@ def _is_julia_body(text: str) -> bool:
 def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[str, bool]:
     """*text*, one of *coupling*'s expressions, as Julia over an edge's arguments, and whether it holds one value per vertex output.
 
-    An edge reads the vertex outputs (`transmitted_states`): ``v_src`` of the source, ``v_dst`` of the target. The names resolve as `coupling_bindings` resolves them for the other backends: ``x_j[k]`` and ``x_i[k]`` are the ``k``-th output (0-based) of the source and target; for a state the coupling declares in ``incoming_states`` or ``local_states``, ``<state>_j`` and ``<state>_i`` are its value at the source and target and its bare name its value at the source; the whole expression ``incoming_states`` or ``local_states`` is the one state the coupling declares, read at the source as tvboptim's identity pre-expression is. Unindexed ``x_j`` and ``x_i`` are the whole output vectors, so the expression is evaluated elementwise (``@.``) where a vertex outputs several states and on the first output otherwise; they keep that meaning where a state is named ``x``.
+    An edge reads the vertex outputs (`sent_states`): ``v_src`` of the source, ``v_dst`` of the target. The names resolve as `tvbo.semantics.coupling.bind` binds them for every backend: ``x_j[k]`` is the ``k``-th gathered state (0-based) at the source and ``x_i[k]`` the ``k``-th local state at the target, the gathered ones where the coupling declares no local states; ``<state>_j`` is a gathered state at the source, ``<state>_i`` a declared state at the target, and a gathered state's bare name its value at the source; the whole expression ``incoming_states`` or ``local_states`` is the one state the coupling declares, read at the source as tvboptim's identity pre-expression is. Unindexed ``x_j`` and ``x_i`` are the rows they stand for, so the expression is evaluated elementwise (``@.``) where one of them stands for several, and on the one row otherwise.
 
     Raises:
-        NotImplementedError: A name that is neither one of *parameters* nor resolves as above, a state no vertex output carries, a bare local state that other backends read at the target, an index past the outputs, a list-valued expression, or an identity expression over several states. Each would emit Julia that fails or reads another state.
+        NotImplementedError: A name that is neither one of *parameters* nor resolves as above, a state no vertex output carries, an index past the rows, an unindexed ``x_i`` over several local states other than the outputs, a list-valued expression, or an identity expression over several states. Each would emit Julia that fails or reads another state.
     """
     import sympy as sp
 
     from tvbo.codegen import render_expression
     from tvbo.codegen.code import ARRAY_FUNCTION_MAPPINGS
     from tvbo.parse.expression import parse_eq
-    from tvbo.utils import as_list
+    from tvbo.semantics.coupling import bind
 
     name = coupling.name
+    binding = bind(model, coupling)
     states = [s for s in model.state_variables if s not in parameters]
-    outputs = transmitted_states(model, coupling)
+    outputs = sent_states(model, coupling)
     row = {s: k for k, s in enumerate(outputs, start=1)}
-    incoming = [str(s) for s in as_list(getattr(coupling, "incoming_states", None))]
-    local = [str(s) for s in as_list(getattr(coupling, "local_states", None))]
+    rows = {"x_j": list(binding.gathered) or outputs, "x_i": list(binding.x_i_states) or outputs}
 
     def refuse(what: str):
         raise NotImplementedError(
@@ -190,18 +190,16 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
             f"the states {outputs} the coupling transmits. List the state in the coupling's `incoming_states` or mark it `coupling_variable: true`."
         )
 
-    if text.startswith("[") and text.endswith("]"):
+    if is_list_expression(text):
         raise NotImplementedError(
             f"coupling {name}'s pre_expression {text!r} is a list of components, which the NetworkDynamics.jl templates do not lower: a vertex applies the post-expression to each summed component on its own. Run it on tvboptim."
         )
     if text in COUPLING_STATE_SENTINELS:
-        declared = list(dict.fromkeys(incoming + local))
-        if len(declared) != 1:
+        if len(binding.states) != 1:
             raise NotImplementedError(
-                f"coupling {name}'s pre_expression `{text}` is the identity over the states it declares, {declared}, and the NetworkDynamics.jl templates lower it over exactly one."
+                f"coupling {name}'s pre_expression `{text}` is the identity over the states it declares, {list(binding.states)}, and the NetworkDynamics.jl templates lower it over exactly one."
             )
-        text = declared[0]
-    ambiguous = set(local) - set(incoming) if incoming else set()
+        text = binding.states[0]
     expr = parse_eq(
         text,
         parameters=[*parameters, "x_j", "x_i", *states, *(f"{s}_j" for s in states), *(f"{s}_i" for s in states)],
@@ -213,33 +211,32 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
             refuse(f"reads the state `{state}` at the {'source' if vertex == 'v_src' else 'target'}")
         return sp.Symbol(f"{vertex}[{row[state]}]")
 
+    vertex_of = {"x_j": "v_src", "x_i": "v_dst"}
     indexed_reads = {}
     for indexed in expr.atoms(sp.Indexed):
         base = str(indexed.base.label)
-        if base not in ("x_j", "x_i"):
+        if base not in vertex_of:
             continue
         k = indexed.indices[0]
-        if len(indexed.indices) != 1 or not k.is_Integer or not 0 <= int(k) < len(outputs):
-            refuse(f"indexes {indexed}, past the {len(outputs)} output(s)")
-        indexed_reads[indexed] = read("v_src" if base == "x_j" else "v_dst", outputs[int(k)])
+        if len(indexed.indices) != 1 or not k.is_Integer or not 0 <= int(k) < len(rows[base]):
+            refuse(f"indexes {indexed}, past the {len(rows[base])} row(s) of `{base}`")
+        indexed_reads[indexed] = read(vertex_of[base], rows[base][int(k)])
     expr = expr.xreplace(indexed_reads)
     free = {str(s) for s in expr.free_symbols} - {str(s) for s in indexed_reads.values()}
-    elementwise = bool(free & {"x_j", "x_i"}) and len(outputs) > 1
-    replace = {
-        sp.Symbol(x): sp.Symbol(vertex if elementwise else f"{vertex}[1]")
-        for x, vertex in (("x_j", "v_src"), ("x_i", "v_dst"))
-    }
-    for state in dict.fromkeys(incoming + local):
-        for alias, vertex in ((f"{state}_j", "v_src"), (f"{state}_i", "v_dst")):
-            if alias in free and alias not in ("x_j", "x_i"):
-                replace[sp.Symbol(alias)] = read(vertex, state)
-        if state in free:
-            if state in ambiguous:
-                raise NotImplementedError(
-                    f"coupling {name}'s expression {text!r} reads the local state `{state}` by its bare name, which tvboptim reads at the target and the jax backend at the source. "
-                    f"Write `{state}_i` for the target's value or `{state}_j` for the source's."
-                )
-            replace[sp.Symbol(state)] = read("v_src", state)
+    unindexed = [x for x in vertex_of if x in free]
+    elementwise = any(len(rows[x]) > 1 for x in unindexed)
+    replace = {}
+    for x in unindexed:
+        if elementwise and rows[x] != outputs and len(rows[x]) > 1:
+            raise NotImplementedError(
+                f"coupling {name}'s expression {text!r} reads `{x}` unindexed, the states {rows[x]}, and a NetworkDynamics.jl edge evaluates it elementwise over the vertex outputs {outputs}. Index the states, as `{x}[k]`."
+            )
+        replace[sp.Symbol(x)] = sp.Symbol(vertex_of[x]) if elementwise and len(rows[x]) > 1 else read(vertex_of[x], rows[x][0])
+    aliases = {f"{s}_j": ("v_src", s) for s in binding.gathered} | {f"{s}_i": ("v_dst", s) for s in binding.states}
+    aliases |= {s: ("v_src", s) for s in binding.gathered if s not in binding.parameters}
+    for alias, (vertex, state) in aliases.items():
+        if alias in free and alias not in vertex_of:
+            replace[sp.Symbol(alias)] = read(vertex, state)
     unresolved = sorted(free - set(parameters) - {str(s) for s in replace} - {"t"})
     if unresolved:
         raise NotImplementedError(
@@ -295,12 +292,12 @@ def coupling_split(coupling, model) -> dict:
     else:
         julia, elementwise = edge_expression(pre, coupling, model, carried)
         body = [f"e_dst .= {weight} .* ({julia})" if elementwise else f"e_dst[1] = {weight} * ({julia})"]
-        outdim = len(transmitted_states(model, coupling)) if elementwise else 1
+        outdim = len(sent_states(model, coupling)) if elementwise else 1
     if declared_outsym and len(declared_outsym) != outdim:
         raise NotImplementedError(
             f"coupling {coupling.name} names {len(declared_outsym)} outputs, {declared_outsym}, and its pre_expression sends {outdim} value(s) along each edge."
         )
-    outsym = declared_outsym or (["coupling"] if outdim == 1 else [f"flow_{s}" for s in transmitted_states(model, coupling)])
+    outsym = declared_outsym or (["coupling"] if outdim == 1 else [f"flow_{s}" for s in sent_states(model, coupling)])
     observed_bodies = []
     for k, (obs, text) in enumerate(zip(observables, observed, strict=True), start=1):
         if _is_julia_body(text):
@@ -350,7 +347,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         default_model = self.experiment.dynamics
 
         # Determine coupling var indices from the default (free) model
-        coupling_vars = self.get_coupling_vars(default_model)
+        coupling_vars = transmitted_states(default_model, self.get_default_coupling())
         n_cv = len(coupling_vars) or 1
         sv_names = list(default_model.state_variables.keys())
         cv_indices = [i for i, name in enumerate(sv_names) if name in coupling_vars]
@@ -435,7 +432,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         node_dynamics_map = ctx["node_dynamics_map"]
         nodes = ctx["nodes"]
         default_model = ctx["model"]
-        coupling_vars = self.get_coupling_vars(default_model)
+        coupling_vars = transmitted_states(default_model, ctx["coupling"])
         n_cv = len(coupling_vars) or 1
 
         n_t = len(ts.time)
@@ -598,12 +595,12 @@ class NetworkDynamicsAdapter(BaseAdapter):
         return coupling_evaluation_in_effect(integration, declared_node_count(self.experiment.network)) == "per_step"
 
     @staticmethod
-    def vertex_layout(model, coupling, outsym: list[str], hold: bool) -> dict:
-        """How a vertex of *model* meets the edges of *coupling*, which send it the inputs *outsym*: the ``outputs`` it sends (`transmitted_states`) as the ``mask`` its `StateMask` selects, the ``insym`` naming its inputs, and the ``held`` parameters it reads them from where it holds its input (`holds_coupling`).
+    def vertex_layout(model, coupling, outsym: list[str], hold: bool, inputs: dict[str, int]) -> dict:
+        """How a vertex of *model* meets the edges of *coupling*, which send it the inputs *outsym*: the ``outputs`` it sends (`sent_states`) as the ``mask`` its `StateMask` selects, the ``insym`` naming its inputs, the ``held`` parameters it reads them from where it holds its input (`holds_coupling`), and the ``inputs``, the row of the edges' summed output each coupling input reads (`edge_inputs`).
 
         The inputs are named wherever a vertex holds them, since the callback finds each vertex's input by name, and wherever the model has more than one coupling input and the coupling names its outputs.
         """
-        outputs = transmitted_states(model, coupling)
+        outputs = sent_states(model, coupling)
         order = list(model.state_variables)
         rows = [order.index(s) + 1 for s in outputs]
         mask = (
@@ -615,7 +612,26 @@ class NetworkDynamicsAdapter(BaseAdapter):
             "mask": mask,
             "insym": outsym if named else None,
             "held": [f"held_{s}" for s in outsym] if hold else [],
+            "inputs": inputs,
         }
+
+    @staticmethod
+    def edge_inputs(model, couplings) -> dict[str, int]:
+        """The row of the edges' summed output each coupling input of *model* reads, as `tvbo.semantics.coupling.wiring` wires it, the edges carrying the first of *couplings*; an input no coupling feeds reads none.
+
+        Raises:
+            NotImplementedError: An input another of *couplings* feeds: the NetworkDynamics.jl templates place one coupling on the network's edges.
+        """
+        from tvbo.semantics.coupling import wiring
+
+        edge = next(iter(couplings), None)
+        fed = wiring(model, couplings)
+        elsewhere = {name: feed.coupling for name, feed in fed.items() if feed.coupling != edge}
+        if elsewhere:
+            raise NotImplementedError(
+                f"the coupling inputs {sorted(elsewhere)} of {model.name} are fed by the couplings {sorted(set(elsewhere.values()))}, and the NetworkDynamics.jl templates place one coupling, {edge}, on the network's edges. Run it on tvboptim or python."
+            )
+        return {name: feed.index for name, feed in fed.items()}
 
     def prepare_context(self) -> dict:
         """The shared context, plus each coupling's split between edge and node (`coupling_split`), the graph the template builds (`graph_layout`), each node's vertex row (`node_rows`) and declared initial values (`node_state`), how each dynamics' vertex meets the edges (`vertex_layout`), and whether the network needs its component models copied per index.
@@ -647,7 +663,9 @@ class NetworkDynamicsAdapter(BaseAdapter):
         }
         ctx["hold_coupling"] = hold = self.holds_coupling()
         ctx["vertex_layouts"] = {
-            name: self.vertex_layout(dyn, ctx["coupling"], ctx["outsym_names"], hold)
+            name: self.vertex_layout(
+                dyn, ctx["coupling"], ctx["outsym_names"], hold, self.edge_inputs(dyn, ctx["all_couplings"])
+            )
             for name, dyn in ctx["dynamics_dict"].items()
             if not self.is_static(dyn)
         }
@@ -877,7 +895,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
         # Collect extra metadata
         extras = dict(sol=sol, graph=graph_data, edge_data=edge_data, vertex_data=vertex_data)
-        if is_hetero and self.get_coupling_vars(ctx["model"]):
+        if is_hetero and transmitted_states(ctx["model"], ctx["coupling"]):
             extras["node_positions"] = self.build_node_positions(sim, ctx)
             extras["initial_positions"] = self.get_initial_positions()
             extras["fixed_nodes"] = self.get_fixed_nodes()

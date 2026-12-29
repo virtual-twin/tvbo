@@ -2757,15 +2757,10 @@ classes:
         attributes:
             source:
                 range: string
-                description: "Name of the coupling function that feeds this input. When omitted, resolved automatically: (1) same name as a coupling function → direct match, (2) single coupling input and single coupling function → auto-mapped, (3) multiple of each → positional order."
-            dimension:
-                range: integer
-                ifabsent: integer(1)
-                description: "Dimensionality of the coupling input (number of coupled values)"
-            keys:
-                multivalued: true
+                description: "The key of the network coupling that feeds this input. Where it is omitted, the coupling keyed by this input's own name feeds it, else the one coupling no input names. An input left without a coupling while several are left is refused, naming both."
+            state:
                 range: string
-                description: "Named keys for multi-dimensional coupling. When dimension > 1, provides symbolic names for each index (e.g., keys: [lre, ffi] for dimension: 2). Used in equations as variable names."
+                description: "The row of its coupling's output this input receives: a transmitted state where the coupling yields one row per state it transmits, as `Linear` does (`c_r: {state: r}` reads the coupled `r`), or an entry of the coupling's `outsym`. Where it is omitted the input reads the row of its own name. A coupling of one row feeds that row to every input, whatever they name; an input that names no row of a coupling of several is refused, naming the rows."
             local:
                 range: boolean
                 ifabsent: boolean(false)
@@ -4611,13 +4606,13 @@ classes:
                 inlined: false
                 multivalued: true
                 description: >-
-                    References to state variables from connected (source) nodes. Auto-populated from state_variables with coupling_variable=true when omitted. Used by name in pre_expression.
+                    References to state variables from connected (source) nodes. When omitted, the state variables with coupling_variable=true, or the ones pre_expression names (``X_j`` or ``X``) where these are others, which gives a warning. Used by name in pre_expression.
             local_states:
                 range: StateVariable
                 inlined: false
                 multivalued: true
                 description: >-
-                    References to state variables from the local (target) node. Used by name in pre_expression.
+                    References to state variables from the local (target) node. When omitted, the ones an expression names (``X_i``), and the incoming states for the placeholder ``x_i``. Used by name in pre_expression.
             delayed:
                 range: boolean
                 ifabsent: "true"
@@ -4956,6 +4951,8 @@ classes:
             integration:
                 range: Integrator
                 inlined: true
+                annotations:
+                    default: {}
             initial_state:
                 range: InitialState
                 inlined: true
@@ -4968,6 +4965,8 @@ classes:
             network:
                 range: Network
                 inlined: true
+                annotations:
+                    default: {}
             observations:
                 multivalued: true
                 range: Observation

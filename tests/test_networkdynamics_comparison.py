@@ -198,14 +198,14 @@ class TestCodeGeneration:
         # State variables keep their declared order
         assert "sym = [:x, :phi]" in code
 
-    def test_diffusion_2d_broadcast_esum(self):
-        """2D diffusion: vertex uses broadcasting (dx .= esum) for multi-dim coupling."""
+    def test_diffusion_2d_inputs_read_their_rows(self):
+        """2D diffusion: each input reads the row of the summed edge output its `state` names."""
         from tvbo import SimulationExperiment
 
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion_2d.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
         code = exp.render_code("networkdynamics")
-        assert "dx .= esum" in code
+        assert "    c_x = esum[1]\n    c_phi = esum[2]\n    dx[1] = c_x\n    dx[2] = c_phi\n" in code
 
     def test_diffusion_2d_broadcasting_edge(self):
         """2D diffusion: edge uses broadcasting (e_dst .= v_src .- v_dst)."""

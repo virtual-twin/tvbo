@@ -34,7 +34,7 @@ def _code_lines(path):
 def code():
     """A curated experiment that carries an algorithm, so both templates are emitted."""
     exp = SimulationExperiment.from_file(str(database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.render_code("tvboptim")
 
 

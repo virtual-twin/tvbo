@@ -181,10 +181,10 @@ dynamics:
 
     # --- COUPLING INPUTS ---
   coupling_inputs:
-    EIBLinearCoupling:
-      dimension: 2
-      keys: [c_lre, c_ffi]
-      description: "Multi-output coupling: long-range excitation (c_lre, index 0) and feedforward inhibition (c_ffi, index 1). Its key must match the network.coupling key, which becomes the class name."
+    c_lre:
+      description: "Long-range excitation: the `c_lre` output of the network's coupling."
+    c_ffi:
+      description: "Feedforward inhibition: the `c_ffi` output of the network's coupling."
 
 # =============================================================================
 # NETWORK: Structural connectivity with normalization
@@ -205,7 +205,7 @@ network:
       equation:
         rhs: "weight / max(weight)"
 
-    # Coupling functions: key == class name == coupling_input key
+    # Coupling functions: the key becomes the class name; `outsym` names the outputs the model's inputs read
   coupling:
     EIBLinearCoupling:
       label: "EIB Linear Coupling"
@@ -234,6 +234,7 @@ network:
             lo: 0.0
       incoming_states:
         - S_e
+      outsym: [c_lre, c_ffi]
       pre_expression:
         rhs: "[S_e * wLRE, S_e * wFFI]"
         description: "Apply separate weight matrices to S_e, returns [LRE, FFI] outputs"

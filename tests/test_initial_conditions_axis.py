@@ -112,7 +112,7 @@ def _render(tmp_path, axis, dist=""):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.render_code("tvboptim")
 
 
@@ -150,7 +150,7 @@ def test_unknown_sv_message(tmp_path):
     p = tmp_path / "bad.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     with pytest.raises((AssertionError, ValueError), match="unknown state variable"):
         exp.render_code("tvboptim")
 
@@ -167,7 +167,7 @@ def test_sweep_yields_distinct_per_cell_trajectories(tmp_path):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="exploration")
 
     expl = r.explorations.ic_sweep

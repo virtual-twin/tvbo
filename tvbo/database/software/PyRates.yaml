@@ -58,3 +58,39 @@ interfaces:
     kind:
     - call
     checked_version: 1.2.3
+backends:
+  pyrates:
+    label: PyRates
+    performs:
+    - ODEIntegration
+    - DDEIntegration
+    supports:
+    - CodeGeneration
+    - NetworkXTopology
+    - DelayHistoryBuffer
+    - ExperimentEvents
+    integrates_by:
+    - Euler
+    - Heun
+    solvers:
+    - scipy
+    vectorizes:
+    - parameters
+  pyrates-yaml:
+    label: PyRates YAML
+    aliases:
+    - pyrates_yaml
+    supports:
+    - CodeGeneration
+  pyrates-bifurcation:
+    label: PyRates continuation
+    aliases:
+    - pyrates-bif
+    - pycobi
+    - bifurcation-pyrates
+    performs:
+    - NumericalContinuation
+    - BifurcationAnalysis
+    supports:
+    - ContinuationSolver
+    - CodeGeneration

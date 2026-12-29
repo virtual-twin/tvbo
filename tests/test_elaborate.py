@@ -1,0 +1,112 @@
+"""`elaborate` states what an experiment leaves implicit in a new record, and leaves the record it is given as it was.
+
+Construction keeps the record as written: a coupling takes its default post-expression, and the integrator its update step, only in the elaborated record. A coupling that declares no incoming states reads the states the model flags, else the one state of a one-state model, and is refused by name over a model of several states that flags none, unless the network is a single node, which transmits nothing, or the model has no network coupling input, which reads no coupling; a network without delays has its delay flags switched off. The elaborated record holds the arrays of the one it came from, and elaborating it again changes nothing.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from tvbo import SimulationExperiment
+from tvbo.semantics import elaborate
+
+DELAYED = Path(__file__).resolve().parents[1] / "tvbo/database/experiments/Delay_Speed_Synchronization.yaml"
+FLAGGED = """
+label: Two coupled leaks
+dynamics:
+  name: Leak
+  parameters: {a: {value: -0.3}}
+  coupling_inputs: {c: {name: c}}
+  state_variables:
+    x: {equation: {rhs: "a * x + c"}, initial_value: 1.0, coupling_variable: true}
+    y: {equation: {rhs: "-y"}, initial_value: 0.0}
+network:
+  number_of_nodes: 2
+  edges: [{source: 0, target: 1, weight: 1.0}, {source: 1, target: 0, weight: 1.0}]
+  coupling:
+    c: {pre_expression: {rhs: "x_j"}, post_expression: {rhs: "gx"}, delayed: true}
+integration: {method: euler, step_size: 0.1, duration: 1.0}
+"""
+
+
+def _flagged():
+    return SimulationExperiment.from_string(FLAGGED)
+
+
+def test_the_elaborated_record_states_the_incoming_states_and_the_delay_flags():
+    elaborated = elaborate(_flagged())
+    coupling = elaborated.network.coupling["c"]
+    assert list(coupling.incoming_states) == ["x"]
+    assert coupling.delayed is False
+
+
+def test_the_record_elaborated_is_left_as_it_was():
+    experiment = _flagged()
+    before = experiment.model_dump()
+    elaborate(experiment)
+    assert experiment.model_dump() == before
+    assert not experiment.network.coupling["c"].incoming_states
+
+
+def test_elaborating_an_elaborated_record_changes_nothing():
+    once = elaborate(_flagged())
+    assert elaborate(once).model_dump() == once.model_dump()
+
+
+def test_the_elaborated_record_holds_the_arrays_of_the_one_it_came_from():
+    experiment = SimulationExperiment.from_file(str(DELAYED))
+    arrays = experiment.network._get_arrays()
+    elaborated = experiment.elaborate()
+    assert arrays and all(elaborated.network._get_arrays()[path] is array for path, array in arrays.items())
+
+
+def test_a_one_state_model_that_flags_nothing_transmits_its_state():
+    experiment = SimulationExperiment.from_string(
+        FLAGGED.replace(", coupling_variable: true", "").replace('    y: {equation: {rhs: "-y"}, initial_value: 0.0}\n', "")
+    )
+    assert list(elaborate(experiment).network.coupling["c"].incoming_states) == ["x"]
+
+
+def test_a_coupling_over_a_model_of_several_unflagged_states_is_refused_by_name():
+    experiment = SimulationExperiment.from_string(FLAGGED.replace(", coupling_variable: true", ""))
+    with pytest.raises(
+        ValueError,
+        match=r"the coupling 'c' declares no `incoming_states`, and 'Leak' flags none of its states x, y `coupling_variable`",
+    ):
+        elaborate(experiment)
+
+
+def test_construction_keeps_the_record_as_written_and_elaborate_fills_it():
+    experiment = SimulationExperiment.from_string(FLAGGED.replace(', post_expression: {rhs: "gx"}', ""))
+    assert (experiment.network.coupling["c"].post_expression, experiment.integration.update_expression) == (None, None)
+    elaborated = elaborate(experiment)
+    assert elaborated.network.coupling["c"].post_expression.rhs == "gx"
+    assert elaborated.integration.update_expression is not None
+
+
+def test_a_single_node_of_a_model_of_several_unflagged_states_transmits_nothing():
+    experiment = SimulationExperiment.from_string(
+        FLAGGED.replace(", coupling_variable: true", "")
+        .replace("number_of_nodes: 2", "number_of_nodes: 1")
+        .replace("  edges: [{source: 0, target: 1, weight: 1.0}, {source: 1, target: 0, weight: 1.0}]\n", "")
+    )
+    assert not elaborate(experiment).network.coupling["c"].incoming_states
+
+
+def test_a_coupling_no_input_of_the_model_reads_is_not_refused_for_its_states():
+    experiment = SimulationExperiment.from_string(
+        FLAGGED.replace(", coupling_variable: true", "")
+        .replace("  coupling_inputs: {c: {name: c}}\n", "")
+        .replace('"a * x + c"', '"a * x"')
+    )
+    assert not elaborate(experiment).network.coupling["c"].incoming_states
+
+
+def test_the_registry_renders_the_elaborated_record_of_an_experiment_it_is_handed():
+    from tvbo import export
+
+    experiment = _flagged()
+    assert export.render(experiment, "jax") == experiment.render("jax")
+    assert experiment.integration.update_expression is None

@@ -46,9 +46,9 @@ class EpileptorRestingState(AbstractDynamics):
     )
 
     COUPLING_INPUTS = {
-        "c_glob0": 1,
-        "c_glob1": 1,
-        "c_glob2": 1,
+        "c_x1": 1,
+        "c_x2": 1,
+        "c_x_rs": 1,
         "local_coupling": 1,
     }
 
@@ -98,14 +98,10 @@ class EpileptorRestingState(AbstractDynamics):
         y_rs = state[6]
         z = state[7]
 
-        c_glob0 = (
-            jnp.atleast_1d(coupling.c_glob0)[0] if hasattr(coupling, "c_glob0") else 0.0
-        )
-        c_glob1 = (
-            jnp.atleast_1d(coupling.c_glob1)[0] if hasattr(coupling, "c_glob1") else 0.0
-        )
-        c_glob2 = (
-            jnp.atleast_1d(coupling.c_glob2)[0] if hasattr(coupling, "c_glob2") else 0.0
+        c_x1 = jnp.atleast_1d(coupling.c_x1)[0] if hasattr(coupling, "c_x1") else 0.0
+        c_x2 = jnp.atleast_1d(coupling.c_x2)[0] if hasattr(coupling, "c_x2") else 0.0
+        c_x_rs = (
+            jnp.atleast_1d(coupling.c_x_rs)[0] if hasattr(coupling, "c_x_rs") else 0.0
         )
         local_coupling = (
             jnp.atleast_1d(coupling.local_coupling)[0]
@@ -122,16 +118,14 @@ class EpileptorRestingState(AbstractDynamics):
         zcond = jnp.where(jnp.less(z, 0), -0.1 * z**7, 0.0)
 
         dg_dt = tt * (-0.01 * g + 0.001 * x1)
-        dx1_dt = tt * (
-            Iext + Kvf * c_glob0 + local_coupling * x1 + x1 * x1cond + y1 - z
-        )
-        dx2_dt = tt * (Iext2 + Kf * c_glob1 + bb * g - x2**3 + x2 - y2 - 0.3 * z + 1.05)
+        dx1_dt = tt * (Iext + Kvf * c_x1 + local_coupling * x1 + x1 * x1cond + y1 - z)
+        dx2_dt = tt * (Iext2 + Kf * c_x2 + bb * g - x2**3 + x2 - y2 - 0.3 * z + 1.05)
         dx_rs_dt = (
             d_rs
             * tau_rs
             * (
                 I_rs * gamma_rs
-                + K_rs * c_glob2 * gamma_rs
+                + K_rs * c_x_rs * gamma_rs
                 + alpha_rs * y_rs
                 + e_rs * x_rs**2
                 - f_rs * x_rs**3
@@ -141,7 +135,7 @@ class EpileptorRestingState(AbstractDynamics):
         dy1_dt = tt * (c - d * x1**2 - y1)
         dy2_dt = tt * (-y2 + y2cond) / tau
         dy_rs_dt = d_rs * (a_rs + b_rs * x_rs - beta_rs * y_rs) / tau_rs
-        dz_dt = r * tt * (Ks * c_glob0 - 4 * x0 + 4 * x1 - z + zcond)
+        dz_dt = r * tt * (Ks * c_x1 - 4 * x0 + 4 * x1 - z + zcond)
 
         # Determine per-node shape from the first state variable; broadcast
         # any scalar derivatives or auxiliaries so jnp.stack sees uniform

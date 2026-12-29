@@ -165,12 +165,12 @@ def test_an_observation_coordinate_of_another_length_is_refused(tmp_path):
     ],
 )
 def test_an_observation_coordinate_that_cannot_be_evaluated_is_refused_before_the_run(rhs, match):
-    """An observation's coordinates read literals only, so they are evaluated at the execution boundary (`configure`), and one that cannot be is refused before any simulation, not when the container is written."""
+    """An observation's coordinates read literals only, so they are evaluated where the experiment is elaborated (`elaborate`), and one that cannot be is refused before any simulation, not when the container is written."""
     from tvbo import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(_ROTOR.replace("{rhs}", rhs))
     with pytest.raises(ValueError, match=match):
-        experiment.configure()
+        experiment.elaborate()
 
 
 STATES = xr.DataArray([6, 2, 4], dims=["model"], coords={"model": ["c", "a", "b"]})

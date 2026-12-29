@@ -290,7 +290,6 @@ class lin(CompactDelayedCoupling):
     def pre(self, incoming_states, local_states, params):
 
         x_j = incoming_states[0]
-        x_j = incoming_states[0]
 
         coupling_term = x_j
         return jnp.expand_dims(coupling_term, axis=0)

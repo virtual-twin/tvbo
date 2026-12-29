@@ -14,7 +14,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from tvbo import Dynamics
 from tvbo.analysis.linear_response import (
+    _coupling_source,
     linear_response_context,
     network_jacobian,
     noise_terms,
@@ -50,7 +52,6 @@ number_of_modes: 1
 
 
 def _model(spec=_SPEC):
-    from tvbo.classes.dynamics import Dynamics
     from tvbo.utils.yaml_loader import load_as_dict
 
     return Dynamics(**load_as_dict(spec))
@@ -188,3 +189,9 @@ def test_settle_step_never_exceeds_the_recipes_own_integration_step(dt, expected
 
     spec = _lr_analysis_spec({}, _model(), {}, None, 1.0, dt)
     assert spec["settle_dt"] == expected
+
+
+def test_the_network_input_reads_the_state_it_names_at_the_source():
+    states = {name: {"equation": {"rhs": rhs}, "coupling_variable": True} for name, rhs in (("x", "-x + c"), ("y", "-y"))}
+    model = Dynamics(name="Named", state_variables=states, coupling_inputs={"c": {"state": "y"}})
+    assert _coupling_source(model) == "y"

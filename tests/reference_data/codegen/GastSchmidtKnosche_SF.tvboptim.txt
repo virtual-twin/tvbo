@@ -27,8 +27,8 @@ class GastSchmidtKnosche_SF(AbstractDynamics):
     )
 
     COUPLING_INPUTS = {
-        "c_glob0": 1,
-        "c_glob1": 1,
+        "c_r": 1,
+        "c_V": 1,
     }
 
     def dynamics(
@@ -54,12 +54,8 @@ class GastSchmidtKnosche_SF(AbstractDynamics):
         V = state[2]
         r = state[3]
 
-        c_glob0 = (
-            jnp.atleast_1d(coupling.c_glob0)[0] if hasattr(coupling, "c_glob0") else 0.0
-        )
-        c_glob1 = (
-            jnp.atleast_1d(coupling.c_glob1)[0] if hasattr(coupling, "c_glob1") else 0.0
-        )
+        c_r = jnp.atleast_1d(coupling.c_r)[0] if hasattr(coupling, "c_r") else 0.0
+        c_V = jnp.atleast_1d(coupling.c_V)[0] if hasattr(coupling, "c_V") else 0.0
 
         dA_dt = B / tau_A
         dB_dt = (-A - 2 * B + alpha * r) / tau_A
@@ -68,8 +64,8 @@ class GastSchmidtKnosche_SF(AbstractDynamics):
             + I
             + J * r * tau
             + V**2
-            + c_glob0 * cr
-            + c_glob1 * cv
+            + c_r * cr
+            + c_V * cv
             + eta
             - jnp.pi**2 * r**2 * tau**2
         ) / tau

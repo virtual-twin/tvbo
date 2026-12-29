@@ -48,14 +48,14 @@ class SupHopf(Model):
     state_variable_dfuns = Final(
         label="Drift functions",
         default={
-            "x": "c_glob0 + lc_0 + x*(a - x**2 - y**2) - omega*y",
-            "y": "c_glob1 + omega*x + y*(a - x**2 - y**2)",
+            "x": "c_x + lc_0 + x*(a - x**2 - y**2) - omega*y",
+            "y": "c_y + omega*x + y*(a - x**2 - y**2)",
         },
     )
 
     cvar = np.array([0, 1], dtype=np.int32)
 
-    coupling_terms = Final(label="Coupling terms", default=["c_glob0", "c_glob1"])
+    coupling_terms = Final(label="Coupling terms", default=["c_x", "c_y"])
 
     _R = None
     _stimulus = 0.0
@@ -71,8 +71,8 @@ class SupHopf(Model):
         omega = self.omega
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_x = coupling[0, :]
+        c_y = coupling[1, :]
 
         # Derived Variables
         self.lc_0 = lc_0 = local_coupling * x
@@ -83,7 +83,7 @@ class SupHopf(Model):
         # homogeneous array alongside node-shaped ones, matching TVB's own
         # ``numpy.full_like`` handling of constant drifts.
         _derivs = np.broadcast_arrays(
-            np.asarray(c_glob0 + lc_0 + x * (a - x**2 - y**2) - omega * y),  # x
-            np.asarray(c_glob1 + omega * x + y * (a - x**2 - y**2)),  # y
+            np.asarray(c_x + lc_0 + x * (a - x**2 - y**2) - omega * y),  # x
+            np.asarray(c_y + omega * x + y * (a - x**2 - y**2)),  # y
         )
         return np.array(_derivs)

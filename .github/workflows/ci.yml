@@ -413,12 +413,10 @@ jobs:
                       paths: >-
                           tests/test_tvboptim_experiments.py
                           tests/functional/test_simulation_backends_tvboptim.py
-                          tests/test_full_workflow_comparison.py
                           tests/test_tvboptim_byte_identity.py
                           tests/functional/test_observation_backend_consistency.py
                     - shard: tvb
                       paths: >-
-                          tests/test_tvb_comparison.py
                           tests/test_tvb_interop.py
                           tests/test_stimulus_rendering.py
                           tests/functional/test_simulation_backends_tvb.py
@@ -472,10 +470,8 @@ jobs:
                           --ignore=tests/test_branches_only_equations.py
                           --ignore=tests/test_tvboptim_experiments.py
                           --ignore=tests/functional/test_simulation_backends_tvboptim.py
-                          --ignore=tests/test_full_workflow_comparison.py
                           --ignore=tests/test_tvboptim_byte_identity.py
                           --ignore=tests/functional/test_observation_backend_consistency.py
-                          --ignore=tests/test_tvb_comparison.py
                           --ignore=tests/test_tvb_interop.py
                           --ignore=tests/test_stimulus_rendering.py
                           --ignore=tests/functional/test_simulation_backends_tvb.py

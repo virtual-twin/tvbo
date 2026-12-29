@@ -17,14 +17,14 @@ def lems():
 
 
 def test_the_format_resolves_to_the_tool_that_declares_it(lems):
-    """`codegen_format` is the join: an export-registry key names one tool."""
+    """A backend's key is the join: an export-registry key names the one tool that declares it."""
     assert lems is not None
     assert lems.name == "LEMS"
-    assert lems.codegen_format == "neuroml"
+    assert "neuroml" in lems.backends
 
 
 def test_an_unclaimed_format_is_none_not_an_error():
-    """Most formats have no tool entry, and the caller's fallback is the same as for a tool that is merely silent on a unit."""
+    """Most formats are no tool's backend, and the caller's fallback is the same as for a tool that is merely silent on a unit."""
     assert SimulationTool.for_format("yaml") is None
 
 

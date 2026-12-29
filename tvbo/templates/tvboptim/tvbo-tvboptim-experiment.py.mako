@@ -133,20 +133,6 @@ state_bounds_hi_str = format_bounds_array(state_bounds_hi, 'jax')
 # A declared covariance wraps the solver in CorrelatedNoiseSolver, as finite clamped bounds wrap it in BoundedSolver.
 noise_cov = get_noise_covariance(model, experiment)
 
-# Build coupling_inputs dict from model.coupling_inputs
-coupling_inputs_dict = {}
-coupling_keys = {}  # ci_name -> list of key names
-
-if model.coupling_inputs:
-    for ci_name, ci in model.coupling_inputs.items():
-        coupling_inputs_dict[ci_name] = ci.dimension or 1
-        if ci.keys:
-            coupling_keys[ci_name] = list(ci.keys)
-
-# First coupling input key (for parameter access) - None for uncoupled models
-first_coupling_key = list(coupling_inputs_dict.keys())[0] if coupling_inputs_dict else None
-has_coupling = bool(coupling_inputs_dict)
-
 # Resolved by TvboptimAdapter.resolve_couplings, in Python — see tvbo/adapters/tvboptim.py.
 all_couplings = context['all_couplings']
 
@@ -157,7 +143,7 @@ external_input_parameters = {str(ev.name): {'amplitude', 'trial', *map(str, ev.p
 external_input_keys = set(external_input_parameters)
 
 # Which coupling feeds each coupling input (local terms dropped), and the coupling-input key tvboptim's state holds a coupling under.
-ci_coupling_map, _to_ci_key = coupling_input_wiring(model, all_couplings)
+coupling_feeds, _to_ci_key = coupling_input_wiring(model, all_couplings)
 # The shared dotted-reference resolver, bound to this experiment's couplings and external inputs.
 _parameter_keypath = lambda ref: parameter_keypath(ref, couplings=all_couplings, coupling_key=_to_ci_key, external=external_input_keys)
 # Each fitted parameter's state keypath to the axes it is fitted on, which label what the result container stores of it.
@@ -293,8 +279,6 @@ network_observation_names, observation_names = get_observation_refs(observations
 from tvbo.codegen.templater import entry_point_name
 dynamics_class = entry_point_name(model, 'tvboptim')
 
-from tvbo.utils import initial_value as _initial_value
-
 # Dynamics parameter info (shared utility)
 dyn_param_names, dyn_param_defaults, dyn_param_shapes = get_param_info(model.parameters)
 dyn_sizes = _dynamics_sizes(model, experiment)
@@ -311,14 +295,7 @@ for _np_name in node_param_overrides:
     if _np_name not in dyn_param_shapes:
         dyn_param_shapes[_np_name] = '(n_nodes,)'
 
-# Per-node initial state overrides from node ``state:`` entries
-# e.g. nodes[0].state = {theta: 0.8} → overrides default initial_value per node
-_default_init = [
-    _initial_value(sv)
-    for sv in model.state_variables.values()
-    for _ in range(n_modes)  # one entry per (variable, mode) solver slot
-]
-node_state_overrides = get_node_state_overrides(network, n_nodes, state_names, _default_init)
+node_state_overrides = get_node_state_overrides(network, n_nodes, state_names)
 
 # A warm-start ramp that seeds this run's IC from its settled endpoint, each step settling for the experiment's own transient.
 from_working_point = None
@@ -380,7 +357,7 @@ for sv_name, sv in model.state_variables.items():
 parameter_start_groups = resolve_parameter_starts(
     experiment, random_seed,
     couplings=all_couplings,
-    coupling_inputs={_fn: [_ci for _ci, (_f, _o) in ci_coupling_map.items() if _f == _fn] for _fn in all_couplings},
+    coupling_inputs={_fn: [_ci for _ci, _feed in coupling_feeds.items() if _feed.coupling == _fn] for _fn in all_couplings},
 )
 parameter_start_names = {(_g['owner_kind'], _g['owner'] if _g['owner_kind'] == 'coupling' else None): set(_g['names']) for _g in parameter_start_groups}
 dyn_start_names = parameter_start_names.get(('dynamics', None), set())
@@ -1074,7 +1051,7 @@ for expl in exploration_list:
     exp_info['sweep_direction'] = str(getattr(expl, 'sweep_direction', None) or 'up')
     exp_info['redrawn'] = redraws(expl)
     if exp_info['redrawn']:
-        refuse_undrawn_cells(experiment, expl, drawn=bool(sv_distribution_info.keys() - node_state_overrides.keys()))
+        refuse_undrawn_cells(experiment, expl, drawn=any(len(node_state_overrides.get(_sv, ())) < n_nodes for _sv in sv_distribution_info))
     if exp_info['strategy'] == 'nsga2':
         assert exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' requires objectives"
         # Resolve each decision axis to a tvboptim state path (+ optional log10 decode).
@@ -1756,10 +1733,10 @@ def create_network(
         _${coupling_key}_params.update(coupling_params['${coupling_key}'])
     % endfor
 
-    ## Assign coupling instances keyed by coupling_input name (tvboptim requirement)
-    % for ci_name, (func_name, _ci_obj) in ci_coupling_map.items():
+    ## One instance per coupling under its state key; each input the coupling feeds reads its row of it.
+    % for func_name in dict.fromkeys(_feed.coupling for _feed in coupling_feeds.values()):
 <%  c_class_name = func_name.replace(' ', '').replace('-', '') %>\
-    coupling_dict['${ci_name}'] = ${c_class_name}(**dict(_${func_name}_params))
+    coupling_dict['${_to_ci_key(func_name)}'] = ${c_class_name}(**dict(_${func_name}_params))
     % endfor
     _DELAY_LINES.update({_k: (list(getattr(_c, "SOURCE_STATE_NAMES", None) or _c.INCOMING_STATE_NAMES), _c.buffer_strategy) for _k, _c in coupling_dict.items() if isinstance(_c, DelayedCoupling)})
 
@@ -1938,15 +1915,21 @@ def _set_rows(state, name_to_vals):
 % if node_state_overrides:
 _NODE_STATE_OVERRIDES = {
 % for sv_name, sv_vals in node_state_overrides.items():
-    '${sv_name}': jnp.array([${', '.join(str(v) for v in sv_vals)}]),
+    '${sv_name}': (jnp.array(${list(sv_vals)}), jnp.array(${list(sv_vals.values())})),
 % endfor
 }
+
+def _apply_node_overrides(state):
+    """Each value a node states for itself in that node's column, so every other node keeps the value it opened from, a drawn one included."""
+    for _name, (_nodes, _vals) in _NODE_STATE_OVERRIDES.items():
+        state.initial_state.dynamics = state.initial_state.dynamics.at[_STATE_INDEX[_name], _nodes].set(_vals)
+    return _refill_history(state)
 % else:
 _NODE_STATE_OVERRIDES = {}
-% endif
 
 def _apply_node_overrides(state):
     return _set_rows(state, _NODE_STATE_OVERRIDES)
+% endif
 
 # The settled operating point another experiment reached, keyed by state-variable name; None is a no-op.
 _SEED_DYNAMICS = None
@@ -3730,12 +3713,13 @@ ${folded_cells(_base_stream_names, _base_bs)}
     _seed_opens = seeded_initial_states and _on_seed_axis
     _cell_opens = _seed_opens or expl['redrawn']
     _keys_noise = _on_seed_axis and has_noise
+    _cell_number = f", s.dynamics._cell{' * %d' % expl['n_trials'] if expl.get('n_trials', 1) > 1 else ''}" if expl['redrawn'] else ''
     _cell_seed = 's.dynamics._noise_seed' if _seed_opens else "kwargs.get('random_seed')"
 %>
 % if _cell_opens:
     def _at_cell_draw(s):
         """*s* opened from the initial state its cell draws, by its seed and number, under the declared per-node overrides and any supplied operating point."""
-        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, ${_cell_seed}${', s.dynamics._cell' if expl['redrawn'] else ''})))
+        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, ${_cell_seed}${_cell_number})))
 % endif
 % if _keys_noise or _cell_opens:
     ## config.noise.key is a live runtime leaf read per solve, so varying it per cell needs no re-prepare and composes with the vmap. The seed is applied before the initial-condition axes, whose swept value is written over the state it draws.
@@ -3852,16 +3836,11 @@ ${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
 
 % if expl.get('n_trials', 1) > 1 and sv_distribution_info:
     # === IC-based trial parallelization: ${expl['n_trials']} trials ===
-    # Keyed fold_in(fold_in(key(seed), sv_index), i): the variable index first decorrelates variables sharing a seed, the trial index keeps each IC independent of n_trials.
     _n_trials = ${expl['n_trials']}
 
     def _sample_ics(i, seed=None):
-        ic = _expl_state.initial_state.dynamics  # (n_states, n_nodes)
-    % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
-        _k${_si} = jax.random.fold_in(jax.random.fold_in(${initial_state_key(_sv_info)}, ${_si}), i)
-        ic = ic.at[${_sv_info['idx']}].set(${initial_condition_draw(_sv_info, '_k%d' % _si, 'ic[%s].shape' % _sv_info['idx'])})
-    % endfor
-        return ic
+        """The initial state trial *i* opens from: its own draw, under the declared per-node overrides."""
+        return _apply_node_overrides(_sample_initial_conditions(_expl_state.copy(), seed, draw=i)).initial_state.dynamics
 
 % if _cell_opens:
     def _cell_trial_ics(s):

@@ -166,10 +166,10 @@ CLI invocation, and how sweeps are placed — is on **[Run on a backend](../4-ru
 
 ## Configuration & Lifecycle
 
-Most users never need to call `configure()` directly, because `run()` does it. It performs auto-fixes such as disabling delay logic when the connectome has no path lengths or conduction speed is infinite.
+Most users never need to call `elaborate()` directly, because every render, run, report and save reads the elaborated experiment. `exp` holds what the recipe says, as written; `elaborate()` returns a new experiment with what it leaves implicit stated: the expressions the ontology gives the coupling function a coupling names, its default post-expression and the states it reads, the helper functions a curated observation model ships, the integrator's update step, and the delay flags switched off when the connectome has no path lengths or the conduction speed is infinite. `exp` itself is left as it was, so a field filled this way is read from `exp.elaborate()`.
 
 ```python
-exp.configure()         # idempotent, called by run()
+exp.elaborate()         # a new record; every render and run reads it
 exp.collect_initial_conditions()   # build a TimeSeries of initial states
 exp.collect_state()                 # snapshot of dynamics + parameters
 exp.add_stimulus(stim)              # attach a Stimulus or ontology term

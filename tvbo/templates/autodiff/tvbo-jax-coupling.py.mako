@@ -16,7 +16,8 @@ if _has_coupling:
 
     has_delay = coupling.delayed and (experiment.horizon > 1)
 
-    from tvbo.templates.base.utils import coupling_bindings
+    from tvbo.semantics.coupling import is_list_expression
+    from tvbo.templates.base.utils import coupling_bindings, referenced
     _b = coupling_bindings(model, coupling)
     vec_states, cvar_names, _cvar_index, _sv_index = (
         _b['vec_states'], _b['cvar_names'], _b['cvar_index'], _b['sv_index'])
@@ -24,6 +25,8 @@ if _has_coupling:
         _b['bare'], _b['pre_j'], _b['pre_i'], _b['post_i'])
     pre_rhs, needs_x_i, needs_x_j, is_list_expr, gx_indices = (
         _b['pre_rhs'], _b['needs_x_i'], _b['needs_x_j'], _b['is_list_expr'], _b['gx_indices'])
+    x_i_rows, post_needs_x_i = _b['x_i_rows'], _b['post_needs_x_i']
+    post_rhs = str(coupling.post_expression.rhs)
     pre_code = jaxcode(pre_rhs, parameters=coupling_param_names + vec_states + [a for a, _ in pre_j_aliases] + [a for a, _ in pre_i_aliases])
 %>
 
@@ -39,13 +42,8 @@ def cfun(weights, history, current_state, p, delay_indices, t):
 % endif
 
 % if needs_x_i:
-    x_i = jnp.array([
-% for name in cvar_names:
-    current_state[${_sv_index[name]}, :],
-% endfor
-    ])
-    x_i = x_i.transpose(1, 0)
-    x_i = jnp.expand_dims(x_i, axis=-1)
+## One row per local state, the target node on axis 1, so it broadcasts against x_j's source axis.
+    x_i = current_state[jnp.array(${x_i_rows})][:, :, None]
 % endif
 
 % if needs_x_j:
@@ -76,7 +74,7 @@ def cfun(weights, history, current_state, p, delay_indices, t):
     ${alias} = x_j[${row}]
 % endfor
 % for alias, sv_idx in pre_i_aliases:
-    ${alias} = current_state[${sv_idx}]
+    ${alias} = current_state[${sv_idx}]${'' if scalar_pre else '[:, None]'}
 % endfor
 % endif
 
@@ -100,8 +98,19 @@ def cfun(weights, history, current_state, p, delay_indices, t):
 % for k in gx_indices:
     gx_${k} = gx[${k}]
 % endfor
+% if post_needs_x_i:
+    x_i = current_state[jnp.array(${x_i_rows})]
+% endif
 % for alias, sv_idx in post_i_aliases:
     ${alias} = current_state[${sv_idx}]
 % endfor
-    return ${jaxcode(coupling.post_expression.rhs, parameters=['gx'] + coupling_param_names)}
+<%
+post_code = jaxcode(post_rhs, parameters=['gx'] + coupling_param_names)
+# One row per entry of a list, and one row where the terms of a list pre-expression are combined.
+if is_list_expression(post_rhs):
+    post_code = f'jnp.vstack({post_code})'
+elif referenced([f'gx_{k}' for k in gx_indices], post_rhs):
+    post_code = f'jnp.atleast_2d({post_code})'
+%>\
+    return ${post_code}
 % endif

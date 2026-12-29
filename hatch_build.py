@@ -75,7 +75,7 @@ def _dialect_tables(schema: Path) -> tuple[dict, dict, dict, dict, dict, dict]:
 
     It records each keyed collection's identifier slot, so a member written under its key can be given the name the key already states (``TR: {value: 720.0}``, no redundant inner ``name``), and every other multivalued slot, whose one member may be written bare (``output: x``, or a ``nodes`` mapping that spells one node's own fields) and is wrapped in the list the model expects.
 
-    Last, it reads ``annotations.default``: the default of a slot whose range is a class. LinkML's ``ifabsent`` is processed only for type and enum ranges, so a slot that must accept an integer or a word (``n_parallel: 8`` or ``auto``) needs the class base range ``ScalarValue`` to validate natively, and can then state its default only this way. A slot declaring both is refused, so a default has one home.
+    Last, it reads ``annotations.default``: the default of a slot whose range is a class. LinkML's ``ifabsent`` is processed only for type and enum ranges, so a slot that must accept an integer or a word (``n_parallel: 8`` or ``auto``) needs the class base range ``ScalarValue`` to validate natively, and can then state its default only this way. An empty mapping (``default: {}``) is a record of the range with every field at its own default, which is how an experiment that declares no ``network`` or ``integration`` gets one. A slot declaring both is refused, so a default has one home.
 
     Last of all, it records each class's slots ranged over ``UnitEnum``, alone or in an ``any_of`` beside ``string``: the slots whose text is a unit, which the dialect gives the canonical spelling of a curated unit (``mV/ms`` is ``mV_per_ms``) while recording an uncurated one as written. A string-ranged ``unit`` that is a key in another vocabulary (``ToolUnit.unit``) names no ``UnitEnum`` and stays out.
     """
@@ -150,7 +150,8 @@ def _dialect_tables(schema: Path) -> tuple[dict, dict, dict, dict, dict, dict]:
                 continue
             if slot.ifabsent is not None:
                 raise ValueError(f"{cls_name}.{slot.name} declares both `ifabsent` and `annotations.default`; keep one.")
-            declared[slot.name] = slot.annotations["default"].value
+            value = slot.annotations["default"].value
+            declared[slot.name] = {} if value is None else value  # LinkML reads an empty mapping as no value
         if declared:
             defaults[cls_name] = declared
 

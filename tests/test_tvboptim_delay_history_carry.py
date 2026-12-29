@@ -189,7 +189,7 @@ def _delayed_fic_eib_run(tmp_path, carry):
     from tvbo import SimulationExperiment, database_path
 
     exp = SimulationExperiment.from_file(str(database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"))
-    exp.configure()
+    exp = exp.elaborate()
     exp.network.coupling["EIBLinearCoupling"].delayed = True
     exp.integration.duration = 7200.0
     for name in ("fic", "fic_eib"):

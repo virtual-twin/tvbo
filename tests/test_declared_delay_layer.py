@@ -618,7 +618,7 @@ def test_a_transform_on_a_layer_the_network_lacks_is_refused_before_a_run_or_a_r
     for coupling in exp.network.coupling.values():
         coupling.delayed = False
     with pytest.raises(ValueError, match="has no layer of that name"):
-        exp.configure()
+        exp = exp.elaborate()
     with pytest.raises(ValueError, match="has no layer of that name"):
         exp.render("tvboptim")
     with pytest.raises(ValueError, match="has no layer of that name"):
@@ -816,7 +816,7 @@ def test_configure_reads_delays_it_cannot_convert_only_for_a_coupling_that_is_de
     undelayed = copy.deepcopy(SPEC)
     undelayed["network"]["coupling"]["lin"]["delayed"] = False
     exp = _experiment(weights, steps * SPEED * DT, spec=undelayed, parameters=_in_unit("mV"))
-    exp.configure()
+    exp = exp.elaborate()
     assert _run(exp).shape == (N_STEPS, N)
     with pytest.raises(ValueError, match="cannot be brought into ms"):
         _ = exp.max_delay

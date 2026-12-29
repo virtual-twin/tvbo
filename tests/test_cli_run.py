@@ -216,7 +216,7 @@ def test_a_shard_on_a_backend_the_registry_does_not_know_is_refused_by_name(tmp_
 
     The refusal names the backend and every axis it would have to fan out, rather than a traceback from the registry lookup.
     """
-    with pytest.raises(study_run.StudyRunError, match=r"'nosuch' is not in the backend capability registry.*Osc\.a"):
+    with pytest.raises(study_run.StudyRunError, match=r"'nosuch' is declared by no tool record.*Osc\.a"):
         study_run.run_experiment(
             _exp_with_sweep(),
             str(tmp_path / "sweep.yaml"),
@@ -234,7 +234,7 @@ def test_the_cli_reports_a_shard_on_an_unknown_backend_and_exits_1(tmp_path: Pat
     res = CliRunner().invoke(app, ["run", str(_sweep_spec(tmp_path)), "--shard", "0/2", "--backend", "nosuch"])
     assert res.exit_code == 1, res.output
     assert isinstance(res.exception, SystemExit)
-    assert "is not in the backend capability registry" in res.output
+    assert "is declared by no tool record" in res.output
 
 
 def test_unloadable_spec_reports_every_attempt(tmp_path: Path):

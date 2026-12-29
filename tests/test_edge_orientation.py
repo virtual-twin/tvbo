@@ -222,7 +222,7 @@ def test_a_coupling_that_is_not_delayed_leaves_the_edges_their_delays():
         runner = GraphRunner(Network(number_of_nodes=2, nodes=[{"id": 0}, {"id": 1}], edges=[edge]), dt=0.05)
         runner.add_local_model(_experiment([]).dynamics)
         for state in delayed:
-            runner.add_coupling(Coupling(**{**LINEAR, "delayed": state}))
+            runner.add_couplings({"coupling": Coupling(**{**LINEAR, "delayed": state})})
         return np.asarray(runner.run(duration=4.0, dt=0.05).data)
 
     np.testing.assert_array_equal(attached(False, True), attached(True))

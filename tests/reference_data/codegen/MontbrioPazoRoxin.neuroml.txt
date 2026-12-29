@@ -62,8 +62,8 @@
     <Parameter name="eta" dimension="none"/>
     <Parameter name="tau" dimension="none"/>
     <!-- Coupling inputs -->
-    <Parameter name="c_glob0" dimension="none"/>
-    <Parameter name="c_glob1" dimension="none"/>
+    <Parameter name="c_r" dimension="none"/>
+    <Parameter name="c_V" dimension="none"/>
     <!-- Initial condition parameters -->
     <Parameter name="V_0" dimension="none"/>
     <Parameter name="r_0" dimension="none"/>
@@ -92,7 +92,7 @@
       <!-- ── Flat dynamics (no spike events) ── -->
 
       <!-- Time derivatives -->
-      <TimeDerivative variable="V" value="((I + eta + V^2 + c_glob1*cv + J*r*tau + c_glob0*cr*tau - 3.141592653589793^2*r^2*tau^2)/tau) / SEC"/>
+      <TimeDerivative variable="V" value="((I + eta + V^2 + c_V*cv + J*r*tau + c_r*cr*tau - 3.141592653589793^2*r^2*tau^2)/tau) / SEC"/>
       <TimeDerivative variable="r" value="((2*V*r + Delta/(3.141592653589793*tau))/tau) / SEC"/>
 
       <!-- Initial conditions -->
@@ -111,7 +111,7 @@
   <!-- ════════════════════════════════════════════════════════════════
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
-  <Component id="MontbrioPazoRoxin_inst" type="MontbrioPazoRoxin" Delta="1.0" I="0.0" J="15.0" cr="1.0" cv="0.0" eta="-5.0" tau="1.0" c_glob0="0" c_glob1="0" V_0="0.1" r_0="1.2739233746429086"/>
+  <Component id="MontbrioPazoRoxin_inst" type="MontbrioPazoRoxin" Delta="1.0" I="0.0" J="15.0" cr="1.0" cv="0.0" eta="-5.0" tau="1.0" c_r="0" c_V="0" V_0="0.1" r_0="1.2739233746429086"/>
 
 
 

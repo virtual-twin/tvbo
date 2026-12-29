@@ -73,8 +73,8 @@
     <Parameter name="tt" dimension="none"/>
     <Parameter name="modification" dimension="none"/>
     <!-- Coupling inputs -->
-    <Parameter name="c_glob0" dimension="none"/>
-    <Parameter name="c_glob1" dimension="none"/>
+    <Parameter name="c_x1" dimension="none"/>
+    <Parameter name="c_x2" dimension="none"/>
     <Parameter name="local_coupling" dimension="none"/>
     <!-- Initial condition parameters -->
     <Parameter name="x1_0" dimension="none"/>
@@ -130,10 +130,10 @@
       <!-- ── Flat dynamics (no spike events) ── -->
 
       <!-- Time derivatives -->
-      <TimeDerivative variable="x1" value="(tt*(Iext_total + y1 - z + Kvf*c_glob0 + f1*x1)) / SEC"/>
+      <TimeDerivative variable="x1" value="(tt*(Iext_total + y1 - z + Kvf*c_x1 + f1*x1)) / SEC"/>
       <TimeDerivative variable="y1" value="(tt*(c - y1 - d*x1^2)) / SEC"/>
-      <TimeDerivative variable="z" value="(r*tt*(h - z + Ks*c_glob0)) / SEC"/>
-      <TimeDerivative variable="x2" value="(tt*(1.05 + Iext2 + x2 - y2 - x2^3 - 0.3*z + Kf*c_glob1 + bb*g)) / SEC"/>
+      <TimeDerivative variable="z" value="(r*tt*(h - z + Ks*c_x1)) / SEC"/>
+      <TimeDerivative variable="x2" value="(tt*(1.05 + Iext2 + x2 - y2 - x2^3 - 0.3*z + Kf*c_x2 + bb*g)) / SEC"/>
       <TimeDerivative variable="y2" value="(tt*(f2 - y2)/tau) / SEC"/>
       <TimeDerivative variable="g" value="(tt*(0.001*x1 - 0.01*g)) / SEC"/>
 
@@ -157,7 +157,7 @@
   <!-- ════════════════════════════════════════════════════════════════
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
-  <Component id="Epileptor_inst" type="Epileptor" a="1.0" b="3.0" c="1.0" d="5.0" r="0.00035" s="4.0" x0="-1.6" Iext="3.1" slope="0.0" Iext2="0.45" tau="10.0" aa="6.0" bb="2.0" Kvf="0.0" Kf="0.0" Ks="0.0" tt="1.0" modification="0.0" c_glob0="0" c_glob1="0" local_coupling="0" x1_0="0.1" y1_0="0.1" z_0="3.0" x2_0="-1.0" y2_0="0.1" g_0="0.0"/>
+  <Component id="Epileptor_inst" type="Epileptor" a="1.0" b="3.0" c="1.0" d="5.0" r="0.00035" s="4.0" x0="-1.6" Iext="3.1" slope="0.0" Iext2="0.45" tau="10.0" aa="6.0" bb="2.0" Kvf="0.0" Kf="0.0" Ks="0.0" tt="1.0" modification="0.0" c_x1="0" c_x2="0" local_coupling="0" x1_0="0.1" y1_0="0.1" z_0="3.0" x2_0="-1.0" y2_0="0.1" g_0="0.0"/>
 
 
 

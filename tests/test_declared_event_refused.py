@@ -1,6 +1,6 @@
 """A backend with no stimulus path refuses an event the experiment declares, by name, rather than run the unstimulated model.
 
-DifferentialEquations.jl, ModelingToolkit.jl, gillespie and the CUDA kernel have no stimulus path, and the continuation backends continue an equilibrium, where a stimulus has no place. Every id goes through a public path: rendering (`render_code`, which renders through the export registry) or, for gillespie, which no format registers, `run`. An event the dynamics reads by name is refused as well, before it can reach a render as a free symbol. tvboptim, tvb, jax, python and pyrates pass, and tvboptim still runs the event.
+A backend has a stimulus path when its record lists `ExperimentEvents`; the continuation backends, which continue an equilibrium where a stimulus has no place, do not. Every backend whose record does not list it refuses through a public path: rendering (`render_code`, which renders through the export registry) where a format renders it, else `run`. An event the dynamics reads by name is refused as well, before it can reach a render as a free symbol. Every backend whose record lists it passes the check; tvboptim, tvb and jax render the stimulus, python and pyrates run it, and tvboptim still runs the event.
 """
 
 from __future__ import annotations
@@ -11,7 +11,9 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
+from tvbo.semantics import refuse_unsupported
 
+from .refusals import lacking, listing, refuses
 from .test_initial_state_distribution import ONE_VARIABLE
 
 DRIVE = {
@@ -20,8 +22,6 @@ DRIVE = {
     "parameters": {"amp": {"name": "amp", "value": 1.0}},
     "target_variable": "x",
 }
-NO_STIMULUS_PATH = "has no stimulus path, so it would run the unstimulated model, and the experiment declares event 'drive'"
-CONTINUATION = "continues an equilibrium, where a stimulus has no place, and the experiment declares event 'drive'"
 
 
 def _driven(rhs="-a * x", event=DRIVE):
@@ -33,35 +33,21 @@ def _driven(rhs="-a * x", event=DRIVE):
     return SimulationExperiment(**spec)
 
 
-@pytest.mark.parametrize(
-    "key, backend",
-    [("julia", "julia"), ("modelingtoolkit", "modelingtoolkit"), ("cuda", "rateml-cuda")],
-    ids=["julia", "modelingtoolkit", "cuda"],
-)
-def test_a_render_with_no_stimulus_path_refuses_a_declared_event(key, backend):
-    """The render names the backend and the event, and says the run would integrate the unstimulated model."""
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend {NO_STIMULUS_PATH}"):
-        _driven().render_code(key)
+@pytest.mark.parametrize("backend", lacking("ExperimentEvents"))
+def test_a_backend_with_no_stimulus_path_refuses_a_declared_event(backend):
+    """The refusal names the backend, the capability it lacks and the event, before it reads any model or continuation."""
+    refuses(_driven, backend, "ExperimentEvents", "event 'drive'")
 
 
-def test_gillespie_refuses_a_declared_event_before_it_runs():
-    """gillespie, which no format registers, meets the check where every run does, before its dispatch."""
-    with pytest.raises(NotImplementedError, match=rf"the gillespie backend {NO_STIMULUS_PATH}"):
-        _driven().run("gillespie")
-
-
-@pytest.mark.parametrize("backend", ["bifurcationkit", "numcont", "pyrates-bifurcation"])
-def test_a_continuation_backend_refuses_a_declared_event(backend):
-    """A continuation follows an equilibrium, where a stimulus has no place; the render says so before it reads any continuation."""
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend {CONTINUATION}"):
-        _driven().render_code(backend)
+@pytest.mark.parametrize("backend", listing("ExperimentEvents"))
+def test_a_backend_that_lists_experiment_events_passes_the_check(backend):
+    refuse_unsupported(_driven(), backend)
 
 
 def test_an_event_the_dynamics_reads_by_name_is_refused_at_render():
     """An event the equation names, with no target, is refused when the Julia renders rather than reaching it as a free symbol."""
     referenced = {"event_type": "stimulation", "equation": {"rhs": "sin(t)"}}
-    with pytest.raises(NotImplementedError, match=rf"the julia backend {NO_STIMULUS_PATH}"):
-        _driven(rhs="-a * x + drive", event=referenced).render_code("julia")
+    refuses(lambda: _driven(rhs="-a * x + drive", event=referenced), "julia", "ExperimentEvents", "event 'drive'")
 
 
 @pytest.mark.parametrize("backend", ["tvboptim", "tvb", "jax"])

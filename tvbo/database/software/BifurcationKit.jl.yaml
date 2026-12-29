@@ -53,3 +53,18 @@ interfaces:
   BifurcationKit.newton_fold:
     kind:
     - call
+backends:
+  bifurcationkit:
+    label: BifurcationKit.jl
+    aliases:
+    - bifurcationkit.jl
+    - bifurcation
+    - bifurcation-julia
+    performs:
+    - NumericalContinuation
+    - BifurcationAnalysis
+    supports:
+    - ContinuationSolver
+    - JuliaJIT
+    vectorizes:
+    - parameters

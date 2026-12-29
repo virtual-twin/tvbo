@@ -229,7 +229,7 @@ def _streamed_cells(tmp_path, mode, seeds, tag):
     path = tmp_path / f"{tag}.yaml"
     path.write_text(spec)
     exp = SimulationExperiment.from_file(str(path))
-    exp.configure()
+    exp = exp.elaborate()
     obs = exp.run("tvboptim", mode="exploration").explorations.seed_sweep.observations
     return np.asarray(obs["m" if "m" in obs else next(iter(obs))])
 

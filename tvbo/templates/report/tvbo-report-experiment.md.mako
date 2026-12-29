@@ -350,10 +350,10 @@ out_names = [n for n in out_names if n not in dvars]
 % if coupling_inputs:
 **Coupling Inputs**
 
-| Input | Source | Dimension | Keys | Description |
-|:------|:-------|----------:|:-----|:------------|
+| Input | Source | State | Description |
+|:------|:-------|:------|:------------|
 % for input_name, input_obj in report.name_items(coupling_inputs):
-| ${input_name} | ${_p(input_obj, 'source', '—') or '—'} | ${_p(input_obj, 'dimension', 1)} | ${', '.join(as_list(_p(input_obj, 'keys') or None)) or '—'} | ${_p(input_obj, 'description', '') or ''} |
+| ${input_name} | ${_p(input_obj, 'source', '—') or '—'} | ${_p(input_obj, 'state', '—') or '—'} | ${_p(input_obj, 'description', '') or ''} |
 % endfor
 
 % endif
@@ -1412,7 +1412,7 @@ if model and hasattr(model, 'ontology') and model.ontology:
     model_refs = getattr(model.ontology, 'has_reference', None)
     if model_refs:
         all_refs.extend(list(model_refs))
-ref_names = [getattr(r, 'name', None) for r in all_refs if getattr(r, 'name', None)]
+ref_names = sorted(getattr(r, 'name', None) for r in all_refs if getattr(r, 'name', None))
 %>\
 % if ref_names or references:
 

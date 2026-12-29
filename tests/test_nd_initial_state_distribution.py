@@ -77,6 +77,6 @@ def test_the_julia_render_refuses_a_parameter_drawn_over_time():
     spec = copy.deepcopy(ONE_VARIABLE)
     over_time = {"name": "Gaussian", "axis": "time", "domain": {"lo": 0.0, "hi": 2.0}}
     spec["dynamics"]["parameters"]["a"]["distribution"] = over_time
-    message = r"never per step, so parameter 'a' of dynamics 'Drawn', declared with `axis: time`"
+    message = r"does not support ParameterStartTime, needed by parameter 'a' of dynamics 'Drawn' \(a distribution sampled over time\)"
     with pytest.raises(NotImplementedError, match=message):
         SimulationExperiment(**spec).render_code("networkdynamics")

@@ -113,7 +113,7 @@ def _render(tmp_path, axis, noise=_NOISE):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.render_code("tvboptim")
 
 
@@ -208,7 +208,7 @@ def test_the_amplitude_coexists_with_a_model_parameter_of_the_same_name(tmp_path
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     grid = exp.run("tvboptim", mode="exploration").explorations.sigma_sweep.as_grid()
 
     assert "noise.sigma" in grid.dims and "Kuramoto.sigma" in grid.dims
@@ -229,7 +229,7 @@ def test_sweep_yields_monotonically_noisier_trajectories(tmp_path):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="exploration")
 
     expl = r.explorations.sigma_sweep
@@ -299,7 +299,7 @@ def test_a_misspelled_scope_is_rejected_rather_than_swept_as_a_model_parameter(t
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     with pytest.raises(ValueError, match="unknown scope 'nosie'"):
         exp.render_code("tvboptim")
 
@@ -314,5 +314,5 @@ def test_the_dynamics_and_coupling_scopes_still_resolve(tmp_path):
         p = tmp_path / "spec.yaml"
         p.write_text(spec)
         exp = SimulationExperiment.from_file(str(p))
-        exp.configure()
+        exp = exp.elaborate()
         assert exp.render_code("tvboptim"), parameter

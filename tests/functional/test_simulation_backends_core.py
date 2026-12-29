@@ -39,8 +39,8 @@ class TestSimulationBackendsCore:
         assert exp.dynamics is not None
         assert exp.integration is not None
         if model.coupling_inputs:
-            # Coupling resolution is deferred to configure(); the canonical location is network.coupling (mirrored to exp.coupling there).
-            exp.configure()
+            # Coupling resolution is stated by elaborate(); the canonical location is network.coupling.
+            exp = exp.elaborate()
             assert exp.network.coupling, "network.coupling should be populated"
             assert exp.coupling is not None
 

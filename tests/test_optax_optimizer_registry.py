@@ -126,4 +126,4 @@ def test_a_clip_on_a_multi_stage_optimization_itself_is_refused_at_load():
     exp = SimulationExperiment.from_file(_EXP)
     exp.optimizations["fc_fitting"].gradient_clip = 1.0
     with pytest.raises(ValueError, match=r"optimization 'fc_fitting'.*gradient_clip.*each stage"):
-        exp.configure()
+        exp = exp.elaborate()

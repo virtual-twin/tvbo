@@ -8,7 +8,9 @@ That is the worst shape a defect can take: a flag that says it did something, a 
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
+from tvbo import SimulationExperiment
 from tvbo.classes.network import Network
 from tvbo.run.study import apply_overrides
 
@@ -153,3 +155,31 @@ def test_a_key_of_a_keyed_collection_may_hold_dots():
     )
     space = exp.explorations["sweep"].space
     assert (space["Model.g"].domain.n, space["execution.random_seed"].domain.n) == (11, 2)
+
+
+@pytest.mark.parametrize(
+    ("slot", "value"),
+    [
+        ("pre_expression", {"rhs": "x_j - x_i"}),
+        ("pre_expression.rhs", "x_j - x_i"),
+        ("post_expression.rhs", "2 * a * gx + b"),
+        ("", {"pre_expression": {"rhs": "x_j - x_i"}}),
+    ],
+)
+def test_an_override_inside_a_coupling_keeps_the_rest_of_the_function_its_key_names(slot, value):
+    experiment = SimulationExperiment(network={"number_of_nodes": 2, "coupling": {"Linear": {}}})
+    assert set(experiment.network.coupling["Linear"].parameters) == {"a", "b"}
+    apply_overrides(experiment, [(f"network.coupling.Linear.{slot}".rstrip("."), value)])
+    coupling = experiment.elaborate().network.coupling["Linear"]
+    assert set(coupling.parameters) == {"a", "b"}
+    changed = value["pre_expression"]["rhs"] if slot == "" else getattr(value, "get", lambda _: value)("rhs")
+    assert changed in (coupling.pre_expression.rhs, coupling.post_expression.rhs)
+    assert "a" in coupling.post_expression.rhs and "x_j" in coupling.pre_expression.rhs
+
+
+def test_an_override_inside_a_coupling_an_earlier_one_added_keeps_the_function_it_names():
+    experiment = SimulationExperiment(network={"number_of_nodes": 2})
+    added = [("network.coupling.Linear", {}), ("network.coupling.Linear.pre_expression.rhs", "x_j - x_i")]
+    apply_overrides(experiment, added)
+    coupling = experiment.elaborate().network.coupling["Linear"]
+    assert (coupling.pre_expression.rhs, set(coupling.parameters)) == ("x_j - x_i", {"a", "b"})

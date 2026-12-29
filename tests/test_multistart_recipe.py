@@ -49,28 +49,28 @@ def _with_domains(exp):
 )
 def test_a_starts_declaration_that_cannot_be_honoured_is_refused_at_load(starts, depends_on, message):
     with pytest.raises(ValueError, match=message):
-        _rww(starts, depends_on).configure()
+        _rww(starts, depends_on).elaborate()
 
 
 def test_starts_on_a_fit_in_stages_are_refused_at_load():
     exp = SimulationExperiment.from_file(_EXP)
     exp.optimizations["fc_fitting"].starts = OptimizationStarts(repetitions=2)
     with pytest.raises(ValueError, match=r"optimization 'fc_fitting'.*starts.*single-stage"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_starts_beside_a_second_optimization_are_refused_at_load():
     exp = _rww({"repetitions": 2})
     exp.optimizations["second"] = exp.optimizations["fc_fitting"].model_copy(update={"name": "second", "starts": None})
     with pytest.raises(ValueError, match=r"optimization 'fc_fitting' declares starts.*runs 2 optimizations"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_starts_with_trajectory_observations_are_refused_at_load():
     exp = _rww({"repetitions": 2})
     exp.optimizations["fc_fitting"].trajectory_observations = ["fc"]
     with pytest.raises(ValueError, match=r"trajectory_observations.*starts"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_draw_needs_the_domain_of_every_free_parameter():

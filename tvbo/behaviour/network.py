@@ -4421,7 +4421,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         Returns:
         -------
         networkx.MultiDiGraph
-            Directed multigraph with 'weight' and 'delay' edge attributes.
+            Directed multigraph with 'weight' and 'delay' edge attributes, each edge's delay the one a run integrates (`integrated_delays`): a declared delay, a per-edge value, or tract length over conduction speed.
             Nodes have 'label' and 'dynamics' attributes when available.
             Edges have 'source_var', 'target_var' attributes when available.
             Edges point in signal direction (source to target). Stored matrices are receiver-row (``W[i, j]`` couples node ``j`` into node ``i``), so matrix entries are emitted as edges ``j -> i``.
@@ -4445,6 +4445,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
         # Priority 1: explicit nodes, unless the connections are in a matrix and no edge names two nodes, as a generated or stored connectome has them.
         nodes = getattr(self, "nodes", None)
         pair_edges = self._placed_edges()
+        tracts = connections_delayed(self) and self.lengths_matrix is not None
+        D = self.integrated_delays(dt, time_unit) if tracts or self.declares_delays() else None
 
         if nodes and (pair_edges or all(part is None for part in self._stored("weight"))):
             # Build graph from explicit node/edge representation
@@ -4461,13 +4463,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
             # Only surviving edges count as declared: a reverse edge dropped for being too weak must not suppress the mirror and leave the pair one-directional.
             kept = [e for e in pair_edges if (edge_param(e, "weight") or 0.0) > weight_threshold]
             declared_pairs = {(e.source, e.target) for e in kept}
-            delay_source = self.delay_source()
-            delays = (
-                np.nan_to_num(np.asarray(self.integrated_delays(dt, time_unit)))
-                if self.declares_delays() or (delay_source == "lengths" and connections_delayed(self))
-                else None
-            )
-            on_clock = self.edge_delay_clock_factor(time_unit) if delays is None and delay_source == "edges" else 1.0
+            delays = None if D is None else np.nan_to_num(np.asarray(D))
+            on_clock = self.edge_delay_clock_factor(time_unit) if D is None and self.delay_source() == "edges" else 1.0
             index = self.node_index_map()
             for edge in kept:
                 source = edge.source
@@ -4499,8 +4496,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         # Priority 2: Fall back to weight matrix representation
         W = self._weights_matrix()
-        tracts = connections_delayed(self) and self.lengths_matrix is not None
-        D = self.integrated_delays(dt, time_unit) if tracts or self.declares_delays() else None
         N_regions = self.number_of_regions
 
         if N_regions is None or W is None:
@@ -5699,7 +5694,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         ``delay`` is a layer like the others with one more source behind the explicit edges: a network that stores none and declares none per edge answers with tract length over conduction speed (`calculate_delays` states the order and the units).
 
-        Two layers that are each computed from the other are refused, naming the chain (`_reading`). A declared transform whose target names no layer of this network is not looked for here: `SimulationExperiment.configure` refuses it once (`refuse_transforms_without_a_layer`).
+        Two layers that are each computed from the other are refused, naming the chain (`_reading`). A declared transform whose target names no layer of this network is not looked for here: `SimulationExperiment.elaborate` refuses it once (`refuse_transforms_without_a_layer`).
 
         Parameters
         ----------

@@ -97,8 +97,8 @@ class ReducedSetHindmarshRose(AbstractDynamics):
     )
 
     COUPLING_INPUTS = {
-        "c_glob0": 1,
-        "c_glob1": 1,
+        "c_xi": 1,
+        "c_alpha": 1,
         "local_coupling": 1,
     }
 
@@ -154,14 +154,10 @@ class ReducedSetHindmarshRose(AbstractDynamics):
         beta = jnp.stack([state[12], state[13], state[14]], axis=-1)
         gamma = jnp.stack([state[15], state[16], state[17]], axis=-1)
 
-        c_glob0 = (
-            jnp.moveaxis(coupling.c_glob0, 0, -1)
-            if hasattr(coupling, "c_glob0")
-            else 0.0
-        )
-        c_glob1 = (
-            jnp.moveaxis(coupling.c_glob1, 0, -1)
-            if hasattr(coupling, "c_glob1")
+        c_xi = jnp.moveaxis(coupling.c_xi, 0, -1) if hasattr(coupling, "c_xi") else 0.0
+        c_alpha = (
+            jnp.moveaxis(coupling.c_alpha, 0, -1)
+            if hasattr(coupling, "c_alpha")
             else 0.0
         )
         local_coupling = (
@@ -178,7 +174,7 @@ class ReducedSetHindmarshRose(AbstractDynamics):
             + K11 * (jnp.dot(xi, A_ik) - xi)
             - K12 * (jnp.dot(alpha, B_ik) - xi)
             + IE_i
-            + jnp.sum(c_glob0, axis=-1, keepdims=True)
+            + jnp.sum(c_xi, axis=-1, keepdims=True)
             + local_coupling * xi
         )
         deta_dt = c_i - d_i * xi**2 - eta
@@ -190,7 +186,7 @@ class ReducedSetHindmarshRose(AbstractDynamics):
             - gamma
             + K21 * (jnp.dot(xi, C_ik) - alpha)
             + II_i
-            + jnp.sum(c_glob0, axis=-1, keepdims=True)
+            + jnp.sum(c_xi, axis=-1, keepdims=True)
             + local_coupling * xi
         )
         dbeta_dt = h_i - p_i * alpha**2 - beta

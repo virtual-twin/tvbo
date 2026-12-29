@@ -9,7 +9,7 @@ def dfun(current_state, t, cX, _p):
     v_syn = _p.v_syn
 
     # Coupling
-    c_glob = cX[0]
+    c_glob = cX[1]
 
     # State variables
     V = current_state[0]

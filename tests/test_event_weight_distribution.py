@@ -43,7 +43,7 @@ def _weights(spec=EXP):
     import copy
 
     exp = SimulationExperiment(**copy.deepcopy(spec))
-    exp.configure()
+    exp = exp.elaborate()
     return list(getattr(exp.events["drive"], "weights", None) or [])
 
 

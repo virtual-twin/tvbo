@@ -286,21 +286,16 @@ def test_a_weight_axis_beside_a_network_built_per_trial_is_refused(load):
         load(_spec(space=space)).render_code("tvboptim")
 
 
-def test_a_backend_that_builds_one_network_per_run_refuses_it(load, monkeypatch):
-    from tvbo.export import registry
+def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
+    """A backend that draws per node and not per trial, as NetworkDynamics.jl does, refuses a network realised per trial."""
+    from tvbo.semantics import refuse_unsupported
 
-    probe = registry.ExportFormat(
-        "probe-format",
-        "Probe",
-        ".txt",
-        "text/plain",
-        lambda experiment, **kwargs: "rendered",
-        parameter_starts=(registry.StartKind.NODE,),
-    )
-    monkeypatch.setitem(registry._REGISTRY, "probe-format", probe)
-    assert registry.render(load(_spec(realisation="")), "probe-format") == "rendered"
-    with pytest.raises(NotImplementedError, match="the probe-format backend builds one network per run"):
-        registry.render(load(_spec()), "probe-format")
+    refuse_unsupported(load(_spec(realisation="")), "probe", supports=["ParameterStartNode"])
+    with pytest.raises(
+        NotImplementedError,
+        match="the probe backend does not support ParameterStartTrial, needed by `network.realisation: trial`",
+    ):
+        refuse_unsupported(load(_spec()), "probe", supports=["ParameterStartNode"])
 
 
 def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, builders, tmp_path):

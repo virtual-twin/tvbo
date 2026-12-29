@@ -1,0 +1,22 @@
+label: one node whose model reads a coupling input and transmits no state
+dynamics:
+  name: DrivenDecay
+  parameters:
+    a: {value: 1.0}
+  coupling_inputs:
+    c: {}
+  state_variables:
+    x:
+      initial_value: 1.0
+      equation: {rhs: "-a * x + y + c"}
+    y:
+      initial_value: 0.5
+      equation: {rhs: "-y"}
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 1.0
+  transient_time: 0.0
+execution:
+  random_seed: 0
+  precision: float64

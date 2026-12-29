@@ -71,8 +71,7 @@ dynamics:
       initial_value: 0.0
 
   coupling_inputs:
-    c_sigmJR:
-      dimension: 1
+    c_sigmJR: {}
 
 network:
   label: "Desikan-Killiany"

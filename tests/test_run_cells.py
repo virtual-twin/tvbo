@@ -1063,3 +1063,25 @@ def test_a_pin_on_a_coupling_s_parameter_beside_an_axis_reading_the_model_s_para
     assert ran == [(0, 0.42, 5), (3, 0.42, 5)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert ds[_SEED].values.tolist() == [0, 3] and float(ds[_W]) == 0.42
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda run: study_run.apply_axis_pins(run, [("Linear.a", 0.5)]),
+        lambda run: study_run.apply_overrides(run, [("network.coupling.Linear.parameters.a.value", 0.5)]),
+    ],
+    ids=["pin", "set"],
+)
+def test_a_parameter_of_a_coupling_that_only_names_its_function_is_set_on_the_coupling(write):
+    """`Linear` declares no parameters of its own, and the model has an `a` too, which keeps its value."""
+    run = SimulationExperiment(
+        id=9,
+        dynamics={"iri": "tvbo:models/Generic2dOscillator"},
+        network={"number_of_nodes": 2, "coupling": {"Linear": {}}},
+    )
+    model_a = run.dynamics.parameters["a"].value
+    write(run)
+    coupling = run.elaborate().network.coupling["Linear"]
+    assert {name: parameter.value for name, parameter in coupling.parameters.items()} == {"a": 0.5, "b": 0.0}
+    assert run.dynamics.parameters["a"].value == model_a != 0.5

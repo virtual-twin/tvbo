@@ -109,7 +109,7 @@ def _experiment(tmp_path):
     spec = tmp_path / "delay_axis.yaml"
     spec.write_text(_DELAY_AXIS_EXPERIMENT)
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 
@@ -150,7 +150,7 @@ def test_delay_axis_coordinate_is_the_swept_delay(tmp_path):
     spec = tmp_path / "delay_obs.yaml"
     spec.write_text(_DELAY_AXIS_EXPERIMENT.replace("explorations:", _ORDER_PARAMETER + "explorations:"))
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     sweep = exp.run("tvboptim").explorations["sweep"]
     np.testing.assert_allclose(sweep.cell_coords["network.edges.delay"], [2.0, 40.0])
     obs = sweep.observations["order_parameter"]
@@ -163,6 +163,6 @@ def test_delay_axis_on_a_tract_length_network_is_refused(tmp_path):
     spec = tmp_path / "length_net.yaml"
     spec.write_text(_DELAY_AXIS_EXPERIMENT.replace("delay: {value: 2.0}", "distance: {value: 30.0}"))
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     code = exp.render_code("tvboptim")
     assert "sweep `network.conduction_speed` instead" in code

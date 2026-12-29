@@ -20,7 +20,7 @@ _EXP = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
 def _experiment(n_iter=3, staged=True):
     """FIC (plain) + FIC_EIB (optionally staged), the canonical depends_on pair."""
     exp = SimulationExperiment.from_file(str(_EXP))
-    exp.configure()
+    exp = exp.elaborate()
     fe, fic = exp.algorithms["fic_eib"], exp.algorithms["fic"]
     if staged:
         fe.stages = [

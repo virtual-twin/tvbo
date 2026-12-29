@@ -177,15 +177,13 @@ dynamics:
         latex: false
       record: false
   coupling_inputs:
-    EIBLinearCoupling:
-      name: EIBLinearCoupling
-      description: 'Multi-output coupling: long-range excitation (c_lre, index 0)
-        and feedforward inhibition (c_ffi, index 1). Its key must match the network.coupling
-        key, which becomes the class name.'
-      dimension: 2
-      keys:
-      - c_lre
-      - c_ffi
+    c_lre:
+      name: c_lre
+      description: 'Long-range excitation: the `c_lre` output of the network''s coupling.'
+      local: false
+    c_ffi:
+      name: c_ffi
+      description: 'Feedforward inhibition: the `c_ffi` output of the network''s coupling.'
       local: false
   state_variables:
     S_e:
@@ -314,6 +312,9 @@ network:
       interpolate_delays: false
       vectorized: false
       symmetry: directed
+      outsym:
+      - c_lre
+      - c_ffi
   graph_representation: auto
   transforms:
   - name: weight

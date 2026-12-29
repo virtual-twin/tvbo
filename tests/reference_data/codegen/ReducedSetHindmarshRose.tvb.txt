@@ -179,10 +179,10 @@ class ReducedSetHindmarshRose(Model):
     state_variable_dfuns = Final(
         label="Drift functions",
         default={
-            "xi": "IE_i + eta - tau + K11*(-xi + np.dot(xi, A_ik)) + b_i*xi**2 + local_coupling*xi - K12*(-xi + np.dot(alpha, B_ik)) - a_i*xi**3 + np.sum(c_glob0, axis=-1, keepdims=True)",
+            "xi": "IE_i + eta - tau + K11*(-xi + np.dot(xi, A_ik)) + b_i*xi**2 + local_coupling*xi - K12*(-xi + np.dot(alpha, B_ik)) - a_i*xi**3 + np.sum(c_xi, axis=-1, keepdims=True)",
             "eta": "c_i - eta - d_i*xi**2",
             "tau": "-m_i - r*tau + r*s*xi",
-            "alpha": "II_i + beta - gamma + K21*(-alpha + np.dot(xi, C_ik)) + f_i*alpha**2 + local_coupling*xi - e_i*alpha**3 + np.sum(c_glob0, axis=-1, keepdims=True)",
+            "alpha": "II_i + beta - gamma + K21*(-alpha + np.dot(xi, C_ik)) + f_i*alpha**2 + local_coupling*xi - e_i*alpha**3 + np.sum(c_xi, axis=-1, keepdims=True)",
             "beta": "h_i - beta - p_i*alpha**2",
             "gamma": "-n_i - gamma*r + alpha*r*s",
         },
@@ -190,7 +190,7 @@ class ReducedSetHindmarshRose(Model):
 
     cvar = np.array([0, 3], dtype=np.int32)
 
-    coupling_terms = Final(label="Coupling terms", default=["c_glob0", "c_glob1"])
+    coupling_terms = Final(label="Coupling terms", default=["c_xi", "c_alpha"])
 
     _R = None
     _stimulus = 0.0
@@ -283,8 +283,8 @@ class ReducedSetHindmarshRose(Model):
         p_i = self.p_i
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_xi = coupling[0, :]
+        c_alpha = coupling[1, :]
 
         # Derived Variables
 
@@ -303,7 +303,7 @@ class ReducedSetHindmarshRose(Model):
                 + local_coupling * xi
                 - K12 * (-xi + np.dot(alpha, B_ik))
                 - a_i * xi**3
-                + np.sum(c_glob0, axis=-1, keepdims=True)
+                + np.sum(c_xi, axis=-1, keepdims=True)
             ),  # xi
             np.asarray(c_i - eta - d_i * xi**2),  # eta
             np.asarray(-m_i - r * tau + r * s * xi),  # tau
@@ -315,7 +315,7 @@ class ReducedSetHindmarshRose(Model):
                 + f_i * alpha**2
                 + local_coupling * xi
                 - e_i * alpha**3
-                + np.sum(c_glob0, axis=-1, keepdims=True)
+                + np.sum(c_xi, axis=-1, keepdims=True)
             ),  # alpha
             np.asarray(h_i - beta - p_i * alpha**2),  # beta
             np.asarray(-n_i - gamma * r + alpha * r * s),  # gamma

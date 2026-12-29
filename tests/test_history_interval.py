@@ -127,14 +127,14 @@ def test_an_interval_on_an_optimization_that_fits_in_stages_is_refused_at_load()
     exp = _rww(stages=2)
     exp.optimizations["fc_fitting"].save_every = 3
     with pytest.raises(ValueError, match=r"optimization 'fc_fitting' declares save_every on itself and fits in stages"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_an_interval_on_a_fit_refining_an_exploration_front_is_refused_at_load():
     exp = SimulationExperiment.from_file(str(database_path / "experiments" / "Hopf_Pareto_ParallelOpt.yaml"))
     exp.optimizations["refine"].save_every = 3
     with pytest.raises(ValueError, match=r"optimization 'refine' refines the front of exploration 'ga_presearch'.*save_every"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_an_interval_on_an_algorithm_run_as_a_nested_include_is_refused_at_load():
@@ -142,7 +142,7 @@ def test_an_interval_on_an_algorithm_run_as_a_nested_include_is_refused_at_load(
     exp.algorithms["fic"].save_every = 3
     exp.algorithms["fic_eib"].includes[0].mode = "nested"
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares save_every.*nested.*'fic_eib'.*none of its history"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_an_interval_on_an_algorithm_inside_an_exploration_is_refused_at_load():
@@ -156,7 +156,7 @@ def test_an_interval_on_an_algorithm_inside_an_exploration_is_refused_at_load():
         )
     }
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares save_every.*exploration 'grid'.*none of its history"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_an_interval_on_an_algorithm_tuning_a_cohort_on_device_is_refused():

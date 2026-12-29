@@ -296,7 +296,8 @@ def test_networks_share_a_file_only_where_they_hold_one_connectome(tmp_path):
     assert (out / "sourcedata" / "networks" / "sim-9_network.h5").read_bytes() == b"other"
 
 
-def test_a_coupling_its_network_description_states_is_filled_from_its_function(tmp_path):
+def test_a_coupling_its_network_description_states_reads_as_the_one_stated_inline(tmp_path):
+    """The record holds the coupling as written, and the default post-expression it is given where it is elaborated is the same from either place."""
     record = copy.deepcopy(RECORD)
     record["network"]["coupling"] = {"long_range": {"name": "Scaled", "pre_expression": {"rhs": "x_j"}}}
     _native(tmp_path / "native", "exp-7_model-Hopf", record)
@@ -304,8 +305,8 @@ def test_a_coupling_its_network_description_states_is_filled_from_its_function(t
 
     stated = SimulationExperiment.from_dict(copy.deepcopy(record)).network.coupling["long_range"]
     read = SimulationExperiment.from_bids(tmp_path / "bids", "7").network.coupling["long_range"]
-    assert read.post_expression is not None
-    assert (read.pre_expression, read.post_expression) == (stated.pre_expression, stated.post_expression)
+    assert read == stated
+    assert read.fill_post_expression().post_expression is not None
 
 
 def test_the_study_modules_an_experiment_names_are_copied_and_found_on_loading(tmp_path, monkeypatch):

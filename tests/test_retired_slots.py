@@ -1,6 +1,6 @@
 """Slots tvbo retired are refused at load, naming where their meaning is written now, and a subnetwork reaches its parent as ``parent`` only.
 
-The hierarchical coupling attributes (``inner_coupling``, ``region_mapping``, ``regional_connectivity``, ``aggregation``, ``distribution``) and the ``RegionMapping`` class they used are gone: a coupling on a subnetwork, ``node_mapping`` on the network and the coupling functions of up and down edges say the same. A study's ``requires`` and the ``software`` of an experiment, a callable or a continuation are gone too: every one of them declares its packages in ``environment``. No retired slot has a counterpart on its own class, so a record that still carries one is refused by the dialect on every constructor, rather than dropped. The path spellings ``..`` and ``../..`` for the parent and its parent are refused the same way, at the edge that carries them, and so is a down edge the reservoir flattener reads from a raw recipe.
+The hierarchical coupling attributes (``inner_coupling``, ``region_mapping``, ``regional_connectivity``, ``aggregation``, ``distribution``) and the ``RegionMapping`` class they used are gone: a coupling on a subnetwork, ``node_mapping`` on the network and the coupling functions of up and down edges say the same. A study's ``requires`` and the ``software`` of an experiment, a callable or a continuation are gone too: every one of them declares its packages in ``environment``. No retired slot has a counterpart on its own class, so a record that still carries one is refused by the dialect on every constructor, rather than dropped. A coupling input's ``dimension`` and ``keys`` are gone as well, with one value still read: the ``dimension: 1`` every saved record carried. The path spellings ``..`` and ``../..`` for the parent and its parent are refused the same way, at the edge that carries them, and so is a down edge the reservoir flattener reads from a raw recipe.
 """
 
 from __future__ import annotations
@@ -113,3 +113,16 @@ def test_the_reservoir_flattener_refuses_a_dotted_parent(path, spelled):
         ValueError, match=rf"Edge 'sc_drive': `source_network: {re.escape(path)}` is spelled `source_network: {spelled}`"
     ):
         _project_weights({"edges": [{**DRIVE, "source_network": path}]}, 6)
+
+
+def test_a_coupling_input_loads_with_the_dimension_older_records_carry():
+    assert datamodel.CouplingInput(name="c", dimension=1) == datamodel.CouplingInput(name="c")
+    assert datamodel.Dynamics(name="Leak", coupling_inputs={"c": {"dimension": 1}}).coupling_inputs[
+        "c"
+    ] == datamodel.CouplingInput(name="c")
+
+
+@pytest.mark.parametrize("retired", [{"dimension": 2}, {"keys": ["c_lre", "c_ffi"]}])
+def test_a_coupling_input_that_names_outputs_by_index_is_refused(retired):
+    with pytest.raises(ValueError, match="declare one coupling input per output of the coupling"):
+        datamodel.CouplingInput(name="c", **retired)

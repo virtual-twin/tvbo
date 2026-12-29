@@ -57,8 +57,8 @@
     <Parameter name="a" dimension="none"/>
     <Parameter name="omega" dimension="none"/>
     <!-- Coupling inputs -->
-    <Parameter name="c_glob0" dimension="none"/>
-    <Parameter name="c_glob1" dimension="none"/>
+    <Parameter name="c_x" dimension="none"/>
+    <Parameter name="c_y" dimension="none"/>
     <Parameter name="local_coupling" dimension="none"/>
     <!-- Initial condition parameters -->
     <Parameter name="x_0" dimension="none"/>
@@ -89,8 +89,8 @@
       <!-- ── Flat dynamics (no spike events) ── -->
 
       <!-- Time derivatives -->
-      <TimeDerivative variable="x" value="(c_glob0 + lc_0 + x*(a - x^2 - y^2) - omega*y) / SEC"/>
-      <TimeDerivative variable="y" value="(c_glob1 + omega*x + y*(a - x^2 - y^2)) / SEC"/>
+      <TimeDerivative variable="x" value="(c_x + lc_0 + x*(a - x^2 - y^2) - omega*y) / SEC"/>
+      <TimeDerivative variable="y" value="(c_y + omega*x + y*(a - x^2 - y^2)) / SEC"/>
 
       <!-- Initial conditions -->
       <OnStart>
@@ -108,7 +108,7 @@
   <!-- ════════════════════════════════════════════════════════════════
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
-  <Component id="SupHopf_inst" type="SupHopf" a="-0.5" omega="1.0" c_glob0="0" c_glob1="0" local_coupling="0" x_0="0.1" y_0="0.1"/>
+  <Component id="SupHopf_inst" type="SupHopf" a="-0.5" omega="1.0" c_x="0" c_y="0" local_coupling="0" x_0="0.1" y_0="0.1"/>
 
 
 

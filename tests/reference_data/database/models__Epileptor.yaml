@@ -205,17 +205,16 @@ derived_variables:
       latex: false
     record: true
 coupling_inputs:
-  c_glob0:
-    name: c_glob0
-    dimension: 1
+  c_x1:
+    name: c_x1
+    state: x1
     local: false
-  c_glob1:
-    name: c_glob1
-    dimension: 1
+  c_x2:
+    name: c_x2
+    state: x2
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   x1:
@@ -228,7 +227,7 @@ state_variables:
     description: First state variable of the first (fast) population.
     equation:
       lhs: Derivative(x1, t)
-      rhs: tt*(y1 - z + Iext_total + Kvf*c_glob0 + f1*x1)
+      rhs: tt*(y1 - z + Iext_total + Kvf*c_x1 + f1*x1)
       latex: false
     record: false
     variable_of_interest: true
@@ -264,7 +263,7 @@ state_variables:
     description: Slow permittivity (energy) state variable.
     equation:
       lhs: Derivative(z, t)
-      rhs: tt*r*(h - z + Ks*c_glob0)
+      rhs: tt*r*(h - z + Ks*c_x1)
       latex: false
     record: true
     variable_of_interest: true
@@ -282,7 +281,7 @@ state_variables:
     description: First state variable of the second (slow) population.
     equation:
       lhs: Derivative(x2, t)
-      rhs: tt*(-y2 + x2 - x2**3 + Iext2 + bb*g - 0.3*(z - 3.5) + Kf*c_glob1)
+      rhs: tt*(-y2 + x2 - x2**3 + Iext2 + bb*g - 0.3*(z - 3.5) + Kf*c_x2)
       latex: false
     record: false
     variable_of_interest: true

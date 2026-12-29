@@ -170,7 +170,6 @@ dynamics:
   coupling_inputs:
     LinCoupling:
       name: LinCoupling
-      dimension: 1
       local: false
   state_variables:
     x:

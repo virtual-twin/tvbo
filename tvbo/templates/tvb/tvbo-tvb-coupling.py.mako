@@ -35,6 +35,17 @@ if _has_coupling:
                 f"the gathered states {_b['cvar_names']}, so it has no row for it. List {alias[:-2]!r} in the coupling's incoming_states, "
                 "or run it on tvboptim or jax."
             )
+    _post_reads = (['x_i'] if _b['post_needs_x_i'] else []) + [alias for alias, _ in _b['post_i']]
+    if _post_reads:
+        raise NotImplementedError(
+            f"coupling {coupling.name!r}'s post-expression reads the target's own state as {', '.join(f'`{a}`' for a in _post_reads)}, and the tvb backend "
+            "hands a coupling's post-expression only the summed input `gx`. Run it on tvboptim, jax or python."
+        )
+    if _b['needs_x_i'] and [_b['sv_index'][s] for s in _b['cvar_names']] != _b['x_i_rows']:
+        raise NotImplementedError(
+            f"coupling {coupling.name!r} reads `x_i` as its local states, and the tvb backend hands a coupling only the gathered states "
+            f"{_b['cvar_names']} of the target. Declare the same local states as incoming ones, or run it on tvboptim, jax or python."
+        )
     indexes_rows = '[0]' in pre_expr
     if indexes_rows and not coupling.sparse:
         pre_expr = pre_expr.replace('[', '[:, ')

@@ -71,7 +71,7 @@ def _render(tmp_path, covariance_block):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     experiment_code = exp.render_code("tvboptim")
     solver_code = templates.lookup.get_template("tvboptim/tvbo-tvboptim-solver.py.mako").render(experiment=exp)
     return experiment_code, solver_code
@@ -129,7 +129,7 @@ def test_the_declared_covariance_reaches_the_integrated_trajectory(tmp_path):
         p = tmp_path / f"rw_{len(covariance_block)}.yaml"
         p.write_text(spec + "execution: {random_seed: 0}\n")
         exp = SimulationExperiment.from_file(str(p))
-        exp.configure()
+        exp = exp.elaborate()
         data = exp.run("tvboptim").integration.data
         arr = np.asarray(data.sel(variable="x") if "variable" in data.dims else data).squeeze()
         increments = np.diff(arr.reshape(arr.shape[0], -1), axis=0)

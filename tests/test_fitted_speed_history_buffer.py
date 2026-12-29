@@ -98,7 +98,7 @@ def _experiment(tmp_path, build_speed=3.0, domain="domain: {lo: 1.0, hi: 6.0}"):
     spec = tmp_path / f"fitted_speed_{build_speed}.yaml"
     spec.write_text(_FITTED_SPEED_SPEC.replace("BUILD_SPEED", str(build_speed)).replace("DOMAIN", domain))
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 

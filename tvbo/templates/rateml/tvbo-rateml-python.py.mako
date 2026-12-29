@@ -15,7 +15,7 @@ Output:
 - TVB-compatible Model class with Numba-accelerated dfun
 </%doc>
 <%
-from tvbo.templates.base.utils import docstring_text, get_coupling_terms, get_func_name
+from tvbo.templates.base.utils import coupling_array_rows, docstring_text, gathered_state_indices, get_coupling_terms, get_func_name
 from tvbo.templates.rateml.utils import (
     python_code, right_sides, has_boundaries,
     get_domain_str, get_boundary_str, get_range_str
@@ -37,6 +37,8 @@ derived_vars = list(model.in_dependency_order('derived_variables').items()) if m
 # Only the global inputs read the coupling array; a local one is bound to 0, as elsewhere.
 _all_ct, _global_ct, _local_ct = get_coupling_terms(model)
 coupling_terms = _global_ct or (_all_ct or ['c_glob'])
+couplings = context.get('couplings')
+coupling_rows = coupling_array_rows(model, couplings)
 extra_local_terms = [ct for ct in _local_ct if ct != 'local_coupling']
 
 right_side = right_sides(model)
@@ -106,7 +108,7 @@ class ${model_name}(ModelNumbaDfun):
     state_variables = [${', '.join(f"'{name}'" for name, _ in state_vars)}]
 
     _nvar = ${n_states}
-    cvar = numpy.array([${', '.join(str(i) for i in range(n_states))}], dtype=numpy.int32)
+    cvar = numpy.array(${gathered_state_indices(model, next(iter((couplings or {}).values()), None))}, dtype=numpy.int32)
 
     def dfun(self, vw, c, local_coupling=0.0):
         vw_ = vw.reshape(vw.shape[:-1]).T
@@ -134,8 +136,8 @@ local_coupling, dx):
     "Gufunc for ${model_name} model equations."
 
     # Long-range coupling
-    % for i, ct in enumerate(coupling_terms):
-    ${ct} = coupling[${i}]
+    % for ct in coupling_terms:
+    ${ct} = ${f'coupling[{coupling_rows[ct]}]' if ct in coupling_rows else '0.0'}
     % endfor
 % for ct in extra_local_terms:
     ${ct} = 0.0

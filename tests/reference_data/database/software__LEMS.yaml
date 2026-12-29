@@ -37,7 +37,35 @@ keywords:
 - simulator-neutral
 issue_tracker: https://github.com/LEMS/jLEMS/issues
 is_accessible_for_free: true
-codegen_format: neuroml
+backends:
+  neuroml:
+    key: neuroml
+    label: jNeuroML
+    aliases:
+    - nml
+    performs:
+    - ODEIntegration
+    - EventDrivenIntegration
+    supports:
+    - CodeGeneration
+    - ExperimentEvents
+    - ModelEvents
+    - SpikingSimulation
+    integrates_by:
+    - Euler
+  lems:
+    key: lems
+    label: LEMS
+    performs:
+    - ODEIntegration
+    - EventDrivenIntegration
+    supports:
+    - CodeGeneration
+    - ExperimentEvents
+    - ModelEvents
+    - SpikingSimulation
+    integrates_by:
+    - Euler
 units:
   s:
     unit: s

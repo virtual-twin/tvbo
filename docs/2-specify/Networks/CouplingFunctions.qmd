@@ -117,6 +117,8 @@ plt.show()
 
 Reference a curated coupling by its ontology `iri`. The **key must be the coupling input declared by the model** — for models ported from TVB that is `c_glob`:
 
+A coupling that applies its expression to each state it transmits yields one row per state, named by the state, and a coupling that declares `outsym` names its rows there. A model with several inputs states the row each one receives, `coupling_inputs: {c_x1: {state: x1}, c_x2: {state: x2}}`, or names an input after its row; the order in which inputs or states are listed never decides. A coupling of one row feeds it to every input.
+
 ```{python}
 #| label: build-exp
 from tvbo import SimulationExperiment
@@ -249,8 +251,8 @@ The diffusive coupling drives it to zero — every region converges on the same 
 Parameters declared in the block are substituted into both expressions, so `G` and `n` can be swept in an [exploration](../ParameterExploration.qmd) or fitted in an [optimization](../Fitting/index.qmd) exactly like model parameters.
 
 ::: {.callout-important}
-## If `pre` uses `x_i`, declare `local_states`
-`incoming_states` binds $x_j$; `local_states` binds $x_i$. Omitting `local_states` on a diffusive coupling fails with `PRE_USES_LOCAL is True but no local_states were configured`. Curated diffusive couplings such as `Difference` and `Kuramoto` already carry it, which is why referencing them by `iri` needs no extra field — you supply it only when writing the expression yourself.
+## Which states a coupling reads
+An expression that names its states says it: `V_j - V_i` reads `V` at the source and at the target, and needs no list. The placeholders `x_j` and `x_i` stand for the states listed in `incoming_states` and `local_states`. Without the lists, `x_j` stands for the states the model marks `coupling_variable: true`, and `x_i` for the same states at the target. If the model marks one state and the expression names another, the named one is sent and TVBO warns you, because one of the two may be a mistake.
 :::
 
 ## Choosing one

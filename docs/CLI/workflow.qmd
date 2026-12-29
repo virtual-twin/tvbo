@@ -203,7 +203,7 @@ tvbo workflow slurm … \
 
 ## `tvbo workflow backends`
 
-Prints the ontology-derived capability table (see [Backends](../4-run/Backends.qmd) for the full discussion):
+Prints what each backend's tool record declares (see [Backends](../4-run/Backends.qmd) for the full discussion):
 
 ```bash
 tvbo workflow backends
@@ -214,9 +214,9 @@ Sample row:
 
 ```text
 jax  (JAX)
-  tasks         : GradientBasedOptimization, ODEIntegration, ParameterExploration, SDEIntegration
-  capabilities  : Autodiff, CodeGeneration, GPUSupport, JITCompilation, VectorizedRNG
-  vectorize_axes: initial_conditions, noise_seed, parameters
+  performs  : ODEIntegration, SDEIntegration, ParameterExploration, GradientBasedOptimization
+  supports  : Autodiff, JITCompilation, GPUSupport, VectorizedRNG, CodeGeneration, ExperimentEvents, ModelEvents
+  vectorizes: parameters, initial_conditions, noise_seed
 ```
 
 ## How the plan is built

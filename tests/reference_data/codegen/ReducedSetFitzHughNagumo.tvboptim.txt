@@ -66,8 +66,8 @@ class ReducedSetFitzHughNagumo(AbstractDynamics):
     )
 
     COUPLING_INPUTS = {
-        "c_glob0": 1,
-        "c_glob1": 1,
+        "c_xi": 1,
+        "c_alpha": 1,
         "local_coupling": 1,
     }
 
@@ -109,14 +109,10 @@ class ReducedSetFitzHughNagumo(AbstractDynamics):
         alpha = jnp.stack([state[6], state[7], state[8]], axis=-1)
         beta = jnp.stack([state[9], state[10], state[11]], axis=-1)
 
-        c_glob0 = (
-            jnp.moveaxis(coupling.c_glob0, 0, -1)
-            if hasattr(coupling, "c_glob0")
-            else 0.0
-        )
-        c_glob1 = (
-            jnp.moveaxis(coupling.c_glob1, 0, -1)
-            if hasattr(coupling, "c_glob1")
+        c_xi = jnp.moveaxis(coupling.c_xi, 0, -1) if hasattr(coupling, "c_xi") else 0.0
+        c_alpha = (
+            jnp.moveaxis(coupling.c_alpha, 0, -1)
+            if hasattr(coupling, "c_alpha")
             else 0.0
         )
         local_coupling = (
@@ -129,15 +125,13 @@ class ReducedSetFitzHughNagumo(AbstractDynamics):
             tau * (xi - e_i * xi**3 / 3 - eta)
             + K11 * (jnp.dot(xi, Aik) - xi)
             - K12 * (jnp.dot(alpha, Bik) - xi)
-            + tau
-            * (IE_i + jnp.sum(c_glob0, axis=-1, keepdims=True) + local_coupling * xi)
+            + tau * (IE_i + jnp.sum(c_xi, axis=-1, keepdims=True) + local_coupling * xi)
         )
         deta_dt = (xi - b * eta + m_i) / tau
         dalpha_dt = (
             tau * (alpha - f_i * alpha**3 / 3 - beta)
             + K21 * (jnp.dot(xi, Cik) - alpha)
-            + tau
-            * (II_i + jnp.sum(c_glob0, axis=-1, keepdims=True) + local_coupling * xi)
+            + tau * (II_i + jnp.sum(c_xi, axis=-1, keepdims=True) + local_coupling * xi)
         )
         dbeta_dt = (alpha - b * beta + n_i) / tau
 

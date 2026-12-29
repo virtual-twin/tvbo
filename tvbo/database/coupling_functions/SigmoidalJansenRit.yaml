@@ -24,8 +24,9 @@ parameters:
     description: minimum of the Sigmoid function
 sparse: false
 pre_expression:
-  rhs: cmin + (cmax - cmin)/(exp(r*(midpoint - (x_j[0] - x_j[1]))) + 1.0)
+  rhs: cmin + (cmax - cmin)/(exp(r*(midpoint - (y1_j - y2_j))) + 1.0)
   latex: false
+incoming_states: [y1, y2]
 post_expression:
   rhs: a*gx
   latex: false
