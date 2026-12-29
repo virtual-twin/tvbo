@@ -388,6 +388,8 @@ backends:
     - SDDEIntegration
     - ParameterExploration
     - GradientBasedOptimization
+    - ParameterTuning
+    - BayesianInference
     - ConductionSpeedInference
     supports:
     - Autodiff
@@ -400,6 +402,8 @@ backends:
     - Stimuli
     - ExperimentEvents
     - ModelEvents
+    - ParetoSearch
+    - AdiabaticScan
     - RunTiming
     - ParameterStartNode
     - ParameterStartCoupling

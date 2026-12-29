@@ -106,3 +106,9 @@ def reference_from(folder: Path, target: Path) -> str:
     except ValueError:
         return str(target)
     return str(target) if shared == target.anchor else os.path.relpath(target, folder)
+
+
+def placed(path) -> Path:
+    """The file *path* as an absolute path, its directory resolved and its own name kept, so a container git-annex replaced by a link into its store is still the file of that name in the dataset."""
+    path = Path(path)
+    return path.parent.resolve() / path.name

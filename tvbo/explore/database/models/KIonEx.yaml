@@ -1,6 +1,7 @@
 name: KIonEx
 iri: tvbo:models/KIonEx
 model_type: mean_field
+time_unit: ms
 parameters:
   Cm:
     definition: membrane capacitance

@@ -1,6 +1,7 @@
 name: ZetterbergJansen
 iri: tvbo:models/ZetterbergJansen
 model_type: neural_mass
+time_unit: ms
 parameters:
   He:
     definition: Maximum amplitude of EPSP [mV]. Also called average synaptic gain.

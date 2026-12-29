@@ -23,6 +23,8 @@ TASK_GROUPS = {
     "Study task": {
         "ParameterExploration": "exploration",
         "GradientBasedOptimization": "optimization",
+        "ParameterTuning": "tuning",
+        "BayesianInference": "inference",
         "NumericalContinuation": "continuation",
         "BifurcationAnalysis": "bifurcations",
     },

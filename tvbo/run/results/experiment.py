@@ -135,7 +135,7 @@ class ExperimentResult:
             per_subject.append(algos_i)
         return subject_ids, per_subject
 
-    def _save_per_subject(self, out_dir, cohort, compress, record_only):
+    def _save_per_subject(self, out_dir, cohort, **options):
         """Persist an on-device cohort as one ``sub-<id>_..._result`` per subject.
 
         Mirrors the per-subject fan-out: each subject file carries only that subject's tuned parameters (``estimate__<param>``) — on-device tuning produces per-subject parameters, not a per-subject trajectory, so the shared base run's observations/integration are not duplicated per subject.
@@ -160,7 +160,7 @@ class ExperimentResult:
                 view.explorations = {}
                 view.optimizations = {}
                 view.continuations = {}
-                written += ExperimentResult.save(view, out_dir, compress=compress, record_only=record_only)
+                written += ExperimentResult.save(view, out_dir, **options)
         finally:
             src._active_subject = _saved_active
         return written
@@ -170,7 +170,7 @@ class ExperimentResult:
         """Whether this is one part of a sweep, which a gather joins with the others."""
         return any(is_partial_shard(exploration) for exploration in (self.explorations or {}).values())
 
-    def save(self, out_dir, compress: bool = True, record_only: bool = True) -> list[str]:
+    def save(self, out_dir, compress: bool = True, record_only: bool = True, subject_details: bool = False) -> list[str]:
         """Write the run as one container and the record to run it again, and return the paths written.
 
         ``<stem>.h5`` is a single labelled dataset of every output (:class:`~tvbo.run.results.container.ResultContainer`): a sweep that ran whole is laid out on its grid, a part of one keeps the flat ``point`` axis a gather joins it by. ``<stem>.yaml`` is the frozen experiment, with its network beside it, so the result loads without its original data sources. ``<stem>`` is the experiment's BIDS name (`SimulationExperiment.get_result_stem`). A local run and the gather of a cluster run write the same files, and a part of a sweep writes its container alone.
@@ -181,10 +181,13 @@ class ExperimentResult:
             out_dir: The folder to write to, made where it is missing.
             compress: Whether to compress the arrays.
             record_only: Whether to leave out what the recipe says not to store.
+            subject_details: Whether the record keeps the sex, age, diagnosis and other details of the subjects (:meth:`SimulationExperiment.freeze_yaml`).
         """
         cohort = self._cohort_subject_states()
         if cohort is not None:
-            return self._save_per_subject(out_dir, cohort, compress, record_only)
+            return self._save_per_subject(
+                out_dir, cohort, compress=compress, record_only=record_only, subject_details=subject_details
+            )
         os.makedirs(out_dir, exist_ok=True)
         dataset = ResultContainer(self, record_only).dataset()
         if dataset is None:
@@ -194,9 +197,9 @@ class ExperimentResult:
         write_container(dataset.assign_attrs(sidecar_file=f"{stem}.yaml"), path, compress, experiment_units(self.source))
         if self.is_shard or not hasattr(self.source, "freeze_yaml"):
             return [path]
-        return [path, *self._write_provenance(out_dir, stem, results=[path])]
+        return [path, *self._write_provenance(out_dir, stem, results=[path], subject_details=subject_details)]
 
-    def _write_provenance(self, out_dir, stem, results) -> list:
+    def _write_provenance(self, out_dir, stem, results, subject_details) -> list:
         """Write the re-run recipe and the BIDS sidecars, reporting whatever failed.
 
         The results are on disk by the time this runs, so one metadata step failing must not skip the others — and must not pass unremarked either, which is how a result set that lost its recipe came to look like a complete one. Every step is attempted and the failures are raised together, naming the results that were written.
@@ -209,7 +212,7 @@ class ExperimentResult:
                 if hasattr(self.source, "get_network_stem")
                 else f"{stem.rsplit('_', 1)[0]}_network"
             )
-            yaml_text = self.source.freeze_yaml(out_dir, network_stem=network_stem)
+            yaml_text = self.source.freeze_yaml(out_dir, network_stem=network_stem, subject_details=subject_details)
             yaml_path = os.path.join(out_dir, f"{stem}.yaml")
             with open(yaml_path, "w", encoding="utf-8") as fh:
                 fh.write(yaml_text)
@@ -332,7 +335,7 @@ class ExperimentResult:
 
     # ── Export ─────────────────────────────────────
 
-    def export(self, output_dir, subject="01", session=None, description="tvbsim"):
+    def export(self, output_dir, subject="01", session=None, description="tvbsim", subject_details=False):
         """Export results and metadata to a BIDS-compatible directory.
 
         Writes experiment specification as YAML and simulation data as netCDF/HDF5, following BEP034 directory conventions::
@@ -356,6 +359,8 @@ class ExperimentResult:
             BIDS session label (optional).
         description : str
             BIDS ``desc-`` entity (default ``"tvbsim"``).
+        subject_details : bool
+            Keep the sex, age, diagnosis and other details of subjects in the experiment specification, which leaves them out by default (`tvbo.specify.sources.cohort.publishable`).
 
         Returns:
         -------
@@ -363,6 +368,8 @@ class ExperimentResult:
             Path to the output directory.
         """
         from pathlib import Path
+
+        from tvbo.specify.sources.cohort import publishable_experiment
 
         output_dir = Path(output_dir)
         sub = f"sub-{subject}"
@@ -390,7 +397,8 @@ class ExperimentResult:
         # ── 2. Experiment specification YAML ──────────
         if self.source is not None:
             yaml_path = sub_dir / f"{prefix}_experiment.yaml"
-            self.source.to_yaml(str(yaml_path))
+            stated = self.source if subject_details else publishable_experiment(self.source)
+            stated.to_yaml(str(yaml_path))
 
         # ── 3. Integration data ───────────────────────
         if self.integration is not None and self.integration.data is not None:

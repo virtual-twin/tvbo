@@ -104,6 +104,7 @@ parameters:
       90 pulses/s and standard deviation 30 pulses/s; the record carries the mean,
       and an experiment adds the fluctuation as additive noise on y6.
     unit: per_ms
+time_unit: ms
 description: 'Lumped-parameter model of a hippocampal (CA1) neuronal population that
   extends the Jansen-Rit model with a fourth subpopulation of fast somatic-projecting
   GABA_A interneurons (Wendling et al., 2002). Four subpopulations interact through

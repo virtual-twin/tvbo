@@ -42,7 +42,7 @@ pipeline:
           hi: duration
           step: stock_dt
       equation:
-          rhs: "((t / tau) ** (n - 1) * exp(-(t / tau))) / (tau * factorial(int(n) - 1)) / max(((t / tau) ** (n - 1) * exp(-(t / tau))) / (tau * factorial(int(n) - 1))) * a"
+          rhs: "a * (t / tau) ** (n - 1) * exp(-t / tau) / max((t / tau) ** (n - 1) * exp(-t / tau))"
           parameters:
               tau:
                   value: 1.08

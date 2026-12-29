@@ -18,8 +18,6 @@ backends:
     - DDEIntegration
     - SDEIntegration
     - SDDEIntegration
-    - ParameterExploration
-    - GradientBasedOptimization
     supports:
     - Autodiff
     - JITCompilation
@@ -39,7 +37,3 @@ backends:
     - Euler
     - Heun
     - RungeKutta4thOrder
-    vectorizes:
-    - parameters
-    - initial_conditions
-    - noise_seed

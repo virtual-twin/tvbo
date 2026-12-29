@@ -18,6 +18,7 @@ backends:
     performs:
     - ODEIntegration
     - DDEIntegration
+    - ParameterExploration
     supports:
     - NumPyExecution
     - NetworkSimulation

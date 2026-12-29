@@ -10,6 +10,17 @@ from collections.abc import Collection, Iterator
 EXECUTION_OWNERS = ("explorations", "optimizations", "algorithms", "inferences", "continuations")
 """The collections of an experiment whose members carry an `execution` of their own."""
 
+TASKS = {
+    "explorations": "ParameterExploration",
+    "optimizations": "GradientBasedOptimization",
+    "algorithms": "ParameterTuning",
+    "inferences": "BayesianInference",
+}
+"""The task (`SimulationTask`) a backend performs to run the members of a collection of an experiment."""
+
+STRATEGIES = {"nsga2": "ParetoSearch", "adiabatic_scan": "AdiabaticScan", "continuation": "ParameterRamp"}
+"""The capability an exploration needs whose `strategy` is not a grid."""
+
 
 def features(experiment) -> dict[str, list[str]]:
     """The capabilities *experiment* needs of a backend, each with the declarations that need it, in the order they are found.
@@ -52,6 +63,9 @@ def features(experiment) -> dict[str, list[str]]:
                 need("ModelEvents", f"event {str(name)!r}, which sets {event.affect.rhs}")
     if getattr(getattr(experiment, "execution", None), "timing", None) is not None:
         need("RunTiming", "`execution.timing`")
+    for name, exploration in keyed_items(getattr(experiment, "explorations", None), "explorations"):
+        if capability := STRATEGIES.get(str(exploration.strategy)):
+            need(capability, f"exploration {str(name)!r}, whose strategy is {exploration.strategy}")
     _run_needs(experiment, need)
     return needed
 
@@ -167,6 +181,41 @@ def refuse_unsupported(experiment, backend: str, supports: Collection[str] | Non
     raise NotImplementedError(
         f"the {backend} backend does not support {' and '.join(clauses)}. Run the experiment on a backend that does, or remove the declaration."
     )
+
+
+def refuse_unperformed(experiment, backend: str, owners: Collection[str] = tuple(TASKS)) -> None:
+    """Raise where *experiment* declares a member of *owners*, collections of `TASKS`, whose task *backend* does not perform: a run there would return the simulation without it.
+
+    A backend that follows branches reads the model alone and is not asked, and neither is a ramp (`strategy: continuation`), which is a protocol within one run that a backend supports or refuses by name (:func:`features`). A name no curated tool declares as a backend performs nothing.
+
+    Raises:
+        NotImplementedError: The backend leaves out what the experiment declares.
+    """
+    from tvbo.specify.datamodel import Backend
+    from tvbo.specify.records import keyed_items
+
+    declared = Backend.find(backend)
+    performs = () if declared is None else declared.performs
+    if "NumericalContinuation" in performs:
+        return
+    for owner in owners:
+        task = TASKS[owner]
+        left_out = [
+            str(name)
+            for name, member in keyed_items(getattr(experiment, owner, None), owner)
+            if STRATEGIES.get(str(getattr(member, "strategy", None))) != "ParameterRamp"
+        ]
+        if task in performs or not left_out:
+            continue
+        able = ", ".join(other.key for other in Backend.every() if task in other.performs)
+        kit = (
+            f", or emit a workflow kit (`tvbo workflow snakemake|nextflow --backend {declared.key}`), whose tasks run each cell as a run of its own"
+            if owner == "explorations" and declared is not None
+            else ""
+        )
+        raise NotImplementedError(
+            f"the {backend if declared is None else declared.key} backend runs no {owner} in-process, and {experiment.label!r} declares {', '.join(left_out)}. Run the experiment on a backend that does ({able}){kit}."
+        )
 
 
 def refuse_unoffered_method(experiment, backend: str) -> None:

@@ -42,6 +42,12 @@ def test_a_spec_in_no_study_records_beside_its_results(tmp_path):
     assert provenance_root(str(database / "Curated.yaml"), out) == out.resolve()
 
 
+def test_results_below_a_spec_in_no_study_are_named_from_its_folder(tmp_path):
+    """The two are one folder that can be moved, so the record must not name the spec by where it was."""
+    (tmp_path / "Lone.yaml").write_text("id: 8\n")
+    assert provenance_root(str(tmp_path / "Lone.yaml"), tmp_path / "runs") == tmp_path.resolve()
+
+
 def test_with_no_output_directory_it_falls_back_to_the_spec(tmp_path):
     """Nothing to follow: the results land beside the spec too, so the record belongs there with them."""
     database = tmp_path / "database" / "experiments"
@@ -88,3 +94,9 @@ def test_an_analysis_records_in_the_frame_its_experiments_do(tmp_path, monkeypat
     run_study_analyses(None, [object()], str(spec), root, stage="after")
 
     assert frames == [provenance_root(str(spec), None)]
+
+
+def test_results_of_an_experiment_run_by_name_are_their_own_frame(tmp_path, monkeypatch):
+    """A name is no file, so the working directory the run started in says nothing about where its results belong."""
+    monkeypatch.chdir(tmp_path)
+    assert provenance_root("Curated", tmp_path / "runs") == (tmp_path / "runs").resolve()

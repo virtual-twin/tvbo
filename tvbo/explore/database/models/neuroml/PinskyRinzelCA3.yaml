@@ -1,5 +1,6 @@
 name: PinskyRinzelCA3
 model_type: spiking
+time_unit: ms
 source: 'NeuroML2 example: Ex22_PinskyRinzel'
 parameters:
   iSoma:

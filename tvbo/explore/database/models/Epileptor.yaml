@@ -1,6 +1,7 @@
 name: Epileptor
 iri: tvbo:models/Epileptor
 model_type: neural_mass
+time_unit: dimensionless
 parameters:
   a:
     definition: Coefficient of the cubic term in the first state variable.

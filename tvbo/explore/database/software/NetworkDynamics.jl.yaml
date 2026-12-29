@@ -57,14 +57,10 @@ backends:
     - networkdynamics.jl
     performs:
     - ODEIntegration
-    - DDEIntegration
     - SDEIntegration
-    - SDDEIntegration
-    - ParameterExploration
     supports:
     - JuliaJIT
     - DiffEqIntegrators
-    - DelayHistoryBuffer
     - StochasticSolver
     - StiffSolver
     - ExperimentEvents
@@ -84,5 +80,3 @@ backends:
     - VODE
     - Identity
     - Tsit5
-    vectorizes:
-    - parameters

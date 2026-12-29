@@ -48,6 +48,7 @@ parameters:
     name: tau
     value: 3.0
     description: Recovery time constant τ.
+time_unit: dimensionless
 description: 'Two-variable conductance-based neuron model capturing excitability via
   fast
 

@@ -90,6 +90,7 @@ parameters:
       step: 0.01
       log_scale: false
     description: Membrane time constant
+time_unit: dimensionless
 description: ''
 references:
 - Montbrio2015
