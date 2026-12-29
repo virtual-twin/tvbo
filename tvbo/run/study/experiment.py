@@ -236,6 +236,7 @@ def _exec_one(
                 f"{'--shard' if shard is not None else '--limit'}: backend {backend!r} reported no sweep cell count, so this run may hold the whole sweep rather than the slice asked for."
             )
         elif shard is not None:
+            result.share = (*shard, total)
             logger.info(
                 f"sharding: task {shard[0]}/{shard[1]} ran {ran} of {total} sweep cells (backend-vectorised, Space[{shard[0]}::{shard[1]}])"
             )

@@ -313,13 +313,13 @@ def emit(container: Path, **run) -> Path:
 _ALTERED_RUN = re.compile(r"--(?:limit|max-iterations|smoke|rendered|set|duration)\b")
 """The options of ``tvbo run`` under which the parts of a sweep are together no run of the experiment as its spec declares it: those that run less of it or other code (:attr:`tvbo.run.study.options.RunOptions.as_declared`), and those that change it."""
 
-_SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
+SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
 """The share ``i/N`` of a sweep a recorded ``tvbo run`` command took."""
 
 
 def _whole_as_declared(commands: list[str]) -> bool:
     """Whether the runs *commands* started are together a run of the experiment as its spec declares it: none altered it (``_ALTERED_RUN``), and every share ``i/N`` of a sharded sweep is among them. A share past the last cell of a sweep writes no container, so a sweep of fewer cells than shares counts as not whole: nothing recorded tells it from one that lost a share."""
-    shares = {tuple(map(int, found.groups())) for found in map(_SHARD.search, commands) if found}
+    shares = {tuple(map(int, found.groups())) for found in map(SHARD.search, commands) if found}
     return not any(map(_ALTERED_RUN.search, commands)) and all(
         (i, count) in shares for count in {count for _, count in shares} for i in range(count)
     )

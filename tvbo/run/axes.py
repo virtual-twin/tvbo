@@ -174,6 +174,13 @@ def gathered_axes(experiment) -> tuple[dict[str, tuple], frozenset[str]]:
     return {ax.parameter: labels(ax) for ax in axes}, whole_run
 
 
+def pairs_axes(experiment) -> bool:
+    """Whether an exploration of *experiment* pairs the values of its axes (``mode: zip``), so its points are a list and no grid."""
+    from tvbo.specify.records import as_list
+
+    return any(str(getattr(e, "mode", None) or "product") == "zip" for e in as_list(getattr(experiment, "explorations", None)))
+
+
 def dataset_subject_axis(experiment) -> SweepAxis | None:
     """A workflow-fanned ``subject`` axis when the experiment has a per-subject target.
 
