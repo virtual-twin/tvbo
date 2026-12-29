@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from tvbo.adapters.base import ContinuationAdapter
-from tvbo.adapters.numcont import _branch_par
 from tvbo.analysis.bifurcation import _extract_special_points
 
 from .test_jansenrit_continuation import _needs_auto, _special, experiment  # noqa: F401
@@ -48,7 +47,7 @@ def test_print_each_auto_curve_s_extent_labels_and_step_budget(experiment, monke
         if ContinuationAdapter.is_codim2(branch, cont):
             print(
                 f"PROBE auto-07p {name} declared",
-                {key: _branch_par(cont, branch.continuation, key, None) for key in ("NMX", "DS", "DSMAX")},
+                {key: ContinuationAdapter.auto_constants(branch.continuation, cont)[key] for key in ("NMX", "DS", "DSMAX")},
             )
     result = experiment.run("auto-07p").continuations["eq_in_p"]
     for curve in result.codim2_curves:
