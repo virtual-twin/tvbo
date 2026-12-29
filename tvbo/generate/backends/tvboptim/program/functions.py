@@ -38,7 +38,7 @@ def declared_functions(experiment, optim_list, observation_axes) -> dict[str, An
 
 
 def objective(loss_functions, network_observation_names, dataset_reconcile_indices) -> dict[str, Any]:
-    """The loss of the first fit that declares one: the ``loss_call``, over the observations of a state and the arguments a run is handed (``runtime_kwargs_needed``, of every loss), and the statistic ``loss_over`` that collects it where it is evaluated once per node or time.
+    """The loss of the first fit that declares one: the ``loss_call``, over the observations of a state (``loss_reads``) and the arguments a run is handed (``runtime_kwargs_needed``, of every loss), and the statistic ``loss_over`` that collects it where it is evaluated once per node or time.
 
     A target whose nodes are matched by label carries a gather, and a simulated observation is read on the nodes the two share. An observation taken from data may be handed over by the run instead.
     """
@@ -46,7 +46,13 @@ def objective(loss_functions, network_observation_names, dataset_reconcile_indic
         {argument["kwarg_name"] for loss in loss_functions for argument in loss["args"] if argument["type"] == "runtime"}
     )
     if not loss_functions:
-        return {"loss_name": "optimization", "loss_call": None, "loss_over": None, "runtime_kwargs_needed": handed}
+        return {
+            "loss_name": "optimization",
+            "loss_call": None,
+            "loss_reads": [],
+            "loss_over": None,
+            "runtime_kwargs_needed": handed,
+        }
     loss = loss_functions[0]
     shared = next((a["obs_name"] for a in loss["args"] if a.get("obs_name") in dataset_reconcile_indices), None)
 
@@ -65,6 +71,7 @@ def objective(loss_functions, network_observation_names, dataset_reconcile_indic
     return {
         "loss_name": loss["opt_name"],
         "loss_call": f"jax.vmap({function})({arguments})" if over else f"{function}({arguments})",
+        "loss_reads": [argument["obs_name"] for argument in loss["args"] if argument["type"] == "observation"],
         "loss_over": statistic if over else None,
         "runtime_kwargs_needed": handed,
     }

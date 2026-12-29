@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from tvbo.specify.elaboration.connections import edge_label
+from tvbo.specify.elaboration.observations import canonical_observation_ref
 from tvbo.specify.elaboration.values import iter_parameter_values, to_numeric
 from tvbo.specify.records import as_list, keyed_items, slot_of
 
@@ -39,7 +40,7 @@ def observation_closure(observations: Mapping, roots: Iterable[str]) -> set:
             for argument in (getattr(stage, "arguments", None) or {}).values():
                 if getattr(argument, "value", None) is None:
                     continue
-                value = str(argument.value)
+                value = str(canonical_observation_ref(argument.value, observations))
                 base = value.split(".", 1)[0]
                 if value in observations:
                     found.add(value)

@@ -16,7 +16,7 @@ import xarray as xr
 
 import tvbo
 from tvbo.report.figures.script import build_context, render
-from tvbo.report.figures.surfaces import surface_panel
+from tvbo.report.figures.surfaces import _labelled_vertex_values, surface_panel
 from tvbo.run.workflow.kit import figures as fw
 from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
@@ -127,6 +127,22 @@ def test_a_layer_over_fewer_regions_leaves_the_others_missing(tmp_path, drawn):
     overlay, mask = drawn[0]["overlay"], drawn[0]["mask"]
     assert np.isnan(overlay[[0, 2]]).all() and overlay[[1, 3]].tolist() == [2.0, 4.0]
     assert mask.tolist() == [True, False, True, False]
+
+
+def test_a_region_value_covers_every_vertex_of_the_region():
+    """A cortical surface names the region of each of its vertices, so one name stands on many of them; the medial wall carries none of the layer's names."""
+    layer = xr.DataArray([2.0, 1.0], dims="node", coords={"node": ["V2", "V1"]})
+    placed = _labelled_vertex_values(layer.values, layer, ["V1", "V2", "V1", "medial wall"])
+    np.testing.assert_array_equal(placed, [1.0, 2.0, 1.0, np.nan])
+
+
+def test_a_layer_with_a_value_per_vertex_keeps_each_on_its_own():
+    """Mesh and layer both name every vertex by its region, so the names repeat and only the order says which value is whose."""
+    regions = ["V1", "V1", "V2", "V2"]
+    layer = xr.DataArray([1.0, 2.0, 3.0, 4.0], dims="node", coords={"node": regions})
+    np.testing.assert_array_equal(_labelled_vertex_values(layer.values, layer, regions), [1.0, 2.0, 3.0, 4.0])
+    with pytest.raises(ValueError, match="'V1'.*more than once"):
+        _labelled_vertex_values(layer.values, layer, ["V2", "V1", "V1", "V2"])
 
 
 def test_a_value_whose_label_is_no_vertex_is_refused_by_name(tmp_path, drawn):
