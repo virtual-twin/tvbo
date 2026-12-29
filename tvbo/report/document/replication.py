@@ -93,9 +93,11 @@ def definitions() -> list[str]:
 
 
 def number(value, digits: int = 4) -> str:
-    """A measured *value* as a report prints it, to *digits* significant digits, in LaTeX where it needs a power of ten."""
+    """A measured *value* as a report prints it, to *digits* significant digits, a whole number below a million in full, in LaTeX where it needs a power of ten."""
     if value is None or not np.isfinite(value):
         return "not a number" if value is not None else ""
+    if abs(value) < 1e6 and float(value).is_integer():
+        digits = max(digits, 6)
     mantissa, _, exponent = f"{value:.{digits}g}".partition("e")
     return rf"${mantissa} \times 10^{{{int(exponent)}}}$" if exponent else mantissa.replace("-", "−")
 
@@ -283,8 +285,10 @@ class ReplicationReport:
         return [t for t in self.targets if self.verdict(t) == verdict and central in (None, bool(t.claim.central))]
 
     def titled(self, entry) -> str:
-        """The title of a target, divergence or finding, as the Summary names it, which carries no ids."""
-        return str(entry.label or getattr(getattr(entry, "claim", None), "statement", ""))
+        """The title of a target, divergence or finding, as the Summary names it, which carries no ids, its Greek letters as formulas (:func:`~tvbo.report.document.values.greek_latex`)."""
+        from tvbo.report.document.values import greek_latex
+
+        return greek_latex(entry.label or getattr(getattr(entry, "claim", None), "statement", ""))
 
     def ids(self, entries) -> str:
         """The ids of *entries* from the first to the last, ``T1 to T34``, or the one id."""
@@ -333,8 +337,10 @@ class ReplicationReport:
         return T.unsettling(self.study, target)
 
     def quantity_name(self, name: str) -> str:
-        """What a table calls a quantity: its ``description``, else its identifier in words."""
-        return str(self.quantities[name].description or name.replace("_", " "))
+        """What a table calls a quantity: its ``description``, its Greek letters as formulas, else its identifier in words."""
+        from tvbo.report.document.values import greek_latex
+
+        return greek_latex(self.quantities[name].description or name.replace("_", " "))
 
     def figure_block(self, figure) -> str:
         """The figure as an embedded, captioned and numbered image, beside the original where that may be shown."""

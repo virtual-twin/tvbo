@@ -210,7 +210,7 @@ The Generic 2-Dimensional Oscillator (G2D) is a phenomenological, coupled, nonli
 $$\dot{V} = d \tau \left(I \gamma - V^{3} f + V^{2} e + V g + V \mathcal{lo}_{coupling} + W \alpha + c_{glob} \gamma\right) \tag{1}$$
 $$\dot{W} = \frac{d}{\tau} \left(V^{2} c + V b - W \beta + a\right) \tag{2}$$
 
-| State | Meaning | Initial value |  |
+| State | Meaning | Initial value | Role |
 |:--------|:-------------------------------------------|------------:|:-----------------|
 | $V$ | V_G2D is the first state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with membrane potentials and sodium activation (FitzHugh, 1961) | 0.1 | coupling, recorded |
 | $W$ | W_G2D is the second state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with accommodation and refractoriness and considered to represent potassium activation, sodium inactivation, or both (FitzHugh, 1961) | 0.1 | recorded |

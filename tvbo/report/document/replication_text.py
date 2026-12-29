@@ -17,18 +17,22 @@ from tvbo.specify.sources.quantities import as_text
 LEVEL, BETWEEN = (f"{share:.0%}".replace("%", " %") for share in (CONFIDENCE, 2 * CONFIDENCE - 1))
 """The level of a one-sided bound, and the share of repetitions between a lower and an upper one."""
 
+_FULL = 15
+"""The significant digits that give a number typed into a recipe back as it was typed."""
+
 SOURCES = {"axis_read": ", read from the axis", "rederived": ", derived"}
 RELATIONS = {"gt": ">", "ge": r"\ge", "lt": "<", "le": r"\le", "eq": "="}
 
 
 def capital(text: str) -> str:
-    """*text* with a capital first letter, unless it starts with a symbol such as ``a_d``."""
+    """*text* with a capital first letter, unless it starts with a symbol such as ``a_d``, and its Greek letters as formulas."""
+    text = greek_latex(text)
     return text if set(text.partition(" ")[0]) & set("_^") else text[:1].upper() + text[1:]
 
 
 def sentence(text) -> str:
     """*text* as a sentence, with a capital first letter and a stop."""
-    text = greek_latex(text or "").strip()
+    text = str(text or "").strip()
     if not text:
         return ""
     return capital(text) if text[-1] in ".!?" else capital(text) + "."
@@ -203,7 +207,8 @@ def printed_rows(r, printed) -> list[list[str]]:
             [
                 r.quantity_name(p["quantity"]),
                 unit_text(q.unit),
-                number(p["published"]) + (f" ± {number(read.uncertainty)}" if read.uncertainty else ""),
+                number(p["published"], 4 if read.value is None else _FULL)
+                + (f" ± {number(read.uncertainty)}" if read.uncertainty else ""),
                 f"{read.locus or 'not recorded'}{SOURCES.get(as_text(read.provenance), '')}",
                 number(p["reproduced"]),
                 ranged(p, q),
@@ -219,7 +224,11 @@ def rangeless(r, printed) -> list[tuple[str, str]]:
         if p["inside"] is None:
             counted = r.quantities[p["quantity"]].published.runs is not None
             reason = (
-                "ours is not stored run by run, which would show how far it varies"
+                "ours is not a number"
+                if not _finite(p["reproduced"])
+                else "that of the original is not a number"
+                if not _finite(p["published"])
+                else "ours is not stored run by run, which would show how far it varies"
                 if counted
                 else "over how many runs the original took it is not recorded"
             )
@@ -243,7 +252,7 @@ def divergence_rows(r) -> list[list[Any]]:
     return [
         [
             str(d.id),
-            d.label,
+            r.titled(d),
             RINGS[as_text(d.between)],
             SECTORS[as_text(d.where)].lower(),
             EFFECTS[as_text(d.effect)],

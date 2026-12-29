@@ -717,7 +717,7 @@ def evaluate(study, results_root, source_dir=None) -> tuple[list[dict], tuple, l
 def agreement(study, results_root, source_dir=None) -> list[dict]:
     """Every printed number of a scored target beside the reproduced one, in declaration order: ``quantity``, ``target``, ``published``, ``reproduced``, ``low`` and ``high``, the range the printed number is expected in, and ``inside``, whether it lies there.
 
-    The range is the :func:`prediction_range` of the reproduced runs for as many runs as the printed number averages (``over``, ``runs``), and the reproduced number itself for one without chance; either way the printed number may lie outside it by its :func:`printed_uncertainty`. ``low`` and ``high`` are NaN and ``inside`` None for a number that is random, or not known to be without chance (:func:`varies_with`), without both ``over`` and ``runs``, which has no range. A quantity that cannot be read is left out, as :func:`pairs` lists it.
+    The range is the :func:`prediction_range` of the reproduced runs for as many runs as the printed number averages (``over``, ``runs``), and the reproduced number itself for one without chance; either way the printed number may lie outside it by its :func:`printed_uncertainty`. ``low`` and ``high`` are NaN and ``inside`` None for a number that is random, or not known to be without chance (:func:`varies_with`), without both ``over`` and ``runs``, which has no range, and where either number is not finite. A quantity that cannot be read is left out, as :func:`pairs` lists it.
     """
     return evaluate(study, results_root, source_dir)[2]
 
@@ -732,7 +732,7 @@ def _agreement(readings: _Readings, paired: list[dict]) -> list[dict]:
             low = high = np.nan
         elif averaged is not None:
             low, high = prediction_range(readings.runs(row["quantity"]), averaged)
-        margin, known = printed_uncertainty(q.published), np.isfinite(low)
+        margin, known = printed_uncertainty(q.published), np.isfinite([low, row["published"]]).all()
         rows.append(
             {
                 "quantity": row["quantity"],

@@ -473,7 +473,7 @@ def _declared_marks(panel) -> dict:
 
     The spec states them outright — a rule carries the colour it is drawn in, so the two cannot be given apart; a label, a limit and a scale are slots the schema declares rather than strings in a free-form bag — and this is the one place that shape meets the flat directives the drawing code takes.
 
-    Rules and regions come out as parallel lists, one entry per mark, a horizontal or vertical rule at several values being as many marks, so two rules of the same orientation keep the different colours they were given rather than the last one winning for both.
+    Rules and regions come out as parallel lists, one entry per mark, a horizontal or vertical rule at several values being as many marks of which the first alone carries its label, so two rules of the same orientation keep the different colours they were given rather than the last one winning for both.
 
     A multivalued slot cannot tell "unset" from "empty": both arrive as ``[]``. Empty is therefore read as unset, because the alternative silently strips every tick from every axis of every figure whose panels declare none. A panel that wants a bare axis says ``hide_xticklabels``, which is a slot of its own.
     """
@@ -486,7 +486,7 @@ def _declared_marks(panel) -> dict:
         if kind == "axline":
             out[kind] = [[float(v) for v in r["at"]] for r in drawn]
         else:
-            drawn = [{**r, "at": at} for r in drawn for at in r["at"]]
+            drawn = [{**r, "at": at, "label": None if n else r.get("label")} for r in drawn for n, at in enumerate(r["at"])]
             out[kind] = [float(r["at"]) for r in drawn]
         out.update(_per_mark(drawn, kind, _RULE_DECOR))
     regions = as_plain(getattr(panel, "regions", None)) or []

@@ -803,6 +803,17 @@ def test_a_paper_missing_from_the_bibliography_is_named(toy):
     assert checks.citation_problems(study, toy) == []
 
 
+def test_an_input_that_is_not_on_disk_is_not_judged(toy):
+    """A checkout holds no source data, so an experiment that reads a network from them cannot be built there."""
+    record = yaml.safe_load(UNPAIRED + CLAIM)
+    record["experiments"][0]["network"] = {"bids_dir": "sourcedata/none"}
+    (toy / "Toy2000.yaml").write_text(yaml.safe_dump(record))
+    study = _load(toy)
+    with pytest.raises(ValueError, match="No BEP017 relmat files"):
+        study.get_experiment(study.experiment_ids()[0])
+    assert checks.claim_problems(study) == []
+
+
 def test_a_text_the_report_has_no_place_for_is_named(toy):
     (toy / "Toy2000.yaml").write_text(UNPAIRED + CLAIM + "report_texts: [{name: epilogue, text: The end.}]\n")
     (problem,) = checks.claim_problems(_load(toy))

@@ -169,6 +169,33 @@ def test_greek_letters_of_a_claim_are_printed_as_formulas(report):
     assert r"Fast for $\rho$ > 2 and $\alpha$ = 1 [@toy, Results]." in report.part("chapters")
 
 
+def test_greek_letters_of_a_title_are_printed_as_formulas(report):
+    """The typefaces of the printed report have no Greek, so a letter left as it is would be missing from a heading."""
+    report.study.targets[1].label, report.study.divergences[0].label = "The α rhythm pauses", "Value of σ"
+    text = "\n".join(report.part(part) for part in ("overview", "chapters", "difficulties", "register"))
+    assert r"The $\alpha$ rhythm pauses" in text and r"alue of $\sigma$" in text and not set("ασ") & set(text)
+
+
+def test_a_printed_value_keeps_its_digits(report):
+    """A number of the paper stands in the report as the recipe states it, and a count in full."""
+    quantity = next(
+        q for t in report.study.targets for q in t.quantities if q.published and q.published.value and q.reproduced
+    )
+    quantity.published.value = 0.864213
+    assert "| 0.864213 |" in report.part("chapters")
+    assert [R.number(v) for v in (10236, 100000, 1e7, 0.864213)] == ["10236", "100000", r"$1 \times 10^{7}$", "0.8642"]
+
+
+def test_a_result_that_is_not_a_number_is_named_as_the_reason_for_a_missing_range(report):
+    from tvbo.report.document.replication_text import rangeless
+
+    name = next(
+        q.name for t in report.study.targets for q in t.quantities if q.published and q.published.value and q.reproduced
+    )
+    printed = [{"quantity": name, "published": 0.5, "reproduced": float("nan"), "inside": None}]
+    assert rangeless(report, printed) == [(report.quantity_name(name), "ours is not a number")]
+
+
 def test_a_printed_number_without_a_result_of_ours_is_named(report):
     """A comparison that waits for a run is not left out without a word."""
     chapter = report.part("chapters").split("(T4)")[1].split("\n### ")[0]

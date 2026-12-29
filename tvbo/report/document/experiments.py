@@ -311,6 +311,7 @@ def observation_table(experiments, known=()):
     shared = {k: v for k, v in samplings[0].items() if all(sampling.get(k) == v for sampling in samplings)}
 
     def obtained(row, unit):
+        unit = dict(row.sampling).get("scale", unit)
         sampling = [
             _SAMPLING_PHRASES[k](v, unit) if k in _SAMPLING_PHRASES else f"{k} = {v}"
             for k, v in row.sampling
@@ -379,7 +380,7 @@ def _swept_text(experiment, path):
             return f"${display_symbol(parameters.get(name), name)}$"
         case (*_, "state_variables", name, leaf):
             return f"the {leaf.replace('_', ' ')} of ${symbol_latex(name)}$"
-        case (*_, "parameters", name, "value"):
+        case (*_, "parameters", name, "value") | (*_, "parameters", name):
             return f"${symbol_latex(name)}$"
         case (_, _, *_, owner, leaf):
             return f"the {leaf.replace('_', ' ')} of `{owner}`"
@@ -419,11 +420,12 @@ def _noise_clause(experiment, noise) -> str:
         if not single and str(slot_of(model, "name", "")) not in placed:
             continue
         states = dict(name_items(slot_of(model, "state_variables", None)))
-        sigmas = {name: sigma for name, sigma in noise_sigmas(model, noise).items() if sigma}
+        driving = noise if single else _noise_reaching(noise, states)
+        sigmas = {name: sigma for name, sigma in noise_sigmas(model, driving).items() if sigma}
         symbols += [f"${display_symbol(states[name], name)}$" for name in sigmas]
         amplitudes += [format_number(sigma) for sigma in sigmas.values()]
         correlated = correlated or any(
-            slot_of(process, "covariance") is not None for process in noise_processes(model, noise).values()
+            slot_of(process, "covariance") is not None for process in noise_processes(model, driving).values()
         )
     if not symbols:
         return ""
@@ -431,10 +433,26 @@ def _noise_clause(experiment, noise) -> str:
     return f"{'correlated' if correlated else 'independent'} Gaussian noise of amplitude {amplitude} in {driven}"
 
 
+def _noise_reaching(noise, states):
+    """The integration-level *noise* as it reaches one model of a network of several, whose state variables are *states*: with those of its ``targets`` the model has, None where it has none of them."""
+    targets = list(slot_of(noise, "targets", None) or ())
+    reached = [name for name in targets if name in states]
+    if not targets:
+        return noise
+    return noise.model_copy(update={"targets": reached}) if reached else None
+
+
 def _coupling_clause(experiment, swept) -> str:
     """The parameters of the couplings of *experiment* that no sweep moves, less those that repeat one of the model; one that shares only its name with the model's is told as the coupling's."""
+    from tvbo.run.cells import slots_written
+
     own = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", None)))
-    moved = {axis.split(".")[-1] for axis in swept}
+    paths = [path for axis in swept for path in slots_written(experiment, axis) or [tuple(axis.split("."))]]
+    moved = {
+        path[path.index("parameters") + 1] if "parameters" in path[:-1] else path[-1]
+        for path in paths
+        if path[0] != "dynamics"
+    }
     stated = {}
     for coupling in coupling_of([experiment]):
         for name, p in name_items(slot_of(coupling, "parameters", None)):

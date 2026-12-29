@@ -382,7 +382,7 @@ def experiment_models(experiment):
         _add(slot_of(node, "dynamics", None))
     for edge in slot_of(net, "edges", None) or []:
         _add(slot_of(edge, "dynamics", None))
-        if (coupling := slot_of(edge, "coupling", None)) in catalogue:
+        if isinstance(coupling := slot_of(edge, "coupling", None), str) and coupling in catalogue:
             _add(coupling)
     return out or list(catalogue.values())
 
@@ -541,7 +541,7 @@ def _component_type(iri) -> str:
 
 
 def state_table(model):
-    """A model's state variables with the value each starts at: ``Symbol | Meaning | Initial value | Unit``, empty for a model without any."""
+    """A model's state variables with the value each starts at: ``State | Meaning | Initial value | Unit | Role``, empty for a model without any."""
     rows = [
         [
             f"${display_symbol(sv, name)}$",
@@ -553,7 +553,7 @@ def state_table(model):
         for name, sv in name_items(slot_of(model, "state_variables", {}))
     ]
     return (
-        table_or_prose(["State", "Meaning", "Initial value", "Unit", ""], rows, aligns=["l", "l", "r", "l", "l"])
+        table_or_prose(["State", "Meaning", "Initial value", "Unit", "Role"], rows, aligns=["l", "l", "r", "l", "l"])
         if rows
         else ""
     )

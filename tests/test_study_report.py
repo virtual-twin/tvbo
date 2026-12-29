@@ -588,6 +588,15 @@ def test_a_recorded_quantity_is_told_in_the_words_of_the_recipe():
     assert "$x$; subsample" in rows[1]
 
 
+def test_a_sampling_period_is_told_in_the_time_unit_of_its_observation():
+    from tvbo.report.document.experiments import observation_table
+
+    slow = SimpleNamespace(label="BOLD", source=["x"], period=2.0, time_unit="s")
+    fast = SimpleNamespace(label="Rate", source=["r"], period=10.0)
+    table = observation_table([_recording(1, slow=slow, fast=fast)]).table
+    assert "one sample per 2 s" in table and "one sample per 10 ms" in table
+
+
 def test_quantities_obtained_alike_share_one_row():
     from tvbo.report.document.experiments import observation_table
 
@@ -668,6 +677,33 @@ def _paired(ident, delay, strength):
     )
 
 
+@pytest.mark.parametrize(
+    "path", ["c_glob.a", "coupling.a", "network.coupling.c_glob.parameters.a", "network.coupling.c_glob.parameters.a.value"]
+)
+def test_a_swept_coupling_parameter_is_told_by_its_range_alone(path):
+    from tvbo.report.document.experiments import settings_sentence
+    from tvbo.specify.datamodel import Exploration
+
+    paired = _paired(1, 0.0, 0.05)
+    paired.explorations = {"e": Exploration(name="e", space={path: {"domain": {"lo": 0, "hi": 1, "n": 3}}})}
+    sentence = settings_sentence(paired)
+    assert "sweeping $a$ over [0, 1]" in sentence and "= 0.05" not in sentence
+
+
+def test_a_connection_states_its_weight_and_delay_however_they_are_declared():
+    """Connections of one synapse that differ in their weights alone stand in rows of their own."""
+    from tvbo.report.document.networks import connection_table
+
+    edges = [
+        {"source": 0, "target": 1, "weight": 1.5, "delay": 2.0, "dynamics": "S"},
+        {"source": 1, "target": 0, "parameters": {"weight": {"value": -4.0, "unit": "nS"}}, "dynamics": "S"},
+    ]
+    network = Network.model_validate({"nodes": [{"id": 0}, {"id": 1}], "edges": edges})
+    header, _, first, second = connection_table(network).splitlines()
+    assert "Weight" in header and "Delay" in header
+    assert "| 1.5 | 2 |" in first and "-4 $" in second
+
+
 def test_experiments_that_differ_in_their_connections_alone_say_so():
     """The coupling strength is named as the coupling's where the model has a parameter of that name, and a network without delays states none."""
     from tvbo.report.document.experiments import settings_sentence, shared_settings
@@ -680,7 +716,9 @@ def test_experiments_that_differ_in_their_connections_alone_say_so():
     assert "delay" not in undelayed and "speed" not in undelayed
 
 
-def test_the_noise_of_a_network_with_a_model_per_node_is_stated():
+@pytest.mark.parametrize("targets, driven", [(None, "$x$ and $y$"), (["x"], "$x$")])
+def test_the_noise_of_a_network_with_a_model_per_node_is_stated(targets, driven):
+    """A noise that names its state variables may name those of one model alone, and a connection may hold its coupling."""
     from tvbo import SimulationExperiment
     from tvbo.report.document.experiments import settings_sentence
 
@@ -691,13 +729,17 @@ def test_the_noise_of_a_network_with_a_model_per_node_is_stated():
     exp = SimulationExperiment.from_dict(
         {
             "id": 1,
-            "network": {"nodes": [{"id": 0, "dynamics": "A"}, {"id": 1, "dynamics": "B"}], "dynamics": model},
+            "network": {
+                "nodes": [{"id": 0, "dynamics": "A"}, {"id": 1, "dynamics": "B"}],
+                "edges": [{"source": 0, "target": 1, "coupling": {"name": "Own", "parameters": {"g": {"value": 2.0}}}}],
+                "dynamics": model,
+            },
             "integration": {
                 "method": "Heun",
                 "step_size": 0.1,
                 "duration": 10.0,
-                "noise": {"parameters": {"sigma": {"value": 0.1}}},
+                "noise": {"parameters": {"sigma": {"value": 0.1}}, **({"targets": targets} if targets else {})},
             },
         }
     )
-    assert "independent Gaussian noise of amplitude 0.1 in $x$ and $y$" in settings_sentence(exp)
+    assert f"independent Gaussian noise of amplitude 0.1 in {driven}, measured" in settings_sentence(exp)

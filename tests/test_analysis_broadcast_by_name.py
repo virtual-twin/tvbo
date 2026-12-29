@@ -206,7 +206,7 @@ def test_an_integer_axis_counts_the_operands_own_axes():
     np.testing.assert_allclose(out.transpose("model", "step").values, (GRID - PER_STEP.mean()).values)
 
 
-@pytest.mark.parametrize("read", ["take(ravel(x), 1)", "take(x, 1)", "argmax(x)"])
+@pytest.mark.parametrize("read", ["take(ravel(x), 1)", "take(x, 1)", "argmax(x)", "sum(take(x, 1))", "max(ravel(take(x, 1)))"])
 def test_an_array_numbered_in_another_axis_order_than_its_own_is_refused(read):
     """The arguments' order decides how operands are laid, so the same equation read entry 1 or entry 3 of `x` by which argument stood first."""
     x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))

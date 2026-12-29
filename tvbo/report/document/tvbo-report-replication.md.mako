@@ -9,7 +9,7 @@ from tvbo.report.document.recorded import crossref_div
 from tvbo.report.document.replication import definitions
 from tvbo.report.document.replication_text import BETWEEN, LEVEL, capital, cited, compared, described, divergence_rows, input_rows, judged, missed, numbered, origin, printed_rows, rangeless, required, sentence, software_rows, sourced, test_rows, told, verdict_rows, why
 from tvbo.report.document.tables import md_table
-from tvbo.report.document.values import listed, plural as plural, spelled
+from tvbo.report.document.values import greek_latex, listed, plural as plural, spelled
 from tvbo.report.plot.divergences import EFFECTS, SECTORS
 from tvbo.report.plot.replication import panels
 from tvbo.run.analysis.targets import INCONCLUSIVE, NOT_TESTED
@@ -129,7 +129,7 @@ We follow the TVB-O framework for replications, whose terms the TVB-O ontology d
 % if example:
 <% test, scored = as_list(example.tests)[0], r.scores[str(example.id)]["tests"][0] %>\
 
-The target ${example.id}, for example, holds the claim "${example.claim.statement.strip().rstrip(".")}". ${"Its test" if len(as_list(example.tests)) == 1 else f"The first of its {spelled(len(as_list(example.tests)))} tests"} measures the ${scored["label"]}, and its criterion is ${required(test, scored["bounds"])}.
+The target ${example.id}, for example, holds the claim "${greek_latex(example.claim.statement.strip().rstrip("."))}". ${"Its test" if len(as_list(example.tests)) == 1 else f"The first of its {spelled(len(as_list(example.tests)))} tests"} measures the ${greek_latex(scored["label"])}, and its criterion is ${required(test, scored["bounds"])}.
 % endif
 </%def>\
 <%def name="claim_line(r, t)">\
@@ -295,7 +295,7 @@ Not compared yet, because a result is missing or cannot be read: ${"; ".join(r.q
 % endif
 % if t.description:
 
-${t.description.strip()}
+${greek_latex(t.description.strip())}
 % endif
 % for figure in r.placed_figures.get(key, []):
 

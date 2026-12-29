@@ -170,7 +170,7 @@ def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
 
 
 def _refuse_relaid(analysis, kwargs, mapped: list, lane: tuple) -> None:
-    """Refuse an equation of *analysis* that numbers the entries of an operand in turn (:data:`_FLATTENED`) while an argument outside that operand decides the order *lane* its axes are laid in: the numbers would then mean other entries than the ones the operand's own arguments give. Where the numbering goes into a function that does not depend on it (:data:`_ORDER_FREE`), it is no matter."""
+    """Refuse an equation of *analysis* that numbers the entries of an operand in turn (:data:`_FLATTENED`) while an argument outside that operand decides the order *lane* its axes are laid in: the numbers would then mean other entries than the ones the operand's own arguments give. Where a whole flattened array goes into a function that does not depend on the order (:data:`_ORDER_FREE`), it is no matter; the entries ``take`` picks do depend on it, whatever reads them."""
     import sympy as sp
 
     symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in dims_and_values(v)[0])}))
@@ -179,9 +179,10 @@ def _refuse_relaid(analysis, kwargs, mapped: list, lane: tuple) -> None:
     def numbers(call):
         return isinstance(call, sp.Function) and _FLATTENED.get(call.func.__name__, 0) in (None, len(call.args))
 
-    expr = expr.replace(
-        lambda e: getattr(e.func, "__name__", "") in _ORDER_FREE and numbers(e.args[0]), lambda *_: sp.Integer(0)
-    )
+    def whole(e):
+        return getattr(e.func, "__name__", "") in _ORDER_FREE and getattr(e.args[0].func, "__name__", "") == "ravel"
+
+    expr = expr.replace(whole, lambda e: e.args[0].args[0])
     numbered = {call.args[0] for call in expr.atoms(sp.Function) if numbers(call) and not numbers(call.args[0])}
     for operand in sorted(numbered, key=str):
         inside = {key: value for key, value in kwargs.items() if sp.Symbol(key) in operand.free_symbols}

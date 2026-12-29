@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from tvbo.report.document.models import model_name
 from tvbo.report.document.tables import md_table
-from tvbo.report.document.values import listed, name_items, present, unit_text, value_text
+from tvbo.report.document.values import format_number, listed, name_items, present, unit_text, value_text
+from tvbo.specify.elaboration.connections import edge_param
 from tvbo.specify.records import as_list, slot_of
 
 
@@ -28,6 +29,9 @@ def connection_table(network) -> str:
     for edge in as_list(slot_of(network, "edges", None)):
         parameters = name_items(slot_of(edge, "parameters", None))
         settings = {name: " ".join(filter(None, [value_text(p), unit_text(slot_of(p, "unit"))])) for name, p in parameters}
+        for name in ("weight", "delay", "distance"):
+            if name not in settings and (value := edge_param(edge, name)) is not None:
+                settings[name] = str(format_number(value))
         columns |= dict.fromkeys(settings)
         synapse = record_name(slot_of(edge, "dynamics", None) or slot_of(edge, "coupling", None))
         rule = str(slot_of(edge, "connectivity", None) or "").replace("_", " ")

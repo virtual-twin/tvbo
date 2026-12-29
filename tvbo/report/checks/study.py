@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import re
 from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -229,7 +230,7 @@ def citation_problems(study, root: Path) -> list[str]:
 
 
 def claim_problems(study) -> list[str]:
-    """What the argument of a replication lacks: a claim without the quote or its place, a place a citation cannot hold, a claim that is not tested without the reason, a test without the reason it decides the claim, a criterion that does not say where its bound comes from, a divergence without its evidence or its outcome, what is malformed in the block itself (:func:`tvbo.run.analysis.targets.problems`), a text the outline of the report has no place for, and a study or an input whose origin is not recorded. Empty for a study that declares no targets."""
+    """What the argument of a replication lacks: a claim without the quote or its place, a place a citation cannot hold, a claim that is not tested without the reason, a test without the reason it decides the claim, a criterion that does not say where its bound comes from, a divergence without its evidence or its outcome, what is malformed in the block itself (:func:`tvbo.run.analysis.targets.problems`), a text the outline of the report has no place for, and a study or an input whose origin is not recorded, but for the network of an experiment that cannot be built here, as where its data are not on disk. Empty for a study that declares no targets."""
     from tvbo.report.document.replication import inputs, texts
     from tvbo.run.analysis.targets import problems as malformed
 
@@ -265,10 +266,19 @@ def claim_problems(study) -> list[str]:
         problems.append("the study's provenance does not say what the specification is derived from")
     problems += [
         f"input {name!r}: no provenance says where it comes from"
-        for name, provenance in inputs(study)
+        for name, provenance in inputs(study, _buildable(study))
         if not (provenance and provenance.derived_from)
     ]
     return problems
+
+
+def _buildable(study) -> list:
+    """The experiments of *study*, built, without those whose build fails, such as one that reads a network a checkout does not hold."""
+    built = []
+    for i in study.experiment_ids():
+        with suppress(OSError, ValueError):
+            built.append(study.get_experiment(i))
+    return built
 
 
 def reader_documents(root: Path, recipe: Path) -> list[Path]:
