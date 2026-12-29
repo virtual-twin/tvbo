@@ -49,6 +49,7 @@ backends:
     performs:
     - ODEIntegration
     - DDEIntegration
+    - ParameterExploration
     supports:
     - CodeGeneration
     - NetworkXTopology

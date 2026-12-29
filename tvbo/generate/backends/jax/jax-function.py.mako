@@ -16,7 +16,7 @@ from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.template_helpers import argument_literal, docstring_text, retime, time_series_inputs
 from tvbo.specify.elaboration.pipeline import get_source_code
 %>
-<%def name="generate_function(func, func_name, supplied=())" filter="trim">
+<%def name="generate_function(func, func_name, step, supplied=(), tvb_stock=False)" filter="trim">
 <%
     # Collect parameters - split into required (no default) and optional (with default)
     params_required = []  # argument names with no default value
@@ -72,10 +72,12 @@ def ${func_name}(${func_signature}):
     """${docstring_text(func.description)}"""
 % endif
 % if callable_ts_args:
-    # Secondary inputs (e.g., kernels) - extract 1D data
-    kernel_data = ${callable_ts_args[0]}.data.squeeze()  # Assume 1D kernel
-    # Causal convolution: 'full' then keep the leading len(x) samples (matches
-    # TVB's stock-buffer BOLD; 'same' would sample the kernel's decayed tail).
+% if tvb_stock:
+    kernel_data = jnp.roll(${callable_ts_args[0]}.data.squeeze(), 1)  # TVB's stock buffer weights the sample d steps back with tap d - 1
+% else:
+    kernel_data = ${callable_ts_args[0]}.data.squeeze()
+% endif
+    # Causal: the leading len(x) samples of 'full', where 'same' would sample the kernel's decayed tail.
     _apply_1d = lambda x: ${callable_ref}(x, kernel_data, mode='full')[:x.shape[0]]
     _apply_nodes = lambda x: jax.vmap(_apply_1d, in_axes=1, out_axes=1)(x)
     _apply_svars = lambda x: jax.vmap(_apply_nodes, in_axes=1, out_axes=1)(x)
@@ -137,7 +139,7 @@ def ${func_name}(ts, ${signature_args}):
     apply_on_dim = str(func.apply_on_dimension) if func.apply_on_dimension else None
     has_apply_on_time = apply_on_dim in ['time', 'DimensionType.time']
     # `X` or the spec's own unsupplied argument, whichever the body actually reads.
-    inputs = time_series_inputs(['X'] + _bound_in_body, jax_code, where=f"jax: the pipeline step {func_name!r}")
+    inputs = time_series_inputs(['X'] + _bound_in_body, jax_code, where=f"jax: the pipeline step {step!r}")
     time_code = retime(jax_code, inputs)
 %>
 def ${func_name}(ts, ${param_args}):

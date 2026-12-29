@@ -104,6 +104,7 @@ parameters:
       step: 0.01
       log_scale: false
     description: Characteristic time
+time_unit: dimensionless
 description: ''
 references:
 - Gast2020

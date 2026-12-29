@@ -70,7 +70,7 @@ slots:
         aliases:
             - time_scale
         description: >-
-            Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.specify.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
+            Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation). A `Dynamics` declares the unit its own equations read time in, `dimensionless` where time in them is a pure number; that says what one unit of the model's time is and does not set the clock of a run. `tvbo.specify.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
     environment:
         range: SoftwareEnvironment
         inlined: true
@@ -107,11 +107,6 @@ slots:
         aliases:
             - range
             - boundaries
-    iri:
-        slot_uri: dcterms:identifier
-        range: uriorcurie
-        description: >-
-            Optional stable IRI (or compact URI) for this entity in an external ontology or knowledge base. Used to load metadata from an external source; not required when the entity is fully self-contained (equations, parameters, etc. defined in the file itself).
     instance_of:
         slot_uri: rdf:type
         range: uriorcurie
@@ -1116,7 +1111,7 @@ classes:
             experiment_yaml_hash:
                 range: string
                 description: >-
-                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved and every override applied (:func:`tvbo.run.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
+                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved, every override applied and the details of its subjects left out (:func:`tvbo.run.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
             digest:
                 multivalued: true
                 range: Digest
@@ -2430,6 +2425,7 @@ classes:
             - label
             - iri
             - parameters
+            - time_unit
             - description
             - source
             - references

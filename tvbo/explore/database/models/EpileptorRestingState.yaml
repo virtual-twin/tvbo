@@ -1,6 +1,7 @@
 name: EpileptorRestingState
 iri: tvbo:models/EpileptorRestingState
 model_type: phenomenological
+time_unit: ms
 parameters:
   I_rs:
     definition: External input current to the third population (x_rs, y_rs).

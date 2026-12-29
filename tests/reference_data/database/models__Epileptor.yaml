@@ -152,6 +152,7 @@ parameters:
       influence on z, default 0 (False) the linear influence.'
     value: 0.0
     description: Switch between linear (0/False) and sigmoidal (>0/True) z-drive h.
+time_unit: dimensionless
 description: The Epileptor is a composite neural mass model of six dimensions which
   has been crafted to model the phenomenology of epileptic seizures. Equations and
   default parameters are taken from Jirsa et al. (2014).

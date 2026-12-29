@@ -1,5 +1,6 @@
 name: HodgkinHuxley
 model_type: spiking
+time_unit: ms
 references:
 - HodgkinHuxley1952
 source: https://github.com/JuliaDynamics/PredefinedDynamicalSystems.jl/blob/main/src/continuous_famous_systems.jl

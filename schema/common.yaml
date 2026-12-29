@@ -35,6 +35,11 @@ slots:
         slot_uri: dcterms:identifier
         range: integer
         description: "Surrogate integer key."
+    iri:
+        slot_uri: dcterms:identifier
+        range: uriorcurie
+        description: >-
+            Optional stable IRI (or compact URI) for this entity in an external ontology or knowledge base. Used to load metadata from an external source; not required when the entity is fully self-contained (equations, parameters, etc. defined in the file itself).
 
     part:
         range: ReportPart

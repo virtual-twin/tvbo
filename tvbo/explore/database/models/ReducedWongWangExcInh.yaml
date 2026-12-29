@@ -1,6 +1,7 @@
 name: ReducedWongWangExcInh
 iri: tvbo:models/ReducedWongWangExcInh
 model_type: mean_field
+time_unit: ms
 parameters:
   G:
     definition: Global coupling scaling

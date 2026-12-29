@@ -108,7 +108,12 @@ def _freeze_referenced_networks(experiment, spec_dir: Path, restore: list[tuple[
 
 
 def _freeze_spec_yaml(
-    experiment, spec_dir: Path, *, workflow_spec: dict | None = None, dataset_bids_root: str | None = None
+    experiment,
+    spec_dir: Path,
+    *,
+    workflow_spec: dict | None = None,
+    dataset_bids_root: str | None = None,
+    subject_details: bool = False,
 ) -> str:
     """Render the experiment as a self-contained YAML spec next to *spec_dir*.
 
@@ -121,10 +126,12 @@ def _freeze_spec_yaml(
     *dataset_bids_root* rewrites the frozen ``dataset.bids_root`` to the kit's bundled tree (a path relative to *spec_dir*, see :func:`bundle_dataset`) instead of the author's machine-specific path, and the frozen dataset then lists exactly the subjects the experiment fans over, since that tree may also hold other experiments' subjects. An experiment with no dataset of its own, which reads a cohort one of its study's datasets declares, is frozen with one that holds that tree and the cohorts (:func:`kit_dataset_id`).
 
     A list the study keeps out of its recipe stays out of the frozen one. Subjects read from ``dataset.subjects_file``, whether or not the kit bundles the dataset's files, and the members of a bundled cohort read from ``members_file`` or admitted by a ``rule`` are written to files beside the frozen spec (:func:`write_listing`) and the frozen dataset names those files, so the kit carries each list as data and its specification states no identifier the study's does not.
+
+    A kit is copied to other machines, so of its dataset and subjects it carries what its runs compute from and not what the study states about them (:func:`tvbo.specify.sources.cohort.undescribed`), unless *subject_details* asks for that too.
     """
     from tvbo.specify.datamodel import Dataset
     from tvbo.specify.records import keyed_items
-    from tvbo.specify.sources.cohort import dataset_subjects, find_cohort, lists_from_file
+    from tvbo.specify.sources.cohort import dataset_subjects, find_cohort, lists_from_file, subject_entries, undescribed
 
     net = getattr(experiment, "network", None)
     has_net = _network_has_matrices(net)
@@ -138,10 +145,12 @@ def _freeze_spec_yaml(
     # Read while the dataset still names its own root and files, and before anything below needs restoring.
     bundled = experiment.bundled_cohorts() if rebundle and hasattr(experiment, "bundled_cohorts") else []
     fan_out = [str(s) for s in experiment.dataset_subject_ids()] if rebundle else []
-    listed = dataset_subjects(ds, experiment.reference_context()["source_dir"]) if rebundle or subjects_file else {}
-    in_files = {
-        str(c.cohort_id) for c in bundled if lists_from_file(find_cohort(experiment.reference_datasets(), c.cohort_id)[1])
-    }
+    lists = rebundle or subjects_file
+    listed = dataset_subjects(ds, experiment.reference_context()["source_dir"]) if lists else {}
+    declaring = {str(c.cohort_id): find_cohort(experiment.reference_datasets(), c.cohort_id) for c in bundled}
+    in_files = {cohort_id for cohort_id, (_, cohort) in declaring.items() if lists_from_file(cohort)}
+    # A dataset that takes in the cohorts of another names no repository, which would then be stated of the other's files.
+    elsewhere = any(str(dataset.dataset_id) != str(ds.dataset_id) for dataset, _ in declaring.values())
     restore: list[tuple[object, str, object]] = []
     written: dict = {}
     subjects = listed
@@ -151,7 +160,6 @@ def _freeze_spec_yaml(
                 _rewrite(restore, experiment, "dataset", ds)
             _rewrite(restore, ds, "bids_root", dataset_bids_root)
             subjects = fan_out_subjects(listed, fan_out)
-            _rewrite(restore, ds, "subjects", subjects)
             for cohort in bundled:
                 if str(cohort.cohort_id) in in_files:
                     cohort.members_file = write_listing(
@@ -162,8 +170,15 @@ def _freeze_spec_yaml(
                 ids = {str(c.cohort_id) for c in bundled}
                 kept = [c for _, c in keyed_items(ds.cohorts, "cohorts") if str(c.cohort_id) not in ids]
                 _rewrite(restore, ds, "cohorts", {str(c.cohort_id): c for c in kept + bundled})
+        if lists:
+            _rewrite(restore, ds, "subjects", subjects)
+        if elsewhere:
+            _rewrite(restore, ds, "repository", None)
+        if ds is not None and not subject_details:
+            ds = undescribed(ds)
+            _rewrite(restore, experiment, "dataset", ds)
         if subjects_file:
-            entries = [{"subject_id": sid, **_to_plain(entry)} for sid, entry in subjects.items()]
+            entries = [{"subject_id": sid, **_to_plain(entry)} for sid, entry in subject_entries(ds.subjects).items()]
             _rewrite(restore, ds, "subjects", {})
             _rewrite(restore, ds, "subjects_file", write_listing(spec_dir, "dataset", ds.dataset_id, entries, written))
         if workflow_spec:
@@ -266,13 +281,26 @@ def freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
 
 
 def freeze_experiment_spec(
-    experiment, spec_path: Path, out_dir: Path, *, workflow_spec: dict, bundle_root: str | None, written: set[Path]
+    experiment,
+    spec_path: Path,
+    out_dir: Path,
+    *,
+    workflow_spec: dict,
+    bundle_root: str | None,
+    written: set[Path],
+    subject_details: bool = False,
 ) -> bool:
     """Freeze *experiment* to *spec_path*, copy the custom modules it names into the kit's ``code/`` and the files its parameters read through a relative ``source`` into its ``constants/``; True when any module was copied.
 
     Its connectome and every network its observations and parameters read are saved beside *spec_path* (see :func:`_freeze_spec_yaml`), which also records *workflow_spec* as the effective ``workflow`` block and *bundle_root* — the relative root of a dataset already bundled there — as ``dataset.bids_root``. The sourced files are staged by :func:`stage_sourced_parameters`, with *written* the emission's record of the files it has placed.
     """
-    yaml_text = _freeze_spec_yaml(experiment, spec_path.parent, workflow_spec=workflow_spec, dataset_bids_root=bundle_root)
+    yaml_text = _freeze_spec_yaml(
+        experiment,
+        spec_path.parent,
+        workflow_spec=workflow_spec,
+        dataset_bids_root=bundle_root,
+        subject_details=subject_details,
+    )
     spec_path.write_text(yaml_text, encoding="utf-8")
     stage_sourced_parameters(experiment, out_dir, written)
     return bundle_callable_modules(yaml_text, out_dir)

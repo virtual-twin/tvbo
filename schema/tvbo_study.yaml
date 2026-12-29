@@ -17,11 +17,14 @@ prefixes:
   schema: http://schema.org/
   dcterms: http://purl.org/dc/terms/
   rdfs: http://www.w3.org/2000/01/rdf-schema#
+  om: https://openminds.om-i.org/types/
+  omi: https://openminds.om-i.org/instances/
 
 default_prefix: tvbo_study
 
 imports:
   - linkml:types
+  - common
 
 slots:
   subject_id:
@@ -66,6 +69,16 @@ slots:
     inlined: true
     description: "Subjects in a dataset."
 
+  species:
+    range: string
+    description: >-
+      Binomial species name from the NCBI Taxonomy, such as ``mus musculus``; the BIDS ``participants.tsv`` column ``species``. On a Dataset, the species of every subject that states none of its own. A subject whose species neither states is taken to be ``homo sapiens``, as BIDS takes it.
+
+  age_category:
+    range: AgeCategory
+    description: >-
+      Life cycle stage at the time of study. On a Dataset, that of every subject that states none of its own. It is never derived from ``age``, since the stages have no agreed limits in years.
+
   diagnosis:
     multivalued: true
     range: uriorcurie
@@ -79,8 +92,15 @@ classes:
       A participant in a study. Each subject typically has their own
       brain network (connectome) and empirical recordings. Corresponds
       to a BIDS 'sub-' entity.
+    close_mappings:
+      - om:Subject
+    related_mappings:
+      - om:SubjectState
     slots:
       - subject_id
+      - iri
+      - species
+      - age_category
       - diagnosis
     attributes:
       label:
@@ -122,6 +142,8 @@ classes:
       A data collection session for a subject. Corresponds to a BIDS
       'ses-' entity. Sessions capture longitudinal timepoints (baseline,
       follow-up), different experimental conditions, or repeated measures.
+    close_mappings:
+      - om:SubjectState
     slots:
       - session_id
     attributes:
@@ -149,8 +171,11 @@ classes:
   Cohort:
     description: >-
       A named subset of a dataset's subjects: the unit a group-level quantity is defined over, such as a mean connectome, a per-edge presence count or a normalisation constant. A dataset may hold several, and they may overlap: the sites of a multi-centre study, a patient and a control group, the subjects a processing pipeline has finished so far. Naming the subset is what pins an aggregate. A quantity computed over ``hcpy93`` states which subjects went into it, and moving to a larger cohort is a change to one identifier rather than to every consumer.
+    close_mappings:
+      - om:SubjectGroup
     slots:
       - cohort_id
+      - iri
       - diagnosis
     attributes:
       members:
@@ -217,11 +242,19 @@ classes:
       A collection of subjects for a multi-subject study. Provides the
       subject/session structure needed for workflow rendering. Optionally
       backed by a BIDS directory layout.
+    related_mappings:
+      - om:FileBundle
     slots:
       - dataset_id
+      - species
+      - age_category
       - subjects
       - provenance
     attributes:
+      repository:
+        range: uriorcurie
+        description: >-
+          IRI of the repository that holds this dataset's files, such as the openMINDS ``FileRepository`` record of the dataset or the address the dataset is published at. It names where the files belong; where a run reads them is ``bids_root``.
       subjects_file:
         range: string
         description: >-
@@ -488,12 +521,47 @@ enums:
         description: "One per-subject job; each binds its own targets at run time."
       on_device:
         description: "The whole cohort evaluated together as one vectorised on-device batch."
+  AgeCategory:
+    description: "The life cycle stage of a subject, in the terms of the openMINDS terminology ``AgeCategory``."
+    permissible_values:
+      embryo:
+        description: "From fertilization to the end of embryonic development."
+        exact_mappings: [omi:ageCategory/embryo]
+      perinate:
+        description: "The time right before, during and right after birth."
+        exact_mappings: [omi:ageCategory/perinate]
+      neonate:
+        description: "Immediately after birth."
+        exact_mappings: [omi:ageCategory/neonate]
+      infant:
+        description: "A mammal after the neonate stage, until it is weaned."
+        exact_mappings: [omi:ageCategory/infant]
+      juvenile:
+        description: "Independent of the parents and not yet sexually mature."
+        exact_mappings: [omi:ageCategory/juvenile]
+      adolescent:
+        description: "Between childhood and adulthood."
+        exact_mappings: [omi:ageCategory/adolescent]
+      adult:
+        description: "Sexually mature, with no narrower stage stated."
+        exact_mappings: [omi:ageCategory/adult]
+      young_adult:
+        description: "Sexually mature and still growing."
+        exact_mappings: [omi:ageCategory/youngAdult]
+      prime_adult:
+        description: "Sexually mature and fully grown, before senescence."
+        exact_mappings: [omi:ageCategory/primeAdult]
+      late_adult:
+        description: "The stage after prime adulthood."
+        exact_mappings: [omi:ageCategory/lateAdult]
   SexEnum:
     permissible_values:
       male:
         description: "Male"
+        exact_mappings: [omi:biologicalSex/male]
       female:
         description: "Female"
+        exact_mappings: [omi:biologicalSex/female]
       other:
         description: "Other or not reported"
 

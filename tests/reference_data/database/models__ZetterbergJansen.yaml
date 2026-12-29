@@ -248,6 +248,7 @@ parameters:
       step: 0.02
       log_scale: false
     description: Firing threshold (PSP) for which a 50% firing rate is achieved
+time_unit: ms
 description: ''
 references:
 - Zetterberg1978

@@ -45,7 +45,7 @@ def test_dispatch_to_engine_uses_kit_dir_not_file(monkeypatch, tmp_path: Path, e
     run_cli._dispatch_to_engine(
         engine,
         spec="experiment:JR_MEG_FrequencyGradient_Optimization",
-        backend="jax",
+        backend="tvboptim",
         experiment=None,
         container=None,
         out_dir=kit_dir,
@@ -78,7 +78,7 @@ def test_dispatch_to_engine_slurm_single_task_no_gather(monkeypatch, tmp_path: P
     run_cli._dispatch_to_engine(
         "slurm",
         spec="experiment:JR_MEG_FrequencyGradient_Optimization",
-        backend="jax",
+        backend="tvboptim",
         experiment=None,
         container=None,
         out_dir=kit_dir,
@@ -110,7 +110,7 @@ def test_dispatch_to_engine_carries_the_container_and_the_results_root_into_the_
     run_cli._dispatch_to_engine(
         "slurm",
         spec="experiment:JR_MEG_FrequencyGradient_Optimization",
-        backend="jax",
+        backend="tvboptim",
         experiment=None,
         container=image,
         out_dir=Path("run-001"),
@@ -485,6 +485,7 @@ def _run_kwargs(**over):
         dry_run=False,
         manifest_only=False,
         parts_from=None,
+        subject_details=False,
     )
     base.update(over)
     return base
@@ -516,6 +517,15 @@ def test_a_session_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path)
 
     with pytest.raises(SystemExit, match="--session is a local-only flag"):
         run_cli.run(str(tmp_path / "Study.yaml"), analysis=None, **_run_kwargs(engine="slurm", subject="01", session="pre"))
+
+
+def test_the_details_of_subjects_are_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path):
+    """The jobs of a kit save their results without them, so the flag would be dropped."""
+    _die_raises(monkeypatch)
+    monkeypatch.setattr(run_cli, "_dispatch_to_engine", lambda *a, **k: pytest.fail("dispatched"))
+
+    with pytest.raises(SystemExit, match="--subject-details is a local-only flag"):
+        run_cli.run(str(tmp_path / "Study.yaml"), analysis=None, **_run_kwargs(engine="slurm", subject_details=True))
 
 
 def test_the_session_reaches_the_run_beside_its_subject():
@@ -587,6 +597,7 @@ def collection_spec(tmp_path: Path) -> str:
         "--experiment=41",
         "--save-all",
         "--no-compress",
+        "--subject-details",
         "--limit=1",
         "--smoke",
         "--set=integration.duration=1",

@@ -230,6 +230,7 @@ dynamics:
       unit: mV
       grounding:
       - GO:0099605
+  time_unit: ms
   description: 'The Jansen-Rit is a neurophysiologically-inspired neural mass model
     of a cortical column (or area), developed to simulate the electrical brain activity,
     i.e., the electroencephalogram (EEG), and evoked-potentials (EPs; Jansen et al.,

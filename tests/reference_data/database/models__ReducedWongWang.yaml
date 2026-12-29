@@ -126,6 +126,7 @@ parameters:
       log_scale: false
     description: Excitatory recurrence
     unit: dimensionless
+time_unit: ms
 description: 'Reduced WongWang (RWW) is a biologically-inspired one-dimensional (i.e.,
   only one state-variable ''S'') neural mass model that approximates the realistic
   temporal dynamics of a detailed spiking and conductance-based synaptic large-scale

@@ -403,17 +403,19 @@ class SimulationStudyMethods(Catalogued):
         raise KeyError(f"Experiment {experiment_id!r} not found. Available: {available}")
 
     # ---- OpenMINDS JSON-LD conversion ----
-    def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
+    def to_openminds(
+        self, filepath: str | Path | None = None, results: str | Path | None = None, subject_details: bool = False
+    ) -> dict:
         """The openMINDS v5.0 graph of this study's recorded runs, as JSON-LD, also written to *filepath* when given.
 
-        Each recorded run of one of its experiments is a ``Simulation`` and each of an analysis a ``DataAnalysis``, with its environment, the study file it read, the containers of other runs it read and what it wrote; one ``WorkflowExecution`` holds them all (`tvbo.share.openminds.to_openminds`). *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. Needs the ``openminds`` extra.
+        Each recorded run of one of its experiments is a ``Simulation`` and each of an analysis a ``DataAnalysis``, with its environment, the study file it read, the containers of other runs it read and what it wrote; one ``WorkflowExecution`` holds them all (`tvbo.share.openminds.to_openminds`). *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. The sex, age and diagnosis of subjects are left out unless *subject_details* asks for them. Needs the ``openminds`` extra.
 
         Raises:
             ValueError: The study was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
         from tvbo.share.openminds import to_openminds
 
-        return to_openminds(self, filepath, results)
+        return to_openminds(self, filepath, results, subject_details)
 
     @classmethod
     def from_openminds(cls, source: str | Path | dict, root: str | Path | None = None) -> SimulationStudyMethods:

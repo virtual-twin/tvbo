@@ -90,9 +90,7 @@ def test_a_kit_carries_each_list_as_a_file_and_its_spec_states_none(root, tmp_pa
     ((cohort_id, carried),) = frozen["dataset"]["cohorts"].items()
     assert cohort_id == "four" and carried["members_file"] == "cohort-four_members.txt"
     assert "members" not in carried and "rule" not in carried
-    assert "the 2 of its 4 members the experiment reads" in carried["description"]
-    stated = "group 1 of the 2 equal_count groups of 'score' in scores.tsv" if "rule" in cohort else "listed in four.txt"
-    assert f"Admitted in the study as {stated}." in carried["description"]
+    assert "description" not in carried
     assert yaml.safe_load((path.parent / "dataset-toy_fc_subjects.yaml").read_text()) == [
         {"subject_id": "04"},
         {"subject_id": "01"},
@@ -105,6 +103,12 @@ def test_a_kit_carries_each_list_as_a_file_and_its_spec_states_none(root, tmp_pa
         "the study's own record is as declared after the freeze"
     )
     assert yaml.safe_dump(yaml.safe_load((tmp_path / "ToyCohort.yaml").read_text())["datasets"]) == declared
+
+    _, asked, _ = _frozen_kit(experiment, tmp_path / "asked", subject_details=True)
+    description = asked["dataset"]["cohorts"]["four"]["description"]
+    assert "the 2 of its 4 members the experiment reads" in description
+    stated = "group 1 of the 2 equal_count groups of 'score' in scores.tsv" if "rule" in cohort else "listed in four.txt"
+    assert f"Admitted in the study as {stated}." in description
 
     rerun = SimulationExperiment.from_file(str(path))
     assert rerun.dataset_subject_ids() == ["04", "01"]
@@ -178,6 +182,92 @@ def test_a_kit_that_bundles_no_data_still_carries_the_subject_list(tmp_path):
     )
     assert SimulationExperiment.from_file(str(spec_dir / "experiment.yaml"))._dataset_subjects() == LISTED
     assert experiment.dataset.subjects_file == "sourcedata/cohorts/listed.tsv"
+
+
+PERSON = {
+    "sex": "female",
+    "age": 83.25,
+    "diagnosis": ["sct:49049000"],
+    "species": "homo sapiens",
+    "label": "Ada",
+    "group": "p",
+}
+"""What a study may state of a person, none of which a run computes from."""
+
+
+@pytest.mark.parametrize("asked", [False, True])
+@pytest.mark.parametrize("in_file", [False, True])
+def test_a_kit_carries_of_a_subject_only_what_its_runs_compute_from_unless_asked(tmp_path, in_file, asked):
+    """A kit is copied to other machines: it names each subject, its networks and its recordings, and nothing else the study states of the person."""
+    from tvbo.run.workflow.kit.frozen import _freeze_spec_yaml
+
+    used = {"network": "sc.yaml", "sessions": {"pre": {"network": "pre.yaml", "empirical_data": ["bold.h5"]}}}
+    subjects = {"01": {**PERSON, **used, "iri": "https://example.org/01"}, "02": PERSON}
+    dataset = {
+        "dataset_id": "toy",
+        "repository": "https://example.org/toy",
+        "age_category": "adult",
+        "cohorts": {"all": {"label": "Parkinson patients", "members": ["01", "02"], "diagnosis": PERSON["diagnosis"]}},
+    }
+    if in_file:
+        (tmp_path / "people.yaml").write_text(yaml.safe_dump(subjects))
+        dataset["subjects_file"] = "people.yaml"
+    else:
+        dataset["subjects"] = subjects
+    path = tmp_path / "experiment.yaml"
+    path.write_text(yaml.safe_dump({"id": 1, "label": "toy", "dataset": dataset}, sort_keys=False))
+    experiment = SimulationExperiment.from_file(str(path))
+    declared = experiment.to_yaml()
+    (tmp_path / "spec").mkdir()
+    frozen = yaml.safe_load(_freeze_spec_yaml(experiment, tmp_path / "spec", subject_details=asked))["dataset"]
+    held = yaml.safe_load((tmp_path / "spec" / frozen["subjects_file"]).read_text()) if in_file else frozen["subjects"]
+    entries = {e["subject_id"]: e for e in held} if in_file else held
+    first, second = ({k: v for k, v in (entries[s] or {}).items() if k != "subject_id"} for s in ("01", "02"))
+    assert first["network"] == "sc.yaml" and first["sessions"]["pre"]["empirical_data"] == ["bold.h5"]
+    if asked:
+        assert second == PERSON and set(first) == {*PERSON, "network", "sessions", "iri"}
+        assert frozen["repository"] == dataset["repository"] and frozen["cohorts"]["all"]["diagnosis"] == PERSON["diagnosis"]
+    else:
+        assert set(first) == {"network", "sessions"} and not second
+        written = "".join(f.read_text() for f in (tmp_path / "spec").iterdir()) + yaml.safe_dump(frozen)
+        assert not [
+            stated
+            for stated in ("female", "83.25", "49049000", "Parkinson", "Ada", "example.org", "adult")
+            if stated in written
+        ]
+    assert experiment.to_yaml() == declared, "the study's own record is as declared after the freeze"
+
+
+@pytest.mark.parametrize("asked", [False, True])
+def test_a_staged_result_says_of_its_subjects_only_what_its_run_computed_from_unless_asked(tmp_path, asked):
+    """The sidecar of a result holds the experiment that made it, its dataset included, and is staged into the kit without what that states of a person and without the digest that may cover it; the study's own is left as it is."""
+    from types import SimpleNamespace
+
+    from tvbo.run.workflow.kit.files import stage_reference_containers
+    from tvbo.specify.datamodel import Dataset
+
+    (tmp_path / "dataset_description.json").write_text('{"Name": "Toy", "BIDSVersion": "1.9.0"}')
+    results = study_path("results", root=tmp_path)
+    results.mkdir(parents=True)
+    dataset = {
+        "dataset_id": "toy",
+        "subjects": {"01": {**PERSON, "network": "sc.yaml"}},
+        "cohorts": {"all": {"label": "Parkinson patients", "members": ["01"], "diagnosis": PERSON["diagnosis"]}},
+    }
+    (results / "exp-4_model-Toy_result.h5").write_bytes(b"group fit")
+    sidecar = results / "exp-4_model-Toy_result.yaml"
+    sidecar.write_text(
+        yaml.safe_dump({"id": 4, "dataset": dataset, "provenance": {"root": "..", "experiment_yaml_hash": "abc"}})
+    )
+    declared = sidecar.read_text()
+    experiment = SimpleNamespace(id=5, network=None, _source_file=str(tmp_path / "Toy.yaml"))
+    for staged_dir in (tmp_path / "kit", results):
+        stage_reference_containers(experiment, staged_dir, depends_on=["4"], subject_details=asked)
+    assert sidecar.read_text() == declared
+    held = yaml.safe_load((tmp_path / "kit" / sidecar.name).read_text())
+    reduced = {"dataset_id": "toy", "subjects": {"01": {"network": "sc.yaml"}}, "cohorts": {"all": {"members": ["01"]}}}
+    assert held["id"] == 4 and Dataset(**held["dataset"]) == Dataset(**(dataset if asked else reduced))
+    assert held["provenance"] == {"root": ".."} | ({"experiment_yaml_hash": "abc"} if asked else {})
 
 
 def test_two_lists_a_kit_would_write_to_one_file_are_refused(tmp_path):

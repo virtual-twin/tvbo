@@ -180,7 +180,9 @@ def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | 
             parts,
             str(out_dir),
             stem=stem,
-            recipe=lambda where: experiment.freeze_yaml(where, network_stem=experiment.get_network_stem()),
+            recipe=lambda where: experiment.freeze_yaml(
+                where, network_stem=experiment.get_network_stem(), subject_details=options.subject_details
+            ),
             compress=options.compress,
             axes=lambda: axes,
             whole_run=whole_run,
@@ -245,7 +247,12 @@ def _exec_one(
                 result.source._active_split = 0  # the saved record names a sample slice 0 of its sweep, not the whole
     out_dir.mkdir(parents=True, exist_ok=True)
     if hasattr(result, "save"):
-        saved = result.save(str(out_dir), compress=options.compress, record_only=options.record_only)
+        saved = result.save(
+            str(out_dir),
+            compress=options.compress,
+            record_only=options.record_only,
+            subject_details=options.subject_details,
+        )
         logger.info(f"wrote {saved}")
         record_run(prov_ctx, experiment, saved)
     else:

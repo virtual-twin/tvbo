@@ -32,6 +32,7 @@ parameters:
     name: Iext
     value: 10.0
     description: External applied current (uA/cm^2).
+time_unit: ms
 description: 'Canonical conductance-based neuron model capturing the biophysical basis
   of the
 

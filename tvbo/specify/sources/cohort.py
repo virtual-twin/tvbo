@@ -14,9 +14,10 @@ from pathlib import Path
 import numpy as np
 
 from tvbo.explore.database import stem_entities
-from tvbo.specify.records import as_list, keyed_items, normalize_params, slot_of
+from tvbo.specify.records import as_list, keyed_items, mappings, normalize_params, slot_of
 from tvbo.specify.sources.containers import SUBJECT_DIM, of_session, session_label
-from tvbo.specify.sources.participants_table import TABLE_SUFFIXES, read_table, table_column
+from tvbo.specify.sources.files import placed
+from tvbo.specify.sources.participants_table import MISSING_CELLS, TABLE_SUFFIXES, read_table, table_column
 from tvbo.specify.sources.references import reference_text
 from tvbo.specify.sources.selection import plain_label, sel_entry
 
@@ -98,6 +99,128 @@ def subject_file(root: Path, subject: str, ents: dict, suffix: str | None, sessi
     return matches[0]
 
 
+PUBLISHABLE = ("iri", "species", "age_category", "sessions", "network")
+"""The slots of a ``Subject`` that may leave the study beside its identifier. Any other, such as its sex, age, diagnosis, group, label or metadata, is held only when asked for (``--subject-details``)."""
+
+
+_IN_WORDS = ("diagnosis", "label", "description")
+"""The slots of a ``Cohort`` that may name the condition its members share, by a code or in words."""
+
+
+_SESSION_IN_WORDS = ("label", "condition")
+"""The slots of a ``Session`` that may name the condition it was recorded in."""
+
+
+def states_subject_details(document) -> bool:
+    """Whether a study or experiment *document*, as plain data, holds what a text that leaves the study may not quote, in each spelling a dataset takes it in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``). That is more of a subject than :data:`PUBLISHABLE`, :data:`_SESSION_IN_WORDS` of a session, and of a cohort any of :data:`_IN_WORDS` or its typed members, since a cohort's identifier can name a condition too."""
+
+    def entries(held) -> list[dict]:
+        if isinstance(held, list):
+            records = [entry for entry in held if isinstance(entry, dict)]
+            members = [member for record in records for member in (record.values() if len(record) == 1 else [record])]
+        else:
+            members = held.values() if isinstance(held, dict) else ()
+        return [member for member in members if isinstance(member, dict)]
+
+    subjects, sessions, cohorts = (
+        [entry for _, node in mappings(document) for entry in entries(node.get(slot))]
+        for slot in ("subjects", "sessions", "cohorts")
+    )
+    return (
+        any(subject.keys() - {"subject_id", *PUBLISHABLE} for subject in subjects)
+        or any(session.keys() & set(_SESSION_IN_WORDS) for session in sessions)
+        or any(cohort.keys() & {"members", *_IN_WORDS} for cohort in cohorts)
+    )
+
+
+def by_identifier(cohort):
+    """A copy of the ``Cohort`` record *cohort* that goes by its identifier alone, without any of :data:`_IN_WORDS`."""
+    return cohort.model_copy(update=dict.fromkeys(_IN_WORDS))
+
+
+def publishable(dataset):
+    """A copy of the ``Dataset`` record *dataset* that states of each subject its identifier and :data:`PUBLISHABLE` alone, its sessions without :data:`_SESSION_IN_WORDS`, and whose cohorts go :func:`by_identifier`."""
+    from tvbo.specify.datamodel import Subject
+
+    withheld = dict.fromkeys(Subject.model_fields.keys() - {"subject_id", *PUBLISHABLE})
+
+    def published(entry: Subject) -> Subject:
+        sessions = {
+            key: session.model_copy(update=dict.fromkeys(_SESSION_IN_WORDS))
+            for key, session in keyed_items(entry.sessions, "sessions")
+        }
+        return entry.model_copy(update={**withheld, "sessions": sessions})
+
+    return dataset.model_copy(
+        update={
+            "subjects": {key: published(entry) for key, entry in keyed_items(dataset.subjects, "subjects")},
+            "cohorts": {key: by_identifier(cohort) for key, cohort in keyed_items(dataset.cohorts, "cohorts")},
+        }
+    )
+
+
+def publishable_experiment(experiment):
+    """The *experiment* with its dataset :func:`publishable`, as a copy that leaves the record itself as declared, or itself where it has no dataset."""
+    dataset = getattr(experiment, "dataset", None)
+    return experiment if dataset is None else experiment.model_copy(update={"dataset": publishable(dataset)})
+
+
+def undescribed(dataset):
+    """A copy of the ``Dataset`` record *dataset* with what a run can compute from and nothing else it states of its subjects: each by its identifier, its networks and recordings and those of its sessions, and each cohort :func:`by_identifier`, and neither where they are described nor their species or age category."""
+    from tvbo.specify.datamodel import Session, Subject
+
+    def computed_from(subject_id: str, entry) -> Subject:
+        sessions = {
+            str(key): Session(
+                session_id=str(key), **{s: slot_of(session, s) for s in ("network", "empirical_data", "condition")}
+            )
+            for key, session in keyed_items(slot_of(entry, "sessions"), "sessions")
+        }
+        return Subject(subject_id=subject_id, network=slot_of(entry, "network"), sessions=sessions)
+
+    return dataset.model_copy(
+        update={
+            **dict.fromkeys(("repository", "species", "age_category")),
+            "subjects": {sid: computed_from(sid, entry) for sid, entry in subject_entries(dataset.subjects).items()},
+            "cohorts": {
+                str(cohort.cohort_id): by_identifier(cohort).model_copy(update={"iri": None})
+                for _, cohort in keyed_items(dataset.cohorts, "cohorts")
+            },
+        }
+    )
+
+
+def sidecar_companions(sidecar: Path) -> list[Path]:
+    """Data files a network sidecar references, resolved next to the sidecar.
+
+    A per-subject FC file is a YAML sidecar plus its payload (``data_file``, an HDF5 matrix); some networks instead reference ``nodes``/``edges`` tables or an ``edge_matrix_files`` map, and a network saved with CSV companions names a CSV per array on the records of what they hold (:func:`~tvbo.specify.sources.csv_arrays.csv_links`). Return every companion the sidecar points at, once, so a bundle copies the sidecar together with the bytes it needs — nothing more.
+    """
+    from tvbo.specify.sources.csv_arrays import csv_links
+    from tvbo.specify.sources.yaml_loader import read_recorded
+
+    try:
+        meta = read_recorded(sidecar) or {}
+    except Exception:
+        return []
+    if not isinstance(meta, dict):  # a malformed (non-mapping) sidecar has no companions
+        return []
+    refs: list = []
+    for key in ("data_file", "nodes", "edges"):
+        v = meta.get(key)
+        if isinstance(v, str):
+            refs.append(v)
+    emf = meta.get("edge_matrix_files")
+    if isinstance(emf, dict):
+        refs += [v for v in emf.values() if isinstance(v, str)]
+    elif isinstance(emf, list):
+        for v in emf:
+            path = v.get("path") if isinstance(v, dict) else v
+            if isinstance(path, str) and path:
+                refs.append(path)
+    refs += [link["file"] for link in csv_links(meta).values()]
+    return [sidecar.parent / r for r in dict.fromkeys(refs)]
+
+
 def dataset_root(dataset, source_dir=None) -> Path:
     """``dataset.bids_root`` as a path, a relative one resolved against the directory of the declaring spec."""
     root = slot_of(dataset, "bids_root")
@@ -156,7 +279,7 @@ _FILE_READS: dict = {}
 def declared_file(path, source_dir=None, *, what: str) -> Path:
     """The file a dataset record names by *path*, found as every such path is: ``members_file``, ``subjects_file`` and ``phenotype_file``.
 
-    An absolute path is taken as written. A relative one is read from *source_dir*, the directory of the experiment or network file the dataset is part of (also for a dataset that file brings in by ``!include`` from elsewhere), and when the file is not there from the root of the study that directory belongs to (:func:`tvbo.specify.sources.study_layout.study_root`), so a study names the lists it keeps by their place in the study and a kit names its own copies by their place beside its frozen spec. With no *source_dir* a relative path is read from the working directory. *what* names the declaring slot in the error a missing file raises, which lists the places tried.
+    An absolute path is taken as written. A relative one is read from *source_dir*, the directory of the experiment or network file the dataset is part of (also for a dataset that file brings in by ``!include`` from elsewhere), and when the file is not there from the root of the study that directory belongs to (:func:`tvbo.specify.sources.study_layout.study_root`), so a study names the lists it keeps by their place in the study and a kit names its own copies by their place beside its frozen spec. With no *source_dir* a relative path is read from the working directory. A file git-annex holds as a link keeps its name in the dataset (:func:`tvbo.specify.sources.files.placed`), since that of the file in its store is a checksum. *what* names the declaring slot in the error a missing file raises, which lists the places tried.
     """
     given = Path(str(path))
     places = [given]
@@ -168,7 +291,7 @@ def declared_file(path, source_dir=None, *, what: str) -> Path:
             places.append(Path(study_root(source_dir)) / given)
         except (StopIteration, LookupError, OSError):
             pass
-    places = list(dict.fromkeys(place.resolve() for place in places))
+    places = list(dict.fromkeys(placed(place) for place in places))
     for place in places:
         if place.is_file():
             return place
@@ -190,7 +313,7 @@ def _read_once(path: Path, reader, *key, also: tuple = ()):
 def _read_listing(path: Path) -> dict:
     """The subjects the list file at *path* names, as ``{subject id: Subject}`` in the file's order.
 
-    By suffix the file holds what a recipe would state in the slot (:data:`RECORD_SUFFIXES`, parsed by the recipe loader, so an ``!include`` of the same file gives the same entries), a table read by its ``participant_id`` column (:data:`TABLE_SUFFIXES`), or one identifier per line, blank lines and lines starting with ``#`` skipped. The entries are built the way a dataset builds its ``subjects``. An identifier listed twice raises with a count, and no error repeats an entry.
+    By suffix the file holds what a recipe would state in the slot (:data:`RECORD_SUFFIXES`, parsed by the recipe loader, so an ``!include`` of the same file gives the same entries), a table read by its ``participant_id`` column and its ``species`` column where it has one (:data:`TABLE_SUFFIXES`), or one identifier per line, blank lines and lines starting with ``#`` skipped. The entries are built the way a dataset builds its ``subjects``. An identifier listed twice raises with a count, and no error repeats an entry.
     """
     import copy
 
@@ -202,7 +325,13 @@ def _read_listing(path: Path) -> dict:
 
         content = copy.deepcopy(yaml_loader.strip_envelope(yaml_loader.load_as_dict(path)))
     elif suffix in TABLE_SUFFIXES:
-        content = [participant for _, participant, _ in read_table(path)[1]]
+        header, rows = read_table(path)
+        where = header.index("species") if "species" in header else None
+        content = []
+        for _, participant, row in rows:
+            species = row[where].strip() if where is not None and len(row) > where else ""
+            stated = species.lower() not in MISSING_CELLS
+            content.append({"subject_id": participant, "species": species} if stated else participant)
     else:
         lines = (line.strip() for line in path.read_text(encoding="utf-8-sig").splitlines())
         content = [line for line in lines if line and not line.startswith("#")]
@@ -293,6 +422,32 @@ def phenotype_measure(path, measure: str) -> tuple[list[str], list[float]]:
     return list(subjects), list(values)
 
 
+def _rule_table(dataset, cohort, source_dir) -> Path:
+    """The phenotype table the ``rule`` of *cohort* reads its measure from: its own, or that of *dataset*."""
+    rule, cid = slot_of(cohort, "rule"), str(slot_of(cohort, "cohort_id"))
+    table = slot_of(rule, "phenotype_file") or slot_of(dataset, "phenotype_file")
+    if not table:
+        raise ValueError(
+            f"cohort {cid!r} is admitted by a rule on {str(slot_of(rule, 'measure'))!r}, and neither the rule nor the dataset {slot_of(dataset, 'dataset_id')!r} names a `phenotype_file` to read it from."
+        )
+    return declared_file(table, source_dir, what=f"cohort {cid!r}: `phenotype_file`")
+
+
+def phenotype_tables(dataset, cohort, source_dir=None) -> list[Path]:
+    """The files a ``rule`` admits the members of *cohort* from: the phenotype table it reads, with the companion that holds a sidecar's values, and those of the cohort it splits (``of``) in turn. None for a cohort whose members are listed.
+
+    Raises:
+        FileNotFoundError: A table is not here.
+    """
+    unread = {str(slot_of(c, "cohort_id", key)): c for key, c in keyed_items(slot_of(dataset, "cohorts"), "cohorts")}
+    files: dict[Path, None] = {}
+    while cohort is not None and (rule := slot_of(cohort, "rule")) is not None:
+        table = _rule_table(dataset, cohort, source_dir)
+        files |= dict.fromkeys([table, *(sidecar_companions(table) if table.suffix.lower() in RECORD_SUFFIXES else ())])
+        cohort = unread.pop(str(slot_of(rule, "of")), None)
+    return list(files)
+
+
 def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
     """The members a cohort's ``rule`` admits (``CohortRule``): the candidates whose value of the rule's measure falls in the group it names.
 
@@ -311,12 +466,7 @@ def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
         raise ValueError(
             f"cohort {cid!r}: its rule asks for group {group} of {n_groups}; groups are counted from 1 to `n_groups`."
         )
-    table = slot_of(rule, "phenotype_file") or slot_of(dataset, "phenotype_file")
-    if not table:
-        raise ValueError(
-            f"cohort {cid!r} is admitted by a rule on {measure!r}, and neither the rule nor the dataset {owner!r} names a `phenotype_file` to read it from."
-        )
-    path = declared_file(table, source_dir, what=f"cohort {cid!r}: `phenotype_file`")
+    path = _rule_table(dataset, cohort, source_dir)
     try:
         subjects, values = phenotype_measure(path, measure)
     except ValueError as exc:
