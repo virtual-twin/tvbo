@@ -3,7 +3,7 @@
 import jax.numpy as jnp
 import jax.scipy as jsp
 
-from tvbo.specify.elaboration.connections import FORMER_WEIGHT_NAMES, LENGTH_TARGETS, is_delay_name, transform_target
+from tvbo.specify.elaboration.connections import UNDECLARED_NAMES, is_delay_name, transform_target
 from tvbo.specify.elaboration.transforms import edge_symbols, plain, runtime_env, sourced_arguments
 from tvbo.specify.elaboration.trials import realised_trial, trial_seed
 from tvbo.specify.equations.text import mathematical_values
@@ -42,7 +42,7 @@ class Transforms:
     def transforms_for(self, target: str):
         """The declared `transforms:` that retarget *target*, in declaration order.
 
-        The one place the target name is matched, through the names `matrix` resolves the matrix itself by (:meth:`_matrix_names`), so a transform on ``weight`` and one on the edge ``primary_weight`` names both apply to the weights, and `matrix("weight")` and `matrix` of that edge cannot disagree about whether a transform applies. A transform aimed at a name a weight is often given and no layer of this network has (:data:`FORMER_WEIGHT_NAMES`) is refused naming it, since it would apply to nothing. Both the runtime and the emitters that inline a transform into a generated script select through this.
+        The one place the target name is matched, through the names `matrix` resolves the matrix itself by (:meth:`_matrix_names`), so a transform on ``weight`` and one on the edge ``primary_weight`` names both apply to the weights, and `matrix("weight")` and `matrix` of that edge cannot disagree about whether a transform applies. A transform aimed at a name the weights or the lengths are often given and no layer of this network has (:data:`UNDECLARED_NAMES`) is refused naming it, since it would apply to nothing. Both the runtime and the emitters that inline a transform into a generated script select through this.
 
         Args:
             target: Edge property a transform retargets, e.g. `"weight"` or `"length"`.
@@ -50,14 +50,17 @@ class Transforms:
         Returns:
             List of `Function` transforms declared against *target*.
         """
-        unheld = set(FORMER_WEIGHT_NAMES) - {str(n).lower() for n in self.matrix_names}
-        unheld -= {str(getattr(e, "label", "") or "").lower() for e in self.edges or []}
+        held = {str(n).lower() for n in self.matrix_names} | {
+            str(getattr(e, "label", "") or "").lower() for e in self.edges or []
+        }
+        unheld = {name: layer for layer, names in UNDECLARED_NAMES.items() for name in names if name not in held}
         aimed = [str(transform_target(t)) for t in self.transforms or []]
         stray = next((name for name in aimed if name.lower() in unheld), None)
         if stray is not None:
+            layer = unheld[stray.lower()]
             raise ValueError(
-                f"A transform of this network is aimed at {stray!r}, which no layer of it is: the weights are the 'weight' edge, or the edge "
-                f"`primary_weight` names. Aim it at the weights with `name: weight`, or, for a transform after the first, a name of its own and `output: weight`."
+                f"A transform of this network is aimed at {stray!r}, which no layer of it is: the {layer}s are the {layer!r} edge, or the edge "
+                f"`primary_{layer}` names. Aim it at the {layer}s with `name: {layer}`, or, for a transform after the first, a name of its own and `output: {layer}`."
             )
         names = self._matrix_names(target)
         return [t for t in (self.transforms or []) if str(transform_target(t)).lower() in names]
@@ -144,7 +147,7 @@ class Transforms:
         held = None
         for transform in self.transforms:
             target = edge_label(transform_target(transform)) or transform_target(transform)
-            if target is None or str(target).lower() in FORMER_WEIGHT_NAMES:
+            if target is None or any(str(target).lower() in names for names in UNDECLARED_NAMES.values()):
                 continue
             names = self.layer_names(target)
             if "weight" in names:
@@ -188,8 +191,8 @@ class Transforms:
                     kwargs.setdefault("network", self)
                 # Inject L only when asked. For a length-target transform ``M`` IS the lengths, so use it directly — reading ``self.lengths_matrix`` here would re-enter this same transform (infinite recursion).
                 if "L" in sig.parameters:
-                    _is_length = transform_target(func) in LENGTH_TARGETS
-                    kwargs.setdefault("L", M if _is_length else self.lengths_matrix)
+                    of_lengths = "length" in self.layer_names(transform_target(func))
+                    kwargs.setdefault("L", M if of_lengths else self.lengths_matrix)
                 if "dt" in sig.parameters and "dt" not in kwargs and is_delay_name(transform_target(func)):
                     kwargs["dt"] = self._integration_step(dt)
                 with precision_of(M):

@@ -275,7 +275,7 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
             if name in sourced:
                 return f"_network_datum({name!r})"
             label = edge_label(name) or name
-            kit_label = "weight" if str(label).lower() in weight_names else label
+            kit_label = next((layer for layer in _KIT_EDGE_ARRAYS if layer in network.layer_names(label)), label)
             source = _KIT_EDGE_ARRAYS.get(kit_label)
             if source is not None:
                 labels_used.add(kit_label)
