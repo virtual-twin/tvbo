@@ -15,8 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = ROOT / "CHANGELOG.md"
 FRAGMENTS = ROOT / "changelog.d"
-SECTIONS = ("added", "changed", "deprecated", "removed", "fixed", "security")
-"""The sections a fragment files its entries under, in the order a release prints them (Keep a Changelog)."""
+SECTIONS = ("highlights", "added", "changed", "deprecated", "removed", "fixed", "security")
+"""The sections a fragment files its entries under, in the order a release prints them: what a reader should know first, then those of Keep a Changelog."""
 UNRELEASED = "## Unreleased"
 
 
