@@ -661,13 +661,14 @@ def record_heterogeneous(experiment, *, dynamics_lib=None, seed=None, **kwargs) 
     from tvboptim.experimental.network_dynamics import prepare
 
     from tvbo.specify.datamodel import Backend
-    from tvbo.specify.elaboration.features import refuse_unsupported
+    from tvbo.specify.elaboration.features import refuse_unperformed, refuse_unsupported
     from tvbo.specify.elaboration.starts import StartKind
     from tvbo.specify.elaboration.stimuli import write_out_stimuli
 
     experiment = write_out_stimuli(experiment)
     unavailable = {*StartKind, "Observations", "Stimuli", "ExperimentEvents"}
     refuse_unsupported(experiment, "heterogeneous tvboptim", supports=set(Backend.of("tvboptim").supports) - unavailable)
+    refuse_unperformed(experiment, "heterogeneous tvboptim")
     adapter = TvboptimAdapter(experiment)
     network = experiment.network
     lib = dynamics_lib if dynamics_lib is not None else adapter.build_dynamics_dict()

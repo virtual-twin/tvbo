@@ -5,6 +5,7 @@ import pytest
 
 pytest.importorskip("tvb")
 
+from tvb.datatypes.equations import FirstOrderVolterra, Gamma
 from tvb.simulator.monitors import Bold
 
 from tvbo import SimulationExperiment
@@ -22,10 +23,11 @@ def _run(**observations):
     ).run("jax")
 
 
-def test_the_bold_of_jax_is_tvbs():
-    result = _run(BOLD_TVB={"iri": "tvbo:observation_models/bold_tvb", "period": PERIOD})
+@pytest.mark.parametrize(("declared", "kernel"), [("bold_tvb", FirstOrderVolterra), ("bold_gamma", Gamma)])
+def test_the_bold_of_jax_is_tvbs(declared, kernel):
+    result = _run(BOLD={"iri": f"tvbo:observation_models/{declared}", "period": PERIOD})
     states = np.asarray(_run().integration.data, dtype=float)
-    monitor = Bold(period=PERIOD)
+    monitor = Bold(period=PERIOD, hrf_kernel=kernel())
     monitor.voi, monitor.dt, monitor.istep = np.arange(states.shape[1]), DT, round(PERIOD / DT)
     monitor.compute_hrf()
     sample = (states.shape[1], 1, 1)
@@ -33,7 +35,7 @@ def test_the_bold_of_jax_is_tvbs():
     monitor._stock = np.zeros((monitor._stock_steps, *sample))
     recorded = [monitor.sample(step, state.reshape(sample)) for step, state in enumerate(states, start=1)]
     expected = np.array([sampled[1].ravel() for sampled in recorded if sampled is not None])
-    np.testing.assert_allclose(np.asarray(result.observations["BOLD_TVB"].data).reshape(expected.shape), expected, rtol=1e-6)
+    np.testing.assert_allclose(np.asarray(result.observations["BOLD"].data).reshape(expected.shape), expected, rtol=1e-6)
 
 
 @pytest.mark.parametrize("order", [("tvb", "double_exponential"), ("double_exponential", "tvb")])
