@@ -1776,7 +1776,7 @@ classes:
         description: "The parcellation the layer's per-region values are placed through, BY LABEL — a per-region array ordered differently would otherwise paint every region with its neighbour's number and still look like a brain."
       surface_atlas:
         range: string
-        description: "The atlas to read vertex labels from, where it differs from the one the values are keyed by."
+        description: "The atlas to read vertex labels and parcel colours from, where it differs from the one the values are keyed by: a templateflow atlas (`Destrieux2009`), or a GIFTI label file (`.label.gii`) of the drawn hemisphere, for a parcellation templateflow does not carry."
       mask:
         range: string
         description: "A per-vertex 0/1 file. Vertices OUTSIDE it — a medial wall — are drawn grey and kept out of the colour range rather than coloured as zeros."

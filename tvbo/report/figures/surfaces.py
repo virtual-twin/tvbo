@@ -259,7 +259,7 @@ def surface_panel(fig, ax, ctx):
         vertex_parcels, parcel_of = _surface_parcellation(
             str(opts["atlas"]),
             base,
-            str(opts.get("surface_atlas", "Desikan2006")),
+            _atlas_source(opts, base),
             str(opts.get("template", "fsaverage")),
             str(opts.get("density", "164k")),
             str(opts.get("hemi", "lh")),
@@ -312,7 +312,7 @@ def surface_panel(fig, ax, ctx):
                 "surface panel: `color: atlas` paints each vertex in its parcel's colour, so it is refused beside `markers`, which draws the mesh flat under its dots, and beside `shading: smooth`, which splits the faces into vertices no parcel is given."
             )
         atlas_mesh = (
-            str(opts.get("surface_atlas", "Desikan2006")),
+            _atlas_source(opts, base),
             str(opts.get("template", "fsaverage")),
             str(opts.get("density", "164k")),
             str(opts.get("hemi", "lh")),
@@ -323,9 +323,10 @@ def surface_panel(fig, ax, ctx):
             raise ValueError(
                 f"surface panel: `color: atlas` paints {len(vertex_parcels)} parcellated vertices but the mesh has {len(verts)}; `template:`, `density:` and `hemi:` must name the mesh the panel draws."
             )
+        shift = 1 - vertex_parcels.min()  # bsplot leaves the faces of parcel 0 undrawn
         parcels = {
-            "parcel": vertex_parcels,
-            "parcel_cmap": {p: colours.get(p, _NO_PARCEL) for p in _np.unique(vertex_parcels).tolist()},
+            "parcel": vertex_parcels + shift,
+            "parcel_cmap": {p + shift: colours.get(p, _NO_PARCEL) for p in _np.unique(vertex_parcels).tolist()},
             "filled_parcels": True,
         }
 
@@ -567,16 +568,46 @@ def _sides(hemi: str) -> tuple[tuple[str, int], ...]:
     return tuple((side, offset * _SIDE_STRIDE) for offset, side in enumerate(names))
 
 
+def _atlas_source(opts: dict, base) -> str:
+    """What a panel's ``surface_atlas`` names: the path of a GIFTI label file, resolved like the panel's other files, or a templateflow atlas."""
+    atlas = str(opts.get("surface_atlas", "Desikan2006"))
+    return str(resolve_path(atlas, base)) if atlas.endswith(".gii") else atlas
+
+
+def _label_file(path: str):
+    """``(vertex_labels, names, colours)`` of a GIFTI label file, row *k* of the names and of the RGBA colours for label *k*, as bsplot returns them for a templateflow atlas. A label without a colour, and a key the table skips, is transparent black, and a colour without an alpha is opaque."""
+    import nibabel as nib
+    import numpy as _np
+
+    def rgba(label):
+        *rgb, alpha = label.rgba
+        return (0.0, 0.0, 0.0, 0.0) if None in rgb else (*rgb, 1.0 if alpha is None else alpha)
+
+    image = nib.load(path)
+    table = {label.key: label for label in image.labeltable.labels}
+    keys = range(max(table) + 1)
+    names = [table[k].label if k in table else "" for k in keys]
+    colours = _np.array([rgba(table[k]) if k in table else (0.0, 0.0, 0.0, 0.0) for k in keys])
+    return _np.ravel(image.darrays[0].data).astype(int), names, colours
+
+
 @functools.cache
 def _surface_atlas(surface_atlas: str, template: str, density: str, hemi: str):
-    """``(vertex_parcels, {parcel: (side, region)})`` of a templateflow surface atlas over one hemisphere or both: a parcel id per vertex and the region each id stands for, numbered as :func:`_sides` states."""
+    """``(vertex_parcels, {parcel: (side, region)})`` of a surface atlas over one hemisphere or both: a parcel id per vertex and the region each id stands for, numbered as :func:`_sides` states."""
     import bsplot
     import numpy as _np
 
+    from_file = surface_atlas.endswith(".gii")
+    if hemi == "both" and from_file:
+        raise ValueError(
+            f"surface panel: the label file {surface_atlas!r} labels one hemisphere, so it cannot colour `hemi: both`."
+        )
     parts, regions = [], {}
     for side, first in _sides(hemi):
-        vertex_labels, region_names = bsplot.load_atlas_labels(
-            atlas=surface_atlas, hemi=side, template=template, density=density
+        vertex_labels, region_names = (
+            _label_file(surface_atlas)[:2]
+            if from_file
+            else bsplot.load_atlas_labels(atlas=surface_atlas, hemi=side, template=template, density=density)
         )
         parts.append(_np.asarray(vertex_labels) + first)
         regions.update({first + index: (side, str(region)) for index, region in enumerate(region_names)})
@@ -585,15 +616,19 @@ def _surface_atlas(surface_atlas: str, template: str, density: str, hemi: str):
 
 @functools.cache
 def _surface_atlas_colours(surface_atlas: str, template: str, density: str, hemi: str) -> dict:
-    """``{parcel: rgba}``, the colour the surface atlas's own label table gives each parcel :func:`_surface_atlas` numbers; read apart from the labels, so placing a value by name needs no colour table."""
+    """``{parcel: rgba}``, the colour the surface atlas's own label table gives each parcel :func:`_surface_atlas` numbers, without the unlabelled vertices' label 0 and the labels the table gives no colour, which are transparent there; read apart from the labels, so placing a value by name needs no colour table."""
     import bsplot
+
+    def table(side):
+        if surface_atlas.endswith(".gii"):
+            return _label_file(surface_atlas)[2]
+        return bsplot.load_atlas_colors(atlas=surface_atlas, hemi=side, template=template, density=density)
 
     return {
         first + index: tuple(float(c) for c in rgba)
         for side, first in _sides(hemi)
-        for index, rgba in enumerate(
-            bsplot.load_atlas_colors(atlas=surface_atlas, hemi=side, template=template, density=density)
-        )
+        for index, rgba in enumerate(table(side))
+        if index and rgba[3] > 0
     }
 
 
