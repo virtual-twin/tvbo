@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from tvbo.run.axes import SUBJECT_AXIS
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.workflow.engines import ENGINES
 from tvbo.run.workflow.kit.files import bundle_dataset, stage_reference_containers
@@ -39,13 +40,18 @@ def slurm_script(plan, name: str = "run.sbatch.mako", **frozen) -> str:
     return render_kit_template(name, plan=plan, block=plan.engine_block, **frozen)
 
 
-def _refuse_fanned_parameters(plan) -> None:
-    """Refuse a sweep that asks for a job per cell (``distribute.workflow``), which a Slurm array cannot give: it cuts the sweep into shards and each runs vectorised, so an observation computed on the host, once per cell, would be traced inside the vmap."""
+def _refuse_fanned_axes(plan) -> None:
+    """Refuse a sweep that runs one job per cell, which a Slurm array cannot give: it cuts the sweep into shards and each runs vectorised. An axis the backend does not vectorise needs a job per cell, and so does a parameter ``distribute.workflow`` names, for an observation computed on the host once per cell would be traced inside the vmap."""
     asked = set((plan.workflow_spec.get("distribute") or {}).get("workflow") or [])
-    fanned = [ax.parameter for ax in plan.workflow_axes if ax.kind == "parameters" and {ax.parameter, ax.name} & asked]
+    fanned = [
+        ax.parameter
+        for ax in plan.workflow_axes
+        if ax.parameter != SUBJECT_AXIS
+        and (not plan.backend.can_vectorize(ax.kind) or (ax.kind == "parameters" and {ax.parameter, ax.name} & asked))
+    ]
     if fanned:
         raise StudyRunError(
-            f"Experiment {plan.experiment_key!r} declares distribute.workflow over parameter axis(es) [{', '.join(fanned)}]: a per-cell fan-out the slurm emitter cannot serve — it shards + vectorizes, so a non-jittable per-cell observation (e.g. a host wave metric) traces inside the vmap and crashes. Emit with `tvbo workflow snakemake` or `tvbo workflow nextflow` (one --pin per cell)."
+            f"Experiment {plan.experiment_key!r} runs one job per cell of {', '.join(fanned)}, because the {plan.backend.key} backend does not vectorize it or distribute.workflow names it, and a slurm array only shards a sweep the backend vectorizes. Emit with `tvbo workflow snakemake` or `tvbo workflow nextflow` (one --pin per cell)."
         )
 
 
@@ -89,7 +95,7 @@ def write_slurm_kit(plan, experiment, out_dir: Path, bundle_select: dict | None 
           data/<dataset_id>/    # the dataset files the experiment reads
           README.md             # where it comes from and how to run it
     """
-    _refuse_fanned_parameters(plan)
+    _refuse_fanned_axes(plan)
     networks = networks_parameters_read(experiment)
     refuse_network_references(experiment, networks)
     for folder in ("scripts", "spec"):

@@ -15,7 +15,7 @@ from tvbo.run.workflow.outputs import cohort_file_names
 from tvbo.run.workflow.placement import place_axes, read_cells, refuse_whole_run_placement
 from tvbo.run.workflow.resources import gpu_where_asked
 from tvbo.specify.datamodel import Backend
-from tvbo.specify.elaboration.features import effective_backend, refuse_unoffered_method
+from tvbo.specify.elaboration.features import TASKS, effective_backend, refuse_unoffered_method, refuse_unperformed
 from tvbo.specify.elaboration.references import experiment_key, refuse_per_subject_reads_on_device, result_dependencies
 from tvbo.specify.records import deep_merge
 from tvbo.specify.sources.study_layout import relpath
@@ -288,6 +288,7 @@ def plan(
         refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []), backend)
     else:
         refuse_unoffered_method(experiment, bk.key)
+        refuse_unperformed(experiment, bk.key, [owner for owner in TASKS if owner != "explorations"])
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)
     if unsized:

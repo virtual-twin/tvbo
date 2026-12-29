@@ -95,7 +95,7 @@ When the experiment carries one or more `Exploration`s, `--slurm-chunk` lets a s
 
 ```bash
 # Array task 3 out of 16 — runs cells where j % 16 == 3
-tvbo run experiment:Sweep --backend jax --slurm-chunk 3/16 -o ./out
+tvbo run experiment:Sweep --backend tvboptim --slurm-chunk 3/16 -o ./out
 ```
 
 Internally, the planner enumerates the cartesian product of all exploration axes and skips cells whose index mod `N` is not equal to `i`. Each cell is written to `<out_dir>/cell_<j:06d>/`. This is what the workflow templates emit by default for Slurm.

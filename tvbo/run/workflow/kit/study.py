@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from tvbo.run.analysis.digests import networks_read_once, tree_files
+from tvbo.run.axes import SUBJECT_AXIS
 from tvbo.run.requirements import kit_requirements
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.recording import study_id
@@ -272,10 +273,11 @@ class StudyKit:
     @staticmethod
     def _refuse_ungatherable(experiment, plan, rule: dict) -> None:
         """Refuse a sweep whose jobs cannot be gathered into what one run of it writes. A whole-run cell is the experiment pinned on its point, every other sweep of it whole, as a local run has it."""
-        reason = unsplittable(experiment) if gathers(rule) and not rule["whole_run"] else None
+        fanned_whole = not plan.vectorize_axes and any(ax.parameter != SUBJECT_AXIS for ax in plan.workflow_axes)
+        reason = unsplittable(experiment) if not rule["whole_run"] and (fanned_whole or gathers(rule)) else None
         if reason:
             raise StudyRunError(
-                f"experiment {rule['key']}: the kit fans {', '.join(ax.parameter for ax in plan.workflow_axes)} while the rest of the sweep runs inside each job, but {reason}, so the jobs cannot be gathered into what a run of the whole sweep writes. Vectorise every axis, or split the experiment."
+                f"experiment {rule['key']}: the kit fans {', '.join(ax.parameter for ax in plan.workflow_axes)} into jobs of their own, but {reason}, so the jobs would not write what a run of the whole sweep writes. Vectorise every axis on a backend that can, such as tvboptim, or split the experiment."
             )
 
     # ── the analyses and what is read ────────────────────────────────────

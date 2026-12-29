@@ -191,6 +191,10 @@ enums:
                 description: "Evaluation of a model over a grid or sample of parameter values."
             GradientBasedOptimization:
                 description: "Fitting of parameters by gradients of a loss through the simulation."
+            ParameterTuning:
+                description: "Repeated update of a parameter from what the running simulation records, until it holds a target."
+            BayesianInference:
+                description: "Estimation of the posterior distribution of parameters given data."
             ConductionSpeedInference:
                 description: "Gradient-based optimisation or exploration of conduction speed or per-edge conduction delays."
             CouplingDependentAuxiliaryRecording:
@@ -275,6 +279,12 @@ enums:
                 description: "a coupling that reads delayed states"
             DeclaredDelays:
                 description: "delays the network declares itself, by a layer of delays or a transform on one"
+            ParetoSearch:
+                description: "an adaptive multi-objective search of the parameter space (`strategy: nsga2`)"
+            AdiabaticScan:
+                description: "a sweep whose parameter changes slowly within one run (`strategy: adiabatic_scan`)"
+            ParameterRamp:
+                description: "a sweep whose listed values are applied in turn within one run, each from the state the one before it left (`strategy: continuation`)"
             RunTiming:
                 description: "the timing record `execution.timing` declares"
             ParameterStartNode:

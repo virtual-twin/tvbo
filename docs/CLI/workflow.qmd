@@ -213,10 +213,10 @@ tvbo workflow backends --json
 Sample row:
 
 ```text
-jax  (JAX)
-  performs  : ODEIntegration, SDEIntegration, ParameterExploration, GradientBasedOptimization
-  supports  : Autodiff, JITCompilation, GPUSupport, VectorizedRNG, CodeGeneration, Stimuli, ExperimentEvents, ModelEvents
-  vectorizes: parameters, initial_conditions, noise_seed
+pyrates  (PyRates)
+  performs  : ODEIntegration, DDEIntegration, ParameterExploration
+  supports  : CodeGeneration, NetworkXTopology, DelayHistoryBuffer, NetworkSimulation, MixedDynamics, NodeValues, DelayedCoupling, DeclaredDelays
+  vectorizes: parameters
 ```
 
 ## How the plan is built

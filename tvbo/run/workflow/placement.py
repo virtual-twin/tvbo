@@ -6,7 +6,7 @@ from typing import Any
 
 from tvbo.run.axes import SUBJECT_AXIS, SweepAxis
 from tvbo.run.workflow.config import engine_resources
-from tvbo.specify.elaboration.features import effective_backend, refuse_unoffered_method
+from tvbo.specify.elaboration.features import effective_backend, refuse_unoffered_method, refuse_unperformed
 
 
 def refuse_whole_run_placement(
@@ -86,7 +86,7 @@ def read_cells(
     """Build each whole-run cell of *experiment* once (:func:`tvbo.run.cells.built_cells`), so every cell is built before a kit is emitted, and keep of it only what the kit reads, each copy dropped once read: ``(wildcard, {label: block})`` where an axis among *axes* sets the cells' ``execution.accelerator``, the wildcard of the axis that decides it (:func:`tvbo.run.cells.axis_setting`), an axis over the whole ``execution`` record among them, and for each of its labels as a kit spells it (:func:`tvbo.run.cells.label_text`) the block of *engine* under the workflow *spec* (:func:`engine_resources`) the cell built there takes, else ``None``; and, where an axis can change the network (:func:`tvbo.run.cells.reaches_network`), ``(pins, network)`` for each cell, the network it builds (:func:`tvbo.run.cells.built_network`), which the kit compares with the one its frozen spec builds (:func:`tvbo.run.cells.refuse_kit_cells`), after reading the network the experiment builds pinned at no cell (:func:`tvbo.run.cells.unpinned_network`), else none.
 
     Raises:
-        ValueError: A cell cannot be built or read, or declares a method that *backend*, or without one the backend the cell itself resolves, does not integrate by (:func:`tvbo.specify.elaboration.features.refuse_unoffered_method`), naming it, or the network an axis can change cannot be read.
+        ValueError: A cell cannot be built or read, or declares a method that *backend*, or without one the backend the cell itself resolves, does not integrate by (:func:`tvbo.specify.elaboration.features.refuse_unoffered_method`), naming it, a cell declares what that backend leaves out (:func:`tvbo.specify.elaboration.features.refuse_unperformed`), or the network an axis can change cannot be read.
     """
     from tvbo.run.cells import axis_setting, built_cells, built_network, label_text, reaches_network, unpinned_network
 
@@ -97,7 +97,9 @@ def read_cells(
         unpinned_network(experiment, reaching[0])
 
     def read(run):
-        refuse_unoffered_method(run, effective_backend(run, backend))
+        ran_by = effective_backend(run, backend)
+        refuse_unoffered_method(run, ran_by)
+        refuse_unperformed(run, ran_by)
         return engine_resources(spec, engine, run) if deciding else None, built_network(run) if reaching else None
 
     blocks, networks = {}, []
