@@ -119,9 +119,9 @@ def _experiment(weights, lengths=None, delay=None, transforms=None, edge_delay=N
     return exp
 
 
-def _run(exp):
+def _run(exp, backend="tvboptim"):
     """The integrated state as ``(time, node)``, its first row the state after one step."""
-    return np.asarray(exp.run(format="tvboptim").integration.data).reshape(-1, N)
+    return np.asarray(exp.run(format=backend).integration.data).reshape(-1, N)
 
 
 def _by_length(weights, steps):
@@ -192,6 +192,12 @@ def test_an_edge_delayed_by_no_step_reads_the_current_state(carrier, path):
     else:
         exp = _experiment(weights, steps * SPEED * DT, **_declared(carrier, steps)[0])
     np.testing.assert_allclose(_run(exp), _euler(weights, shorter), rtol=0, atol=1e-12)
+
+
+def test_jax_reads_the_delays_stated_on_the_edges():
+    weights, steps = _connectome()
+    run = _run(_experiment(weights, edge_delay=(steps - 1).clip(0) * DT), "jax")
+    np.testing.assert_allclose(run, _euler(weights, (steps - 1).clip(0)), rtol=0, atol=1e-6)
 
 
 @pytest.mark.parametrize("form", FORMS)

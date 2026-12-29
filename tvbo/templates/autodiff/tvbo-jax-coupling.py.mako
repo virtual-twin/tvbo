@@ -31,10 +31,10 @@ if _has_coupling:
 %>
 
 % if not _has_coupling:
-def cfun(weights, history, current_state, p, delay_indices, t):
+def cfun(weights, history, current_state, p, delay_indices):
     return jnp.zeros_like(current_state[0])
 % else:
-def cfun(weights, history, current_state, p, delay_indices, t):
+def cfun(weights, history, current_state, p, delay_indices):
     n_node = weights.shape[0]
 ## Unconditional emission yields the bare `= p.` for a coupling with no parameters.
 % if coupling_param_names:
@@ -50,11 +50,7 @@ def cfun(weights, history, current_state, p, delay_indices, t):
     x_j = jnp.array([
 % for cvar_idx, name in enumerate(cvar_names):
     % if has_delay:
-        % if small_dt:
-    history[${cvar_idx}, delay_indices[0] + t, delay_indices[1]],
-        % else:
     history[${cvar_idx}, delay_indices[0], delay_indices[1]],
-        % endif
     % else:
         % if not scalar_pre:
     current_state[${_sv_index[name]}, delay_indices[1]],
