@@ -8,7 +8,7 @@ import sympy as sp
 
 from tvbo.specify.elaboration.axis_calls import Calls
 from tvbo.specify.elaboration.axis_labels import Dims, axis_names, broadcast
-from tvbo.specify.elaboration.axis_rules import axes_reader, combines, product_order
+from tvbo.specify.elaboration.axis_rules import ORDER_FREE, axes_reader, by_position, combines, product_order
 from tvbo.specify.equations.text import sympify
 
 
@@ -28,16 +28,17 @@ class PositionalPairing(ValueError):
 def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None = None):
     """*expr* with the operands of each elementwise combination laid on one set of axes by name, as xarray combines labelled arrays, given *env*, the axes of each symbol it reads.
 
-    Where numpy would pair the operands' axes by position otherwise than by name, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are then its operands' together, in the order *env* first names them and any other after them in the order the operands do, and an array whose axes are the trailing axes of those, in their order, is left as it is. A combination whose operands numpy already pairs by name, each operand's axes the trailing axes of the longest's (:func:`broadcast`), is left as it is, so a positional operation after it sees the axes in numpy's order, as is one whose operands' axes cannot be followed and are beside scalars only, and the whole expression where nothing is laid; what laying rebuilds keeps its form, unevaluated. An array read whole as a truth value, an argument or an earlier step standing as a ``Piecewise`` condition or as an operand of a logical combination (``&``, ``|``, ``~``) at any depth, is laid as ``broadcast_axes(...) != 0``, since SymPy takes no call as a truth value.
+    Where numpy would pair the operands' axes by position otherwise than by name, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are then its operands' together, in the order of its widest operand, and an array whose axes are the trailing axes of those, in their order, is left as it is. A combination whose operands numpy already pairs by name, each operand's axes the trailing axes of the longest's (:func:`broadcast`), is left as it is, so a positional operation after it sees the axes in numpy's order, as is one whose operands' axes cannot be followed and are beside scalars only, and the whole expression where nothing is laid; what laying rebuilds keeps its form, unevaluated. An array read whole as a truth value, an argument or an earlier step standing as a ``Piecewise`` condition or as an operand of a logical combination (``&``, ``|``, ``~``) at any depth, is laid as ``broadcast_axes(...) != 0``, since SymPy takes no call as a truth value.
 
     Raises:
         PositionalPairing: An operand whose axes cannot be followed (a primitive with no axis rule, such as ``diag`` or ``squeeze`` without an axis) is combined with one whose axes are known, which numpy would pair by position, naming the two.
-        ValueError: An operand that carries one axis name more than once, as a matrix declared on ``(node, node)`` does, is combined with operands it would be laid beside, since no name tells its axes apart, naming the operand.
+        ValueError: An operand that carries one axis name more than once, as a matrix declared on ``(node, node)`` does, is combined with operands it would be laid beside, since no name tells its axes apart, naming the operand; or a function reads by position (:func:`by_position`) a combination whose operands do not tell the order of its axes, since none carries them all or two carry them in different orders, naming the combination. A whole ``ravel`` whose entries' order does not matter to the function around it (:data:`ORDER_FREE`) is no such reading.
     """
-    order = list(dict.fromkeys(name for axes in env.values() if axes for name in axes))
     axes_of = axes_reader(
         {key: None if axes is None else tuple((name, None) for name in axes) for key, axes in env.items()}, calls
     )
+
+    open_orders = set()
 
     def laid(parts, truths):
         held = [axes_of(part) for part in parts]
@@ -57,8 +58,7 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
                 raise ValueError(
                     f"`{part}` carries the axis name {repeated!r} more than once, {list(axes)}, so laying it by name beside the operands it is combined with cannot tell those axes apart. Give each axis its own name, as `node_i` and `node_j`."
                 )
-        seen = list(dict.fromkeys(name for axes in held for name in axes))
-        to = tuple(sorted(seen, key=lambda name: order.index(name) if name in order else len(order) + seen.index(name)))
+        to = tuple(dict.fromkeys(name for axes in sorted(held, key=len, reverse=True) for name in axes))
         return [lay(part, axes, to, truth) for part, axes, truth in zip(parts, held, truths, strict=True)]
 
     def lay(part, held, to, truth):
@@ -81,19 +81,46 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
         with sp.evaluate(False):
             return func(*args)
 
-    def rewrite(node):
-        if isinstance(node, sp.Piecewise):
-            held = [part for pair in node.args for part in (pair.expr, pair.cond)]
-            parts = laid([rewrite(part) for part in held], _truth_operands(node))
-            return node if _same_parts(parts, held) else built(sp.Piecewise, zip(parts[::2], parts[1::2], strict=True))
+    def leaves_order_open(parts) -> bool:
+        """Whether the operands *parts* of a combination do not tell the order of its axes: none carries them all, or those that do differ in their order or leave it open themselves."""
+        held = [axis_names(axes_of(part) or ()) for part in parts]
+        every = {name for axes in held for name in axes}
+        widest = [(part, axes) for part, axes in zip(parts, held, strict=True) if len(axes) == len(every)]
+        return len({axes for _, axes in widest}) != 1 or any(part in open_orders for part, _ in widest)
+
+    def refuse_position(node, args):
+        """Refuse *node* where it reads by position one of its operands *args* whose order is open."""
+        names = [set(axis_names(axes_of(arg) or ())) for arg in args]
+        apart = node.func.__name__ == "matmul" and names[0].isdisjoint(names[1])
+        read = next((at for at, arg in enumerate(args) if arg in open_orders), None)
+        if read is not None and (apart or by_position(node, axes_of)):
+            raise ValueError(
+                f"`{node}` reads `{node.args[read]}` by position, but the arrays combined there do not tell the order of its axes {sorted(names[read])}. Name the axis the function acts on where it takes one, or give the combination a step of its own that states its axes with `dims:`."
+            )
+
+    def rewrite(node, order_free=False):
+        """*node* with its combinations laid; *order_free* where the function around it does not depend on how a flattened array is numbered."""
         if not node.args or isinstance(node, (sp.Symbol, sp.Indexed)):
             return node
-        args = [rewrite(arg) for arg in node.args]
-        if combines(node, calls):
+        name, piecewise = node.func.__name__, isinstance(node, sp.Piecewise)
+        held = [part for pair in node.args for part in (pair.expr, pair.cond)] if piecewise else node.args
+        args = [rewrite(arg, name in ORDER_FREE) for arg in held]
+        if piecewise or combines(node, calls):
+            is_open = leaves_order_open(args)
             args = laid(args, _truth_operands(node))
-        elif node.func.__name__ == "matmul" and all(held := [axis_names(axes_of(arg) or ()) for arg in args]):
-            args = [lay(arg, axes, to, False) for arg, axes, to in zip(args, held, product_order(*held), strict=True)]
-        return node if _same_parts(args, node.args) else built(node.func, args)
+        else:
+            is_open = any(arg in open_orders for arg in args)
+            if not (order_free and name == "ravel"):
+                refuse_position(node, args)
+            if name == "matmul" and all(axes := [axis_names(axes_of(arg) or ()) for arg in args]):
+                args = [lay(arg, own, to, False) for arg, own, to in zip(args, axes, product_order(*axes), strict=True)]
+        if _same_parts(args, held):
+            out = node
+        else:
+            out = built(node.func, zip(args[::2], args[1::2], strict=True) if piecewise else args)
+        if is_open:
+            open_orders.add(out)
+        return out
 
     return rewrite(sympify(expr))
 

@@ -264,6 +264,46 @@ def test_a_result_whose_axes_are_not_told_needs_dims_where_the_arguments_differ_
     assert _evaluated(rhs, ["pair"], x=GRID, w=TURNED).dims == ("pair",)
 
 
+TIME_NODE = xr.DataArray(np.arange(6.0).reshape(2, 3) ** 2, dims=["time", "node"])
+NODE_TIME = xr.DataArray(np.arange(1.0, 7.0).reshape(3, 2) ** 3, dims=["node", "time"])
+
+
+@pytest.mark.parametrize(
+    "rhs",
+    [
+        "ravel(a * b)",
+        "ravel(mean(a, node) + mean(b, time))",
+        "cumsum(a - b)",
+        "argmax(a * b)",
+        "take(a * b, 4)",
+        "max(cumsum(a * b))",
+        "mean(a * b, 0)",
+    ],
+)
+def test_a_combination_that_leaves_its_order_open_is_not_read_by_position(rhs):
+    """`a` on time and node meets `b` on node and time: neither order is the combination's, so numbering its entries would depend on which is written first, also where the result's own axis is declared."""
+    for given in ({"a": TIME_NODE, "b": NODE_TIME}, {"b": NODE_TIME, "a": TIME_NODE}):
+        with pytest.raises(ValueError, match="do not tell the order of its axes"):
+            _evaluated(rhs, ["cell"], **given)
+
+
+@pytest.mark.parametrize(
+    ("rhs", "reference"),
+    [
+        ("max(ravel(a * b))", lambda a, b: (a * b).max()),
+        ("percentile(ravel(a - b), 25)", lambda a, b: (a - b).quantile(0.25)),
+        ("argmax(a * b, time)", lambda a, b: (a * b).argmax("time")),
+        ("mean(a + b, node)", lambda a, b: (a + b).mean("node")),
+        ("ravel(a * mean(b, time))", lambda a, b: (a * b.mean("time")).transpose("time", "node").values.ravel()),
+    ],
+)
+def test_a_combination_is_read_where_its_order_is_told_or_does_not_matter(rhs, reference):
+    """A named axis, a function that does not depend on the numbering of a flattened array, and an operand that carries every axis of the combination each settle the reading."""
+    for given in ({"a": TIME_NODE, "b": NODE_TIME}, {"b": NODE_TIME, "a": TIME_NODE}):
+        out = _evaluated(rhs, ["cell"] if rhs.startswith("ravel") else None, **given)
+        np.testing.assert_allclose(np.asarray(out), np.asarray(reference(TIME_NODE, NODE_TIME)), rtol=1e-12)
+
+
 @pytest.mark.parametrize("weights", [("trial", "resample"), ("resample", "trial")])
 @pytest.mark.parametrize("series", [("trial", "lag"), ("lag", "trial"), ("point", "trial", "lag")])
 def test_a_matrix_product_sums_over_the_axis_both_operands_name(weights, series):
