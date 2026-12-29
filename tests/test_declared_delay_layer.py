@@ -603,6 +603,18 @@ def test_the_report_states_the_delays_a_run_integrates():
     assert experiment_facts(_declaring(FORMS[1], listed_edges=True))["Delays"] == "1 ms-6 ms, then a transform on `delay`"
 
 
+@pytest.mark.parametrize("delayed", [True, False], ids=["delayed", "undelayed"])
+def test_the_report_states_the_speed_of_a_network_whose_lengths_an_analysis_gives(delayed):
+    """Lengths read through a reference have no values before a run binds it, and the settings of the experiment name the conduction speed all the same, unless no coupling is delayed."""
+    from tvbo.report.document.experiments import settings_sentence
+
+    weights, _ = _connectome()
+    exp = _experiment(weights, edges=[{"label": "length", "used": {"analysis": "mean_length", "output": "mean_length"}}])
+    exp.network.coupling["lin"].delayed = delayed
+    assert exp.network.delay_source() is None
+    assert ("conduction speed 2 mm/ms" in settings_sentence(exp)) is delayed
+
+
 ABSENT = {
     "a misspelt weight": {"name": "wieght", "equation": {"rhs": "wieght / 2"}},
     "a length on a network without tract lengths": {"name": "length", "equation": {"rhs": "length / 2"}},
