@@ -50,8 +50,11 @@ def edge_param(edge, name: str, default=None):
 LENGTH_TARGETS = ("length", "lengths")
 DELAY_TARGETS = ("delay", "delays")
 
-FORMER_WEIGHT_NAMES = ("weights", "sc", "streamlinecount", "streamlinedensity")
-"""Names a weight is often given that tvbo does not read as the weights (register WT1): a network that holds an edge of one of them and neither a ``weight`` edge nor a ``primary_weight`` is refused naming it, and so is a transform aimed at one no layer of the network has, since either would otherwise read as an unconnected network."""
+UNDECLARED_NAMES = {
+    "weight": ("weights", "sc", "sc_weight", "sc_weights", "streamlinecount", "streamlinedensity"),
+    "length": ("sc_length", "sc_lengths", "streamlinelength", "streamline_length", "fiberlength", "fiber_length"),
+}
+"""Names the weights and the tract lengths are often given that tvbo does not read as them (register WT1): a network that holds an edge of one of them, and neither the layer itself nor a ``primary_weight`` or ``primary_length`` that names it, is refused naming the edge, and so is a transform aimed at one no layer of the network has, since either would otherwise read as an unconnected or an undelayed network."""
 
 LENGTH_MEASURES = {"tractlength", "tractlengths", "length", "lengths", "tract_length", "tract_lengths"}
 """The names BEP017 and its readers give the measure of a tract length."""
@@ -101,11 +104,6 @@ def transform_target(func):
     return getattr(func, "output", None) or getattr(func, "name", None)
 
 
-def is_weight_name(name) -> bool:
-    """Whether *name* is ``weight``, the edge a network's weights are read from unless its ``primary_weight`` names another (:meth:`Network._matrix_names`)."""
-    return str(name).lower() == "weight"
-
-
 def is_length_name(name) -> bool:
     """Whether *name* spells the tract-length property."""
     low = str(name).lower()
@@ -120,7 +118,7 @@ def is_delay_name(name) -> bool:
 def alias_group(name) -> tuple:
     """Every spelling of the edge property *name* names, canonical spellings first: the tract length has several, the delay has two, and every other name, ``weight`` among them, is its own.
 
-    The ONE place spellings are grouped. `Network.matrix` resolves a matrix through it and `Network.transforms_for` selects transforms through it, so a lookup and its transform cannot disagree about whether two names mean the same property. Which edge a network's weights are is the network's own declaration (:meth:`Network._matrix_names`).
+    The ONE place spellings are grouped. `Network.matrix` resolves a matrix through it and `Network.transforms_for` selects transforms through it, so a lookup and its transform cannot disagree about whether two names mean the same property. Which edge a network's weights or lengths are is the network's own declaration (:meth:`Network.layer_names`).
     Names are lowercase; callers match source keys case-insensitively.
     """
     if is_length_name(name):

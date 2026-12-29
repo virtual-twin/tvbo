@@ -1502,6 +1502,10 @@ classes:
                 range: string
                 description: >-
                     Name of the edge whose matrix is the network's weights: ``matrix("weight")`` reads it, and a save writes the weights under it. Lets a single Network sidecar bundle several connectivity variants (e.g. band-specific NMF reweightings, distance-modulated SC, shuffled controls) under different edge names while presenting one of them as the weights to consumers (simulators, observation pipelines). Without it the weights are the ``weight`` edge; a network that holds its weights under another name (``sc``, ``weights``) declares that name here, and is refused naming the edge until it does.
+            primary_length:
+                range: string
+                description: >-
+                    Name of the edge whose matrix is the network's tract lengths, as ``primary_weight`` names its weights: ``matrix("length")`` reads it, and a save writes the lengths under it. Without it the lengths are the ``length`` edge, in any spelling BEP017 and its readers give it (``tractLength``, ``tract_lengths``); a network that holds its lengths under another name (``sc_length``) declares that name here, and is refused naming the edge until it does.
             coupling:
                 multivalued: true
                 range: Coupling

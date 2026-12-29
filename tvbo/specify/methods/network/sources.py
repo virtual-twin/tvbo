@@ -342,6 +342,7 @@ class Sources:
             structural_measures=list(self.structural_measures) if self.structural_measures else None,
             observational_measures=list(self.observational_measures) if self.observational_measures else None,
             primary_weight=self.primary_weight,
+            primary_length=self.primary_length,
         )
         for attr in ("nodes", "number_of_nodes"):
             val = getattr(loaded, attr, None)
