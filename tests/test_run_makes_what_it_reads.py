@@ -7,8 +7,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
+from typer.testing import CliRunner
 
 from tvbo import SimulationStudy
+from tvbo.cli import app
 from tvbo.run.analysis.container import container_path
 from tvbo.run.results.io import write_container
 from tvbo.run.study.analyses import run_named_analyses
@@ -135,3 +137,20 @@ def test_a_write_that_is_cut_off_leaves_no_container(tmp_path):
     with pytest.raises(ValueError):
         write_container(xr.Dataset({"x": ("k", np.zeros(2, dtype=[("a", float)]))}), tmp_path / "ana-x_result.h5")
     assert not list(tmp_path.iterdir())
+
+
+def test_a_kit_checks_the_cells_of_an_experiment_whose_network_reads_an_analysis(recipe, tmp_path, tmp_path_factory):
+    """A kit compares the network each cell builds with the one its frozen spec builds, which reads its layers from the results of the authoring study wherever the kit is written."""
+    recipe.write_text(
+        STUDY.replace(
+            "    integration:",
+            "    explorations: {named: {space: {network.label: {explored_values: [a, b]}}, each_cell: run}}\n    integration:",
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "dataset_description.json").write_text('{"Name": "FreshCopy", "BIDSVersion": "1.10.0"}', encoding="utf-8")
+    run_named_analyses(SimulationStudy.from_file(str(recipe)), str(recipe), "halved")
+    said = CliRunner().invoke(
+        app, ["workflow", "snakemake", str(recipe), "-o", str(tmp_path_factory.mktemp("elsewhere") / "kit")]
+    )
+    assert said.exit_code == 0, said.output

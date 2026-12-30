@@ -6,6 +6,7 @@ from pathlib import Path
 
 from tvbo.run.axes import writes_per_subject
 from tvbo.run.study.errors import CELL_ERRORS, StudyRunError
+from tvbo.run.workflow.kit.frozen import authoring_results
 from tvbo.run.workflow.outputs import gathers
 from tvbo.specify.elaboration.references import of_another_study, reference_experiment
 
@@ -105,11 +106,13 @@ def refuse_clashing_rules(exp_plans, kit_analyses: dict, figures) -> None:
 
 
 def refuse_cells_run_otherwise(experiment, frozen: Path, key: str, networks: list) -> None:
-    """Stop the emission where a whole-run cell of *experiment* would run otherwise from the spec the kit froze at *frozen* than from the study's own (:func:`tvbo.run.cells.refuse_kit_cells`), *networks* the network each cell built when its plan built it (:attr:`tvbo.run.workflow.planner.WorkflowPlan.cell_networks`), naming the experiment by its *key*."""
+    """Stop the emission where a whole-run cell of *experiment* would run otherwise from the spec the kit froze at *frozen* than from the study's own (:func:`tvbo.run.cells.refuse_kit_cells`), *networks* the network each cell built when its plan built it (:attr:`tvbo.run.workflow.planner.WorkflowPlan.cell_networks`), naming the experiment by its *key*. A layer the frozen network reads through `used:` is read from the results of the authoring study, as the kit's frozen script reads it (:func:`tvbo.run.workflow.kit.frozen.authoring_results`)."""
     from tvbo.run.cells import refuse_kit_cells
     from tvbo.specify.datamodel import SimulationExperiment
 
     try:
-        refuse_kit_cells(experiment, SimulationExperiment.from_file(frozen), networks)
+        spec = SimulationExperiment.from_file(frozen)
+        spec.bind_network_references(authoring_results(experiment))
+        refuse_kit_cells(experiment, spec, networks)
     except CELL_ERRORS as exc:
         raise StudyRunError(f"experiment {key}: {exc}") from exc

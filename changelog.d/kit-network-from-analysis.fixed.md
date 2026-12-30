@@ -1,0 +1,1 @@
+- **A kit written outside its study is emitted for an experiment that varies its network and reads it from an analysis.** `tvbo workflow` compares the network each cell builds with the one the kit freezes, and looked for what the frozen one reads beside the kit instead of in the results of the study, so it refused the experiment as one whose network cannot be read.
