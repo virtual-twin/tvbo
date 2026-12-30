@@ -48,6 +48,12 @@ def test_a_subject_without_a_shard_is_refused(cohort):
         locate_exp_container(cohort, 30, subject="99")
 
 
+def test_a_source_is_not_looked_for_where_no_results_directory_is_known():
+    """Reading whatever lies below the working directory would take another study's result."""
+    with pytest.raises(FileNotFoundError, match="no results directory is known"):
+        locate_exp_container(None, 30)
+
+
 def test_a_group_source_serves_every_subject(tmp_path):
     """A per-subject fit warm-starts from ONE group fit, which carries no subject entity."""
     (tmp_path / "exp-34_desc-Model_result.h5").write_bytes(b"")

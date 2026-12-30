@@ -154,15 +154,6 @@ def _auto_experiment_panels(result):
                 "title": f"Optimization: {name}",
             }
 
-    if result.algorithms:
-        for name in result.algorithms.keys():
-            key = _next_key()
-            panels[key] = {
-                "kind": "algorithm",
-                "name": name,
-                "title": f"Algorithm: {name}",
-            }
-
     if not panels:
         panels["a"] = {"kind": "integration", "modality": "timeseries", "title": result.name or "Experiment"}
 
@@ -214,13 +205,8 @@ def _render_experiment_panel(experiment, panel, ax, cache, default_run_kwargs=No
 
     if kind == "optimization":
         optimization = _pick_named_result(result.optimizations, panel, "optimization")
-        optimization.plot(ax=ax, **panel.get("plot", {}))
+        optimization.plot(ax=ax, **{"type": "loss", **panel.get("plot", {})})
         return optimization
-
-    if kind == "algorithm":
-        algorithm = _pick_named_result(result.algorithms, panel, "algorithm")
-        algorithm.plot(ax=ax, **panel.get("plot", {}))
-        return algorithm
 
     raise ValueError(f"Unsupported experiment panel kind: {kind!r}")
 

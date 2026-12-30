@@ -9,6 +9,7 @@ Implements the cardinal HPC contract:
 
 from __future__ import annotations
 
+import inspect
 import os
 import shlex
 import shutil
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import typer
+from typer.models import OptionInfo
 
 from tvbo.cli import _common
 from tvbo.common.template_home import use_writable_template_home
@@ -63,6 +65,7 @@ def run(
     ),
     out_dir: Path = typer.Option(
         None,
+        "--output",
         "--out-dir",
         "-o",
         help="Directory to write results into. With a non-local --engine it is also where the workflow kit is written.",
@@ -72,11 +75,13 @@ def run(
         "--results-root",
         help="Directory searched for a sibling run's saved result when this experiment's initial_state.method=from_experiment (state / parameter warm-start), or, with --analysis, for the containers the named analyses read, which must already be there. Defaults to the output dir's parent; set it to point at another run's output — e.g. the group fit's results dir for a per-subject warm-start (Run A → Run B), or the results a workflow rule's upstream rules wrote.",
     ),
-    experiment: str = typer.Option(None, "--experiment", help="When SPEC is a Study, run only this named experiment."),
-    analysis: str = typer.Option(
-        None,
+    experiment: list[str] = typer.Option(
+        [], "--experiment", help=f"When SPEC is a Study, run only this experiment. {_common.SEVERAL}"
+    ),
+    analysis: list[str] = typer.Option(
+        [],
         "--analysis",
-        help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), --parts-from gathers the cells its pins wrote into its sweep, and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.",
+        help=f"When SPEC is a Study, run only this one of its `analyses:` and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), --parts-from gathers the cells its pins wrote into its sweep, and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work. {_common.SEVERAL}",
     ),
     parts_from: Path = typer.Option(
         None,
@@ -212,12 +217,13 @@ def run(
         [],
         "--skip",
         help="When SPEC nests studies, skip these sub-studies by label, at any depth, "
-        "comma-separated/repeatable — their committed figures/results are reused as-is. "
-        "Skipping a study skips the studies it holds.",
+        "their committed figures/results are reused as-is. "
+        f"Skipping a study skips the studies it holds. {_common.SEVERAL}",
     ),
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
+        "-n",
         help="When SPEC nests studies, list the studies, analyses and result keys that "
         "WOULD run (honouring --skip) and emit nothing.",
     ),
@@ -232,28 +238,15 @@ def run(
 ) -> None:
     """Run a SPEC (experiment or study) in the selected backend.
 
-    Resolves *spec* to a `SimulationExperiment` or `SimulationStudy`, executes via *backend* on *engine*, and optionally writes results to `--out-dir`.
+    Resolves *spec* to a `SimulationExperiment` or `SimulationStudy`, executes via *backend* on *engine*, and optionally writes results to `--output`.
     Non-local engines re-emit the run through `tvbo workflow ENGINE` and submit. The run itself is :mod:`tvbo.run.study`; this command turns the flags into its options and its refusals into exit codes.
     """
+    given = _given(locals())
     if engine != "local":
-        if analysis is not None:
+        if dropped := [name for name in given if name not in _KIT_OPTIONS]:
+            hints = "".join(f" {_LOCAL_ONLY[name]}" for name in dropped if name in _LOCAL_ONLY)
             _common.die(
-                f"--analysis is a local-only mode: the workflow kit fans out experiments, "
-                f"so --engine {engine} would run the WHOLE study instead of the named "
-                f"analyses. Re-derive them locally with `tvbo run {spec} --analysis "
-                f"{analysis}`."
-            )
-        if code_module:
-            _common.die(
-                f"--code-module is a local-only flag: the emitted kit decides what its rules import, so --engine {engine} would drop it. Only a Snakemake kit passes the study's figure code_modules to its rules; run locally, or declare the module in a figure's code_modules."
-            )
-        if session is not None:
-            _common.die(
-                f"--session is a local-only flag: a workflow kit fans out one task per subject and none per session, so --engine {engine} would drop it. Run the session locally with `tvbo run {spec} --subject <id> --session {session}`."
-            )
-        if subject_details:
-            _common.die(
-                f"--subject-details is a local-only flag: a kit's jobs save their results without these details, so --engine {engine} would drop it. `tvbo workflow {engine} --subject-details` lets the kit itself carry them."
+                f"--engine {engine} emits a kit and starts it, which does not act on {', '.join(given[name] for name in dropped)}.{hints} State what shapes an experiment in its recipe, or run without --engine."
             )
         _dispatch_to_engine(engine, spec=spec, backend=backend, experiment=experiment, container=container, out_dir=out_dir)
         return
@@ -274,35 +267,19 @@ def run(
     kind, obj = _common.resolve_spec(spec)
     spec = _common.followed_document(spec, obj)
 
-    # Flags that select or reshape SIMULATION work.
-    _sim_flags = [
-        f
-        for f, v in (
-            ("--experiment", experiment),
-            ("--shard", shard),
-            ("--rendered", rendered),
-            ("--limit", limit),
-            ("--subject", subject),
-            ("--session", session),
-            ("--duration", duration),
-            ("--max-iterations", max_iterations),
-            ("--smoke", smoke or None),
-            ("--set", set_ or None),
-        )
-        if v is not None
-    ]
+    simulation = [given[name] for name in _SIMULATION_OPTIONS if name in given]
 
-    if parts_from is not None and analysis is None:
+    if parts_from is not None and not analysis:
         _common.die("--parts-from gathers the cells of an analysis's sweep; name the analysis with --analysis.")
-    runs_tree = not targets and analysis is None and has_nested(obj)
-    tree_only = [f for f, v in (("--skip", skip), ("--dry-run", dry_run), ("--manifest-only", manifest_only)) if v]
+    runs_tree = not targets and not analysis and has_nested(obj)
+    tree_only = [given[name] for name in ("skip", "dry_run", "manifest_only") if name in given]
     if tree_only and not runs_tree:
         # Ignoring --dry-run would run and write everything it was asked only to list.
-        what = "--targets" if targets else "--analysis" if analysis is not None else f"a run of the {kind} {spec}"
+        what = "--targets" if targets else "--analysis" if analysis else f"a run of the {kind} {spec}"
         _common.die(f"{', '.join(tree_only)} only act on a run of a SPEC that nests studies; {what} would ignore them.")
 
     if targets:
-        if kind != "study" or analysis is not None or _sim_flags:
+        if kind != "study" or analysis or simulation:
             _common.die(
                 "--targets scores a study's targets from the containers on disk and runs nothing else; pass it alone with a study SPEC."
             )
@@ -313,19 +290,7 @@ def run(
 
     if runs_tree:
         # A study-of-studies runs every nested study end to end with the recipe's own settings, so any of these would be silently dropped — turning a one-container request into the whole tree, or reporting success for a --save-all that saved record-only.
-        rejected = _sim_flags + [
-            f
-            for f, v in (
-                ("--pin", pin or None),
-                ("--save-all", save_all or None),
-                ("--no-compress", None if compress else True),
-                ("--subject-details", subject_details or None),
-                ("--results-root", results_root),
-                ("--no-analyses", None if analyses else True),
-                ("--code-module", code_module or None),
-            )
-            if v is not None
-        ]
+        rejected = simulation + [given[name] for name in _RUN_OPTIONS if name in given]
         if rejected:
             _common.die(
                 f"{spec} nests studies, so it runs every one of them end to end; "
@@ -344,11 +309,11 @@ def run(
         )
         return
 
-    if analysis is not None:
+    if analysis:
         # Ignoring one would exit 0 having simulated nothing, which a cluster reads as success.
-        if _sim_flags:
+        if simulation:
             _common.die(
-                f"--analysis runs no experiments, so {', '.join(_sim_flags)} would be ignored. Run them as a separate command."
+                f"--analysis runs no experiments, so {', '.join(simulation)} would be ignored. Run them as a separate command."
             )
         if not analyses:
             _common.die("--analysis runs only the named analyses, which --no-analyses would skip; drop one of the two.")
@@ -363,7 +328,7 @@ def run(
         run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins, parts=parts)
         return
 
-    if experiment is not None and kind != "study":
+    if experiment and kind != "study":
         _common.die(f"--experiment selects an experiment of a study; {spec} resolves to a {kind}, so drop --experiment.")
     options = _run_options(
         backend=backend,
@@ -384,7 +349,7 @@ def run(
     )
     import_code_modules(code_module)
     if kind == "study":
-        run_study(obj, spec, out_dir, options=options, experiment=experiment, figures=figures, analyses=analyses)
+        run_study(obj, spec, out_dir, options=options, experiment=experiment or None, figures=figures, analyses=analyses)
         return
     if kind == "experiment":
         run_experiment(obj, spec, out_dir, options=options)
@@ -394,6 +359,36 @@ def run(
 
 
 # Helpers
+
+
+_KIT_OPTIONS = frozenset({"engine", "backend", "experiment", "container", "out_dir"})
+"""The options a run on another engine than ``local`` hands to the kit it emits."""
+
+_SIMULATION_OPTIONS = ("experiment", "shard", "rendered", "limit", "subject", "session", "duration", "max_iterations", "smoke", "set_")  # fmt: skip
+"""The options that select or reshape simulations."""
+
+_RUN_OPTIONS = ("pin", "save_all", "compress", "subject_details", "results_root", "analyses", "code_module")
+"""The options besides those that shape the run of one study or experiment, and none of a study that nests others."""
+
+_LOCAL_ONLY = {
+    "analysis": "A kit runs the whole study, so run the named analyses here.",
+    "code_module": "The kit decides what its rules import, and a Snakemake kit passes them the modules a figure declares under `code_modules:`.",
+    "dry_run": "`tvbo workflow <engine>` emits the kit, and `tvbo workflow submit <kit> --dry-run` shows what it would run.",
+    "session": "A kit fans out one task per subject and none per session.",
+    "subject_details": "`tvbo workflow <engine> --subject-details` lets the kit itself carry them.",
+}
+"""What to do instead, for the options a kit does not act on that have a counterpart."""
+
+
+def _given(values: dict[str, Any]) -> dict[str, str]:
+    """The options of :func:`run` that *values*, its arguments, set to something else than their default, each by its parameter's name and spelled as on the command line."""
+    given = {}
+    for name, parameter in inspect.signature(run).parameters.items():
+        option, value = parameter.default, values[name]
+        if isinstance(option, OptionInfo) and value not in (None, [], option.default):
+            spelled = option.param_decls[0].split("/")
+            given[name] = spelled[-1] if value is False else spelled[0]
+    return given
 
 
 def _run_options(
@@ -463,7 +458,7 @@ def _parse_chunk(s: str) -> tuple[int, int]:
 
 
 def _dispatch_to_engine(
-    engine: str, *, spec: str, backend: str, experiment: str | None, container: str | None, out_dir: Path | None
+    engine: str, *, spec: str, backend: str, experiment: list[str], container: str | None, out_dir: Path | None
 ) -> None:
     """Emit a workflow kit for *engine* and submit/execute it, all in-process.
 
@@ -472,12 +467,9 @@ def _dispatch_to_engine(
     The flags reach the plan as the ``--set`` assignments ``tvbo workflow`` takes: *container* is the image every task runs in, and *out_dir* is the results root, resolved against the directory the command runs in exactly as ``-o`` is for a local run. *out_dir* is also where the kit itself is written.
     """
     from tvbo.cli import workflow as _workflow_cmd
-    from tvbo.run.workflow.engines import ENGINES
-    from tvbo.run.workflow.kit.launch import execute_emitted
+    from tvbo.run.workflow.kit.launch import Submission, execute_emitted
 
-    if engine not in ENGINES:
-        supported = "|".join(ENGINES)
-        _common.die(f"--engine {engine!r} not supported. Use local|{supported}.")
+    submission = Submission(engine)
 
     overrides: list[str] = []
     if container:
@@ -491,7 +483,7 @@ def _dispatch_to_engine(
     )
     if kit_dir is None:
         _common.die("failed to emit workflow kit")
-    execute_emitted(engine, kit_dir)
+    execute_emitted(kit_dir, submission)
 
 
 def _reexec_in_container(image: str, argv: list[str]) -> None:

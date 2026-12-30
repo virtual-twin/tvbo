@@ -505,7 +505,7 @@ def test_analysis_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path):
 
     monkeypatch.setattr(run_cli, "_dispatch_to_engine", _fake_dispatch)
 
-    with pytest.raises(SystemExit, match="local-only"):
+    with pytest.raises(SystemExit, match="does not act on .*--analysis,"):
         run_cli.run(str(tmp_path / "Study.yaml"), analysis="fcd", **_run_kwargs(engine="slurm"))
     assert dispatched is False
 
@@ -515,7 +515,7 @@ def test_a_session_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path)
     _die_raises(monkeypatch)
     monkeypatch.setattr(run_cli, "_dispatch_to_engine", lambda *a, **k: pytest.fail("dispatched"))
 
-    with pytest.raises(SystemExit, match="--session is a local-only flag"):
+    with pytest.raises(SystemExit, match="--session"):
         run_cli.run(str(tmp_path / "Study.yaml"), analysis=None, **_run_kwargs(engine="slurm", subject="01", session="pre"))
 
 
@@ -524,7 +524,7 @@ def test_the_details_of_subjects_are_refused_on_a_non_local_engine(monkeypatch, 
     _die_raises(monkeypatch)
     monkeypatch.setattr(run_cli, "_dispatch_to_engine", lambda *a, **k: pytest.fail("dispatched"))
 
-    with pytest.raises(SystemExit, match="--subject-details is a local-only flag"):
+    with pytest.raises(SystemExit, match="does not act on .*--subject-details"):
         run_cli.run(str(tmp_path / "Study.yaml"), analysis=None, **_run_kwargs(engine="slurm", subject_details=True))
 
 

@@ -6,6 +6,7 @@ A program takes them as parameters of its `run_experiment`, and `handed` resolve
 from __future__ import annotations
 
 import inspect
+from pathlib import Path
 from typing import Any
 
 import jax.numpy as jnp
@@ -126,12 +127,14 @@ SOURCED = ("seed_dynamics", "seed_params", "branch_seed", "builder_data", "stimu
 def _source_result(experiment, results_root, source_id):
     """Path to the ``from_experiment`` source run's saved result HDF5.
 
-    Delegates to the shared cross-experiment container locator (:func:`tvbo.specify.sources.containers.locate_exp_container`) — globs ``results_root`` (or cwd) by the ``exp-<id>_`` stem, or ``sim-<id>_`` in a BEP034 dataset, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject and session, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
+    Delegates to the shared cross-experiment container locator (:func:`tvbo.specify.sources.containers.locate_exp_container`) — globs ``results_root``, else the results directory of the study the experiment was loaded from (:func:`tvbo.specify.sources.references.reference_results_root`), by the ``exp-<id>_`` stem, or ``sim-<id>_`` in a BEP034 dataset, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject and session, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
     """
     from tvbo.specify.sources.containers import locate_exp_container
+    from tvbo.specify.sources.references import reference_results_root
 
+    source_file = getattr(experiment, "_source_file", None)
     return locate_exp_container(
-        results_root,
+        reference_results_root(results_root, Path(source_file).parent if source_file else None),
         source_id,
         subject=getattr(experiment, "_active_subject", None),
         session=getattr(experiment, "_active_session", None),

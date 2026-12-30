@@ -198,12 +198,12 @@ class ExplorationResult(Bunch):
     def plot(self, figsize=None, sharex=True, ax=None, overlay=False, **kwargs):
         """Plot exploration results.
 
-        For time series results: subplots for each parameter value by default, or a single overlaid axis when ``overlay=True``.
+        For time series results: subplots for each parameter value by default, or a single overlaid axis when ``overlay=True`` or ``ax`` is given, since one set of axes holds no subplots.
         For scalar results: line plot (1D) or filled-contour heatmap (2D), drawn into ``ax`` if given.
         """
         if not self.is_timeseries:
             return self._plot_scalar(figsize=figsize, ax=ax, **kwargs)
-        return self._plot_timeseries(figsize=figsize, sharex=sharex, ax=ax, overlay=overlay, **kwargs)
+        return self._plot_timeseries(figsize=figsize, sharex=sharex, ax=ax, overlay=overlay or ax is not None, **kwargs)
 
     def _plot_timeseries(self, figsize=None, sharex=True, ax=None, overlay=False, **kwargs):
         """Every cell's course in time, each on its own axes, or all on one with *overlay*."""
@@ -213,8 +213,9 @@ class ExplorationResult(Bunch):
         time = cells.coords["time"].values if "time" in cells.coords else np.arange(cells.sizes["time"])
         values = cells.coords[lead].values if lead in cells.coords else np.arange(cells.sizes[lead])
 
+        given = ax is not None
         if overlay:
-            fig, ax = plt.subplots(figsize=figsize or (8, 4)) if ax is None else (ax.figure, ax)
+            fig, ax = (ax.figure, ax) if given else plt.subplots(figsize=figsize or (8, 4))
             axes = [ax] * len(values)
         else:
             fig, grid = plt.subplots(len(values), 1, figsize=figsize or (12, 2 * len(values)), sharex=sharex, squeeze=False)
@@ -236,8 +237,9 @@ class ExplorationResult(Bunch):
             ax.legend(frameon=False)
         else:
             fig.suptitle(f"{self.name}: {label}" if self.name else label)
-        fig.tight_layout()
-        plt.close(fig)
+        if not given:
+            fig.tight_layout()
+            plt.close(fig)
         return fig
 
     def _plot_scalar(self, figsize=None, ax=None, cmap="viridis", levels=20, colorbar=True, **kwargs):

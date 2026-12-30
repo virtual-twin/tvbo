@@ -75,7 +75,7 @@ For a subject whose data has several sessions, `--session <label>` names the one
 
 ```bash
 tvbo workflow snakemake study.yaml --experiment 60 -o kit-cohort
-tvbo workflow submit kit-cohort --array
+tvbo workflow submit kit-cohort
 ```
 
 `fan_out` emits one task per subject, and the workflow engine schedules them. The kit carries each subject's data in `data/<dataset_id>/`, so a cluster job needs no access to the original root. Each shard writes its own result container; `tvbo workflow finalize` reassembles them into one keyed artifact.

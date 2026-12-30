@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import typer
 
+from tvbo.cli import _common
+from tvbo.common.names import known_names
+
 
 def doctor(
-    tool: list[str] = typer.Option(None, "--tool", "-t", help="Check only this software entry; repeat for several."),
+    tool: list[str] = typer.Option([], "--tool", "-t", help=f"Check only this software entry. {_common.SEVERAL}"),
     strict: bool = typer.Option(False, "--strict", help="Fail on a deprecated name too, as the weekly drift job does."),
 ) -> None:
     """Resolve each software entry's `interfaces:` against the installed package, and exit non-zero on a name it no longer provides.
@@ -16,28 +19,30 @@ def doctor(
     from tvbo.generate.inventory import ABSORBED, CALL, MISSING, UNCHECKED, EmittedSymbol, resolve, software_entries
 
     failed = False
-    for _, record in software_entries():
-        interfaces = record.get("interfaces") or {}
-        if not interfaces or (tool and record.get("name") not in tool):
-            continue
+    checkable = {record["name"]: record for _, record in software_entries() if record.get("interfaces")}
+    for name in (
+        known_names(tool, checkable.keys(), "software entry with recorded interfaces", typer.BadParameter) or checkable
+    ):
+        record = checkable[name]
+        interfaces = record["interfaces"]
         counts = {"present": 0, "deprecated": 0, "missing": 0, "unchecked": 0}
         lines, versions = [], set()
         modules = record.get("modules") or []
-        for name in interfaces:
-            head = name.split("(")[0].split(".")[0]
-            resolution = resolve(EmittedSymbol(head if head in modules else "|".join(modules), name, CALL))
+        for interface in interfaces:
+            head = interface.split("(")[0].split(".")[0]
+            resolution = resolve(EmittedSymbol(head if head in modules else "|".join(modules), interface, CALL))
             versions.add(resolution.version)
             if resolution.status in (MISSING, ABSORBED):
                 counts["missing"] += 1
                 failed = True
-                lines.append(f"  missing     {name}: {resolution.detail}")
+                lines.append(f"  missing     {interface}: {resolution.detail}")
             elif resolution.status == UNCHECKED:
                 counts["unchecked"] += 1
             elif resolution.deprecated:
                 counts["deprecated"] += 1
                 failed = failed or strict
                 replacement = f", use `{resolution.replaced_by}`" if resolution.replaced_by else ""
-                lines.append(f"  deprecated  {name}{replacement}")
+                lines.append(f"  deprecated  {interface}{replacement}")
             else:
                 counts["present"] += 1
         checked = {str(recorded.get("checked_version")) for recorded in interfaces.values() if recorded.get("checked_version")}
@@ -45,7 +50,7 @@ def doctor(
         summary = ", ".join(f"{n} {status}" for status, n in counts.items() if n)
         against = ", ".join(sorted(checked)) or "none"
         state = f"installed {installed}, recorded against {against}" if installed else "not reachable from Python"
-        typer.echo(f"{record.get('name')} ({state}): {summary}")
+        typer.echo(f"{name} ({state}): {summary}")
         for line in lines:
             typer.echo(line)
     if failed:

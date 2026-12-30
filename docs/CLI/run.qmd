@@ -9,8 +9,9 @@ Execute a `SimulationStudy` or `SimulationExperiment` against a chosen backend, 
 ```text
 tvbo run SPEC
     [--backend, -b BACKEND]
-    [--out-dir, -o DIR]
-    [--experiment NAME]
+    [--output, -o DIR]
+    [--experiment NAME[,NAME...]]
+    [--analysis NAME[,NAME...]]
     [--duration MS]
     [--set PATH=VALUE ...]
     [--pin PARAMETER=VALUE ...]
@@ -28,8 +29,9 @@ tvbo run SPEC
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `--backend, -b` | `tvboptim` | Execution backend. See [`tvbo workflow backends`](../4-run/Backends.qmd) for the full list. |
-| `--out-dir, -o` | _(study results dir)_ | Directory to write results into. When omitted, results go to the study dataset's results directory (`derivatives/tvbo` under the recipe's study root). With a non-local `--engine` it is also where the workflow kit is written. |
-| `--experiment` | _(all)_ | If SPEC is a Study, run only this experiment (by `key`/`name`/`label`/numeric `id`). A comma-list (`2,3,20,30`) runs several. An analysis the experiments read whose container is missing is made first, with what it reads. |
+| `--output, -o` | _(study results dir)_ | Directory to write results into. `--out-dir` says the same. When omitted, results go to the study dataset's results directory (`derivatives/tvbo` under the recipe's study root). With a non-local `--engine` it is also where the workflow kit is written. |
+| `--experiment` | _(all)_ | If SPEC is a Study, run only this experiment (by `key`/`name`/`label`/numeric `id`). Several are given separated by commas (`--experiment 2,3`) or by repeating the option (`--experiment 2 --experiment 3`), each run once; a name the study does not have stops the run before it starts and lists those it has. An analysis the experiments read whose container is missing is made first, with what it reads. |
+| `--analysis` | _(all)_ | If SPEC is a Study, run only this one of its `analyses:` and no experiments. Several are given as for `--experiment`. |
 | `--duration` | _(spec)_ | Override `integration.duration` in milliseconds (shorthand for `--set integration.duration=…`). |
 | `--set` | _(none, repeatable)_ | Override any experiment metadata field for this run only — the recipe file is not touched. Dotted `PATH` traverses attributes and keyed collections; `VALUE` is coerced (bool/int/float/JSON). See [Overriding metadata](#overriding-metadata-for-a-run---set). |
 | `--limit` | _(none)_ | Run at most `N` cells of the sweep, an evenly strided sample, without needing to know the grid size. The backend counts the grid it builds, so an axis swept per element or sized by a `builder` at run time is counted as what it runs, and the log says how many of how many cells ran. The sample, the study's analyses drawn from it and its figures land in a directory of their own beside the results directory, `derivatives/tvbo-limit-N/` with the figures in its `figures/`, so a sample never mixes with a whole run; `--no-analyses` and `--no-figures` skip those. The sample reads the experiments and analyses it runs from that directory and every other one from the results directory. A backend that cannot slice a sweep (TVB) refuses it: TVB runs a sweep only through a workflow kit. Ignored when `--shard` is given. |
@@ -37,7 +39,7 @@ tvbo run SPEC
 | `--no-analyses` | _(analyses run)_ | If SPEC is a Study, run only the analyses its experiments read; skip the others and the figures that read them, and name the analysis containers left stale. |
 | `--no-figures` | _(figures render)_ | If SPEC is a Study, skip rendering its declared `figures:` after the run. |
 | `--subject-details` | off | Keep the sex, age, diagnosis and other details of subjects in the experiment saved beside each result (`_result.yaml`). By default it names each subject with its `iri`, species, age category, network and sessions, and each cohort with its members; the details stay in the recipe, which the run record names. Local engine only. |
-| `--engine, -e` | `local` | `local` runs in-process; the others re-emit via `tvbo workflow ENGINE` and submit. |
+| `--engine, -e` | `local` | `local` runs in-process; the others re-emit via `tvbo workflow ENGINE` and submit. They take `--backend`, `--experiment`, `--container` and `--output`; any other option is refused, since a kit does not act on it. |
 | `--container` | _(none)_ | OCI image to re-exec inside (Singularity preferred, then Docker). |
 | `--shard` | _(none)_ | `i/N` — shard the sweep grid: cell `j` runs iff `j % N == i`. (`--slurm-chunk` is a deprecated alias.) |
 | `--code-module` | _(none)_ | Import this module after SPEC loads and before the run starts, so the transforms and panels it registers resolve wherever the run names them, a `used:` transform included; one that does not import is warned about and skipped. A study run imports its figures' `code_modules` itself; a Snakemake kit passes them to each rule that reads a `used:` transform. Local engine only. Repeatable. |
@@ -49,7 +51,7 @@ tvbo run SPEC
 | Kind | Behaviour |
 |------|-----------|
 | `experiment` | Calls `experiment.run(format=BACKEND, **overrides)`. |
-| `study` | Iterates over `study.experiments`; if `--experiment NAME` is given, only that one runs. |
+| `study` | Iterates over `study.experiments`; if `--experiment` names some, only those run. |
 | anything else | Errors with `tvbo run does not yet support kind=<kind>`. |
 
 ## Custom code in a recipe (`code/`)

@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from tvbo.common.names import known_names
 from tvbo.run.analysis.digests import networks_read_once
 from tvbo.run.requirements import declared_checked
 from tvbo.run.study.errors import StudyRunError
@@ -182,14 +183,14 @@ def run_study_analyses(
 def run_named_analyses(
     study,
     spec: str,
-    wanted: str,
+    wanted: str | Iterable[str],
     out_dir: Path | None = None,
     *,
     reads: Path | None = None,
     pins: Iterable[tuple[str, Any]] = (),
     parts: Iterable[Path] = (),
 ) -> None:
-    """Run only the named ``analyses:`` (comma-separated *wanted*), plus whatever they read, in dependency order.
+    """Run only the ``analyses:`` that *wanted* names (:func:`tvbo.common.names.listed_names`), plus whatever they read, in dependency order.
 
     The counterpart to ``--experiment`` on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name.
     Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed, except by a run given *reads* or *pins*, a step of a workflow, whose directory need not hold everything the targets read.
@@ -206,16 +207,9 @@ def run_named_analyses(
     import_figure_code_modules(study)
     before, after = study_analysis_stages(study, spec_base(spec))
     analyses = before + after
-    names = [s.strip() for s in str(wanted).split(",") if s.strip()]
-    if not names:
-        raise StudyRunError("--analysis was given no names. Pass one or more declared analysis names, comma-separated.")
     # Through `analysis_name`, not `getattr`: the loader may hand these over as Mappings.
     by_name = {analysis_name(a): a for a in analyses}
-    missing = [n for n in names if n not in by_name]
-    if missing:
-        raise StudyRunError(
-            f"No analysis named {', '.join(missing)} in {spec}. Declared: {', '.join(sorted(by_name)) or '(none)'}"
-        )
+    names = known_names(wanted, by_name.keys(), "analysis", StudyRunError)
 
     pins, parts = list(pins), list(parts)
     if pins and parts:

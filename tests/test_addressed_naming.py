@@ -103,6 +103,35 @@ def test_an_event_name_reaches_every_position_it_is_emitted_in():
     assert "+ flash_burst" in code  # the dfun's free symbol
 
 
+def _calling(step: dict, **functions) -> SimulationExperiment:
+    """The member recipe with *step* as its observation's one pipeline step, and *functions* declared beside its own."""
+    recipe = yaml.safe_load(MEMBER_RECIPE.format(observation="recorded_ts", function="subsample"))
+    recipe["functions"].update(functions)
+    recipe["observations"]["recorded_ts"]["pipeline"] = [{**step, "arguments": {"data": "V"}}]
+    return SimulationExperiment(**recipe)
+
+
+@pytest.mark.parametrize("fmt", ["tvboptim", "jax"])
+@pytest.mark.parametrize(
+    "step",
+    [{"function": "halved"}, {"callable": {"name": "halved"}}, {"name": "halved"}, {"function": "bodiless"}],
+    ids=["function", "callable-without-module", "name", "function-without-body"],
+)
+def test_a_step_nothing_defines_is_refused(fmt: str, step: dict):
+    """The same refusal for every backend, naming the observation, the step and what is defined, instead of a program that fails when it runs or records nothing."""
+    with pytest.raises(
+        ValueError, match=r"observation 'recorded_ts': nothing defines the step .* those with a body are subsample\."
+    ):
+        _calling(step, bodiless={"arguments": {"data": {}}}).render(format=fmt)
+
+
+@pytest.mark.parametrize("fmt", ["tvboptim", "jax"])
+def test_a_step_with_a_body_of_its_own_needs_no_declared_function(fmt: str):
+    """Nor does one that goes by the name of a declared function."""
+    assert "recorded_ts" in _calling({"name": "subsample"}).render(format="tvboptim")
+    assert "recorded_ts" in _calling({"function": "halved", "equation": {"rhs": "data / 2"}}).render(format=fmt)
+
+
 @pytest.mark.parametrize("fmt", ["tvboptim", "jax"])
 def test_observation_and_function_names_are_emitted_as_definitions(fmt: str):
     """Which is why they are held to the same rule as an event name."""

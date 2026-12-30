@@ -32,7 +32,7 @@ tvbo network build TRACTOGRAM PARCELLATION
     [--zero-diagonal / --no-zero-diagonal]
     [--keep-assignments PATH]
     [--mrtrix-arg ARG ...]
-    [--overwrite] [--dry-run]
+    [--overwrite] [--dry-run, -n]
 ```
 
 ## Flags
@@ -54,7 +54,7 @@ tvbo network build TRACTOGRAM PARCELLATION
 | `--keep-assignments` | _(discarded)_ | Save `tck2connectome`'s `-out_assignments` to this path. |
 | `--mrtrix-arg` | _(none)_ | Extra raw argument forwarded to **both** `tck2connectome` calls (repeatable). |
 | `--overwrite` | `false` | Overwrite existing output. |
-| `--dry-run` | `false` | Print the `tck2connectome` commands and exit without running them. |
+| `--dry-run, -n` | `false` | Print the `tck2connectome` commands and exit without running them. |
 
 ## Behaviour
 

@@ -11,14 +11,14 @@ A resolver asks for a *role*, never for a literal path::
 
 Moving or renaming a directory is then a one-line edit to the record.
 
-One record covers every kind of study: an entry carrying ``in_templates`` belongs only to the named ``tvbo study init --template`` kinds and one carrying ``not_in_templates`` to every kind but those, so ``templates=("replication",)`` selects the replication layout out of the same tree the general one comes from. The kinds themselves are declared in the record's ``templates:``, which is what :func:`check_templates` matches a requested name against.
+One record covers every kind of study: an entry carrying ``in_templates`` belongs only to the named ``tvbo study init --template`` kinds and one carrying ``not_in_templates`` to every kind but those, so ``templates=("replication",)`` selects the replication layout out of the same tree the general one comes from. The kinds themselves are declared in the record's ``templates:``, which is what :func:`tvbo.common.names.known_names` matches a requested name against.
 """
 
 from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any
@@ -93,20 +93,6 @@ def walk(layout: StudyLayout | None = None, templates: tuple[str, ...] | None = 
 def template_names(layout: StudyLayout | None = None) -> list[str]:
     """The study kinds the record declares, in the order it names them."""
     return list((layout or load_layout()).templates or {})
-
-
-def check_templates(templates: Iterable[str], layout: StudyLayout | None = None) -> tuple[str, ...]:
-    """*templates*, or raise naming the kinds the record does declare.
-
-    A template name is matched, never registered: an undeclared one selects no entry, so without this a typo scaffolds the general study and reports success.
-    """
-    known = template_names(layout)
-    unknown = [t for t in templates if t not in known]
-    if unknown:
-        raise KeyError(
-            f"No study template named {', '.join(repr(t) for t in unknown)} in the layout record. Declared templates: {', '.join(known)}"
-        )
-    return tuple(templates)
 
 
 def template_for(entry, templates: tuple[str, ...] | None = ()) -> str | None:

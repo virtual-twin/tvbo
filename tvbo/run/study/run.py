@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from tvbo.common.names import known_names
 from tvbo.run.analysis.digests import networks_read_once
 from tvbo.run.requirements import declared_checked, require_declared
 from tvbo.run.study.analyses import rescore, run_scope, run_study_analyses, study_analysis_stages, warn_stale_analyses
@@ -42,7 +44,7 @@ def run_study(
     *,
     base: Path | None = None,
     options: RunOptions | None = None,
-    experiment: str | None = None,
+    experiment: str | Iterable[str] | None = None,
     figures: bool = True,
     analyses: bool = True,
 ) -> bool:
@@ -58,7 +60,7 @@ def run_study(
         out_dir: Results directory, in place of *base*'s.
         base: The study root this run writes into — containers land in its results directory, figures in its figures directory; defaults to the recipe's own directory.
         options: How each experiment executes and saves; the defaults run the recipe as written.
-        experiment: Comma-separated ids of the experiments to run, instead of all of them.
+        experiment: The experiments to run instead of all of them (:func:`tvbo.common.names.listed_names`).
         figures: Render the declared ``figures:`` once a whole-study run's analyses hold.
         analyses: Run the study's analysis stages; false runs only the analyses its experiments read, and no figures.
 
@@ -66,7 +68,7 @@ def run_study(
         Whether the after-experiment analysis stage held and the targets were scored; figures are skipped when the stage did not hold, and drawn when only the scoring failed.
 
     Raises:
-        StudyRunError: *experiment* matches nothing, a pre-rendered script is given for several experiments, an experiment of a whole run reads an after-analysis, what the run runs declares a package this environment lacks (:func:`require_declared`), or an experiment cannot be materialised, overridden or sharded as asked.
+        StudyRunError: *experiment* names one the study does not declare, a pre-rendered script is given for several experiments, an experiment of a whole run reads an after-analysis, what the run runs declares a package this environment lacks (:func:`require_declared`), or an experiment cannot be materialised, overridden or sharded as asked.
     """
     from tvbo.specify.elaboration.analyses import analysis_name
     from tvbo.specify.records import as_list
@@ -162,9 +164,10 @@ def _tree_to_run(inv, skip: tuple) -> tuple[list, list[str]]:
 
     Walks the whole tree depth first, so a study's own analyses and figures run after everything they may read. A skipped label takes the studies it holds with it: dropping a group without dropping what it holds would run those studies while claiming the group was skipped.
     """
-    skip_set = {s.strip() for part in skip for s in str(part).split(",") if s.strip()}
+    studies = inv.walk_studies(include_self=False)
+    skip_set = set(known_names(skip, dict(studies).keys(), "nested study", StudyRunError))
     if not skip_set:
-        return list(inv.walk_studies(include_self=False)), []
+        return list(studies), []
     kept, dropped = [], []
 
     def walk(study) -> None:

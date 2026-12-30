@@ -12,10 +12,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.cli.study import TEMPLATE_DIR
+from tvbo.cli.study import TEMPLATE_DIR, checked_templates
 from tvbo.specify.sources import study_layout as layout_rules
 
 REPLICATION = ("replication",)
@@ -128,9 +129,9 @@ def test_every_template_an_entry_names_is_one_the_record_declares(record):
 
 def test_a_template_name_the_record_does_not_declare_is_rejected(record):
     """Matched, never registered: without this the scaffolder accepts any word and silently ignores it."""
-    assert layout_rules.check_templates(("replication",), record) == ("replication",)
-    with pytest.raises(KeyError, match="replicaton"):
-        layout_rules.check_templates(("replicaton",), record)
+    assert checked_templates(("replication,collection",), record) == ("replication", "collection")
+    with pytest.raises(typer.BadParameter, match="replicaton"):
+        checked_templates(("replicaton",), record)
 
 
 def test_a_collection_gets_the_document_in_place_of_a_report(record):

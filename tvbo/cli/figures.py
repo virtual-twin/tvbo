@@ -7,12 +7,15 @@ The spec may be a standalone ``Figure`` (top-level ``panels:``) or a ``Simulatio
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from tvbo.cli import _common
+from tvbo.common.names import known_names
 from tvbo.common.template_home import use_writable_template_home
 from tvbo.report.figures.comparisons import compose_comparisons, published_originals, render_with_comparisons
 from tvbo.report.figures.origins import figure_origins, reference_image_for
@@ -29,6 +32,12 @@ FiguresDirOpt = Annotated[
         "--figures",
         help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
     ),
+]
+
+
+NamesOpt = Annotated[
+    list[str],
+    typer.Option("--name", "--figure", "-n", help=f"Only the figure with this name; default: every one. {_common.SEVERAL}"),
 ]
 
 
@@ -74,6 +83,7 @@ def render(
     out: Path = typer.Option(
         None,
         "-o",
+        "--output",
         "--out",
         help="Directory for the rendered figures + plot scripts (default: the study's figures directory from the layout record).",
     ),
@@ -82,14 +92,7 @@ def render(
         "--base-dir",
         help="Study root the result containers are resolved against. Defaults to the spec file's directory.",
     ),
-    name: str = typer.Option(
-        None,
-        "-n",
-        "--name",
-        help="Render only the figure(s) with this name (comma-separated for several). "
-        "Default: render every figure in the spec. Iterating one panel? "
-        "`tvbo figure render <Study>.yaml -n Fig3_<study>` re-renders just that figure.",
-    ),
+    name: NamesOpt = (),
 ) -> None:
     """Render figures in *spec* via bsplot codegen (all of them, or the ``--name`` subset).
 
@@ -115,27 +118,17 @@ def render(
     render_with_comparisons(study, figures, base, out_dir, origins)
 
 
-def _select(figures, name: str | None, spec_path: Path) -> list:
+def _select(figures: list, names: Iterable[str], spec_path: Path) -> list:
     """The ``--name`` subset of *figures*, or all of them; a name no figure has is refused rather than dropped."""
-    if not name:
-        return figures
-    wanted = [n.strip() for n in name.split(",") if n.strip()]
-    available = [n for n in (getattr(f, "name", None) for f in figures) if n]
-    unknown = [n for n in wanted if n not in available]
-    if unknown:
-        _common.die(f"{spec_path.name}: no figure named {unknown!r} (available: {available}).")
-    return [f for f in figures if getattr(f, "name", None) in wanted]
+    refused = functools.partial(typer.BadParameter, param_hint="--name")
+    wanted = known_names(names, [f.name for f in figures if f.name], f"figure of {spec_path.name}", refused)
+    return [f for f in figures if f.name in wanted] if wanted else figures
 
 
 @app.command("caption", help="Print the caption of each figure, composed from the spec, as one JSON object by figure name.")
 def caption(
     spec: str = typer.Argument(..., help="Path to a Figure or SimulationStudy YAML."),
-    name: str = typer.Option(
-        None,
-        "-n",
-        "--name",
-        help="Caption only the figure(s) with this name (comma-separated). Default: all.",
-    ),
+    name: NamesOpt = (),
 ) -> None:
     """Print ``{figure name: caption}``, composed from the spec without rendering anything.
 
@@ -166,11 +159,12 @@ def compare(
     out: Path = typer.Option(
         None,
         "-o",
+        "--output",
         "--out",
         help="Directory for the side-by-side overlays and the markdown summary (default: figure-compare/ under the study's notes directory).",
     ),
     base_dir: Path = typer.Option(None, "--base-dir", help="Study root. Defaults to the spec file's directory."),
-    name: str = typer.Option(None, "-n", "--name", help="Compare only the figure(s) with this name (comma-separated)."),
+    name: NamesOpt = (),
 ) -> None:
     """Compare each rendered figure against its published counterpart, by panel geometry.
 
@@ -244,13 +238,12 @@ def compare(
 @app.command("ab", help="Compose every figure that names a published original beside it: published left, ours right.")
 def ab(
     spec: str = typer.Argument(..., help="Path to a SimulationStudy YAML with a figures: list."),
-    figure: str = typer.Option(
-        None, "--figure", "-n", help="Compose only the figure(s) with this name (comma-separated). Default: every figure."
-    ),
+    name: NamesOpt = (),
     figures_dir: FiguresDirOpt = None,
     out: Path = typer.Option(
         None,
         "-o",
+        "--output",
         "--out",
         help="Directory for the composites (default: the layout's restricted figure directory, inside the original-study material it embeds).",
     ),
@@ -259,7 +252,7 @@ def ab(
 
     Each composite is :func:`tvbo.report.document.figures.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
 
-    An animated figure is composed from the still it declares. A figure without a reference image is listed as having no published counterpart, and naming one with ``--figure``, or naming a figure the study does not have, is refused. A declared reference image that is not on disk, a figure that has not been rendered, and a render that cannot be composed (a vector format, a movie without a still) are each reported on their own line and fail the command after the summary.
+    An animated figure is composed from the still it declares. A figure without a reference image is listed as having no published counterpart, and naming one with ``--name``, or naming a figure the study does not have, is refused. A declared reference image that is not on disk, a figure that has not been rendered, and a render that cannot be composed (a vector format, a movie without a still) are each reported on their own line and fail the command after the summary.
     """
     import tvbo
     from tvbo.specify.sources.study_layout import study_path
@@ -267,12 +260,12 @@ def ab(
     spec_path = _spec_file(spec)
     study = tvbo.SimulationStudy.from_file(str(spec_path))
     base = spec_dir(spec)
-    figures = _select(list(study.figures or []), figure, spec_path)
+    figures = _select(list(study.figures or []), name, spec_path)
     origins = figure_origins(spec_path)
     rendered = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
     originals = published_originals(figures, base, origins)
     own = [fig for fig in figures if fig.name not in originals]
-    if figure and own:
+    if name and own:
         _common.die(
             f"{', '.join(f.name for f in own)} declares no `reference_image:`: there is no published figure to compose it with."
         )

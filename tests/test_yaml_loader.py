@@ -141,7 +141,7 @@ def test_missing_include_raises_filenotfound(tmp_path: Path) -> None:
 def test_study_from_file_materialises_an_included_experiment(tmp_path: Path) -> None:
     """A modular (`!include`-split) study loads and materialises like a monolithic one.
 
-    ``SimulationStudy.from_file`` keeps the raw experiment dicts (``_raw_experiments``) so ``get_experiment`` can re-materialise through the iri-aware ``from_string`` path. Both the datamodel load AND that raw extraction must go through ``yaml_loader`` — a plain ``yaml.safe_load`` chokes on the ``!include`` tag, silently emptying ``_raw_experiments`` and dropping every experiment to the iri-unaware fallback. This guards that harmonisation.
+    The study goes through ``yaml_loader``, which splices the fragment in; a plain ``yaml.safe_load`` chokes on the ``!include`` tag.
     """
     import tvbo
 
@@ -169,9 +169,7 @@ def test_study_from_file_materialises_an_included_experiment(tmp_path: Path) -> 
     )
 
     study = tvbo.SimulationStudy.from_file(str(study_yaml))
-    # The included experiment is captured (not emptied by a safe_load choke on !include)...
-    assert list(getattr(study, "_raw_experiments", {})) == [1]
-    # ...and materialises with the `!include`d Dynamics fully resolved.
+    assert [record.dynamics.name for record in study.experiments] == ["Osc"]
     exp = study.get_experiment(1)
     assert exp.dynamics.name == "Osc"
 

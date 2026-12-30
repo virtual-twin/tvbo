@@ -15,8 +15,9 @@ from typing import Any
 import numpy as np
 
 from tvbo.specify.elaboration.names import reject_unnamed_members
+from tvbo.specify.elaboration.pipeline import functions_by_name, is_defined
 from tvbo.specify.elaboration.values import parameter_value, to_numeric
-from tvbo.specify.records import keyed_items
+from tvbo.specify.records import keyed_items, slot_of
 
 
 def tvb_iround(value: float) -> int:
@@ -229,6 +230,22 @@ def fill_curated_observations(experiment) -> None:
             fill_curated_observation(observation, experiment.functions)
     if len(experiment.functions) > declared:
         reject_unnamed_members(experiment)  # a curated model may key a function badly too
+
+
+def refuse_undefined_steps(experiment) -> None:
+    """Hold each step of an observation's pipeline to computing by something the generated code defines (:func:`tvbo.specify.elaboration.pipeline.is_defined`), its own body or that of the function it calls. A step without either is refused here, naming the observation and the step, before any backend writes a call that would fail when the program runs.
+
+    Raises:
+        ValueError: Nothing defines what a step computes.
+    """
+    functions = functions_by_name(experiment)
+    for name, observation in keyed_items(experiment.observations, "observations"):
+        for index, step in enumerate(getattr(observation, "pipeline", None) or ()):
+            if not is_defined(step, functions):
+                called = step.function or slot_of(step.callable, "name") or step.name or index
+                raise ValueError(
+                    f"observation {name!r}: nothing defines the step {str(called)!r} of its pipeline. Give it an `equation:` or a `callable:` with its `module:`, or declare the function under `functions:`; those with a body are {', '.join(sorted(k for k, v in functions.items() if is_defined(v))) or 'none'}."
+                )
 
 
 def refuse_unknown_measures(experiment) -> None:

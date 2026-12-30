@@ -20,6 +20,7 @@ import typer
 
 import tvbo
 from tvbo.cli import _common
+from tvbo.common.names import known_names
 
 app = typer.Typer(name="study", no_args_is_help=True)
 
@@ -110,12 +111,9 @@ def checked_templates(template, record) -> tuple[str, ...]:
 
     A name is matched against the record, never registered by being typed, so an undeclared one selects no entry and would otherwise scaffold, render or validate the general study and report success.
     """
-    from tvbo.specify.sources import study_layout as _layout
+    from tvbo.specify.sources.study_layout import template_names
 
-    try:
-        return _layout.check_templates(template, record)
-    except KeyError as exc:
-        raise typer.BadParameter(exc.args[0]) from exc
+    return tuple(known_names(template, template_names(record), "study template", typer.BadParameter))
 
 
 @app.command("init")
@@ -127,7 +125,7 @@ def init(
         [],
         "--template",
         "-t",
-        help="Study kind to include, one the layout record declares. Repeatable; omit for the general study.",
+        help=f"Study kind to include, one the layout record declares; omit for the general study. {_common.SEVERAL}",
     ),
     force: bool = typer.Option(False, "--force", help="Overwrite files that already exist."),
     git: bool = typer.Option(
@@ -255,7 +253,7 @@ def init(
 def show_layout(
     what: str = typer.Argument("tree", help="tree | gitignore | bidsignore"),
     study: str = typer.Option("<Study>", "--study", "-s", help="Study name to interpolate into the layout."),
-    template: list[str] = typer.Option([], "--template", "-t", help="Layout variant to include. Repeatable."),
+    template: list[str] = typer.Option([], "--template", "-t", help=f"Layout variant to include. {_common.SEVERAL}"),
     sync: list[Path] = typer.Option(
         [],
         "--sync",

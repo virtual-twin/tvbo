@@ -83,6 +83,10 @@ SpecArg = Annotated[str, typer.Argument(help="Path, web address, CURIE, or DB na
 """The study, experiment or model a command works on. A web address is fetched into the current directory, where the run writes its results."""
 
 
+SEVERAL = "Several: comma-separated or by repeating the option."
+"""What the help of an option that takes names says of giving more than one; :func:`tvbo.common.names.listed_names` reads both forms."""
+
+
 def _is_pathlike(spec: str) -> bool:
     return ("/" in spec) or spec.startswith(".") or Path(spec).suffix != ""
 
