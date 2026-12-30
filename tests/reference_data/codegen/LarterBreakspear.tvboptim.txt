@@ -49,10 +49,7 @@ class LarterBreakspear(AbstractDynamics):
         tau_K=1.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-        "local_coupling": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1, "local_coupling": 1}
 
     def dynamics(
         self,
@@ -98,7 +95,6 @@ class LarterBreakspear(AbstractDynamics):
         V = state[0]
         W = state[1]
         Z = state[2]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -133,9 +129,7 @@ class LarterBreakspear(AbstractDynamics):
         dW_dt = phi * t_scale * (-W + m_K) / tau_K
         dZ_dt = b * t_scale * (I_ext * a_ni + Q_V * V * a_ei)
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dV_dt).shape
 
         derivatives = jnp.stack(

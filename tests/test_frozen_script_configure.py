@@ -1,6 +1,6 @@
 """A kit freezes the script a run renders, so the frozen script integrates what ``run()`` integrates when every delay of the network vanishes.
 
-A kit freezes its backend script with `_freeze_backend_script`, and ``tvbo run --rendered`` runs that script through `SimulationExperiment.run`, which configures the experiment first. When every delay vanishes, at an infinite conduction speed or on tract lengths of zero, configure turns the couplings' declared `delayed` off, so a run renders an instantaneous coupling. A script rendered without configuring keeps the declared delayed coupling at zero delay, which reads the incoming states from a history buffer that opens on the dynamics' default state, not on the drawn phases, so its first step couples different phases and the trajectories part from there. The two integrate different systems, against `run`'s promise that a frozen script and the from-spec render give identical results.
+A kit freezes its backend script with `freeze_backend_script`, and ``tvbo run --rendered`` runs that script through `SimulationExperiment.run`. When every delay vanishes, at an infinite conduction speed or on tract lengths of zero, `elaborate()` turns the couplings' declared `delayed` off, and the render, the frozen script and the run all read the elaborated experiment, so each integrates an instantaneous coupling. A delayed coupling at zero delay would read the incoming states from a history buffer that opens on the dynamics' default state, not on the drawn phases, so its first step would couple different phases and the trajectories would part from there.
 
 A script the freeze cannot render leaves the kit to run that experiment in spec mode, which the freeze says in a warning rather than an info line.
 
@@ -19,7 +19,8 @@ from typer.testing import CliRunner
 
 from tvbo import SimulationExperiment, database_path
 from tvbo.cli import app
-from tvbo.cli.workflow import _freeze_backend_script, _freeze_experiment_spec
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.workflow.kit.frozen import freeze_backend_script, freeze_experiment_spec
 
 pytest.importorskip("tvboptim")
 pytestmark = pytest.mark.backend_tvboptim
@@ -84,8 +85,8 @@ def _experiment(case):
 def _freeze(exp, spec, kit):
     """The tvboptim script a kit under *kit* freezes for *exp* from the spec it freezes at *spec*, read back from the kit."""
     spec.parent.mkdir(parents=True, exist_ok=True)
-    _freeze_experiment_spec(exp, spec, kit, workflow_spec={}, bundle_root=None, written=set())
-    assert _freeze_backend_script(spec, None, kit, "tvboptim", "1") == "scripts/1.py"
+    freeze_experiment_spec(exp, spec, kit, workflow_spec={}, bundle_root=None, written=set())
+    assert freeze_backend_script(spec, None, kit, "tvboptim", "1") == "scripts/1.py"
     return (kit / "scripts" / "1.py").read_text(encoding="utf-8")
 
 
@@ -98,11 +99,11 @@ def _emit(spec, kit, engine="snakemake"):
 
 @pytest.mark.parametrize("case", list(VANISHING))
 def test_a_kit_freezes_the_script_a_run_renders_when_every_delay_vanishes(case, tmp_path):
-    """The frozen script is the configured render, which builds no delayed graph, though the couplings declare themselves delayed."""
-    assert "DenseLengthGraph(" in _experiment(case).render("tvboptim"), "the declared render must be delayed"
+    """The frozen script is the render, which builds no delayed graph, though the couplings declare themselves delayed."""
+    assert _experiment(case).network.coupling["KuramotoCoupling"].delayed, "the coupling must declare itself delayed"
     frozen = _freeze(_experiment(case), tmp_path / "spec" / "1.yaml", tmp_path)
     assert "DenseLengthGraph(" not in frozen
-    assert frozen == _experiment(case).render_code("tvboptim")
+    assert frozen == _experiment(case).render("tvboptim")
 
 
 @pytest.mark.parametrize("case", list(VANISHING))
@@ -141,10 +142,10 @@ integration: {method: euler, step_size: 0.1, duration: 1.0, unit: ms}
 def test_a_script_the_kit_cannot_freeze_is_reported_as_a_warning(tmp_path, monkeypatch):
     """A render that fails at freeze is a warning naming the experiment and the error, and saying the kit runs it in spec mode."""
     warned = []
-    monkeypatch.setattr("tvbo.cli._common.warn", warned.append)
+    monkeypatch.setattr("tvbo.run.workflow.kit.frozen.logger.warning", warned.append)
     spec = tmp_path / "layered.yaml"
     spec.write_text(LAYERED, encoding="utf-8")
-    assert _freeze_backend_script(spec, None, tmp_path, "tvboptim", "layered") is None
+    assert freeze_backend_script(spec, None, tmp_path, "tvboptim", "layered") is None
     (message,) = warned
     assert "experiment layered" in message
     assert "subnetworks" in message
@@ -196,7 +197,7 @@ def test_a_kit_freezes_the_script_its_frozen_spec_renders(tmp_path):
     script = (kit / "scripts" / "1.py").read_text(encoding="utf-8")
     assert "from_bids(" not in script
     assert str(tmp_path.resolve()) not in script
-    assert script == SimulationExperiment.from_file(str(kit / "spec" / "1" / "experiment.yaml")).render_code("tvboptim")
+    assert script == SimulationExperiment.from_file(str(kit / "spec" / "1" / "experiment.yaml")).render("tvboptim")
 
 
 SOURCED = _rotor({"source": "data/w.h5", "measure": "w"})
@@ -225,7 +226,7 @@ def test_a_kit_carries_a_sourced_parameter_where_its_frozen_spec_reads_it(tmp_pa
     assert (kit / "constants" / "w.h5").read_bytes() == (study / "data" / "w.h5").read_bytes()
     assert (kit / "scripts" / "1.py").is_file()
     monkeypatch.chdir(kit)
-    assert "_load_param(" in SimulationExperiment.from_file(str(frozen)).render_code("tvboptim")
+    assert "_load_param(" in SimulationExperiment.from_file(str(frozen)).render("tvboptim")
 
 
 def test_a_sourced_parameter_named_as_a_file_of_the_frozen_spec_keeps_its_own_bytes(tmp_path):
@@ -266,17 +267,16 @@ def test_a_kit_whose_spec_did_not_freeze_freezes_no_script(tmp_path, monkeypatch
     def fail(*_args, **_kwargs):
         raise RuntimeError("no snapshot")
 
-    monkeypatch.setattr("tvbo.cli.workflow._freeze_experiment_spec", fail)
+    monkeypatch.setattr("tvbo.run.workflow.kit.slurm.freeze_experiment_spec", fail)
     assert "could not snapshot YAML spec: no snapshot" in _emit(study / "exp.yaml", kit, "slurm").output
     assert not script.exists()
 
 
 def test_a_deliberate_abort_while_staging_a_script_s_artifacts_stops_the_kit(tmp_path, monkeypatch):
     """Staging that refuses two artifacts under one name aborts the emission."""
-    import typer
-
-    from tvbo.cli import _common
-
-    monkeypatch.setattr("tvbo.cli.workflow._bundle_script_artifacts", lambda *_: _common.die("two artifacts"))
-    with pytest.raises(typer.Exit):
+    monkeypatch.setattr(
+        "tvbo.run.workflow.kit.frozen.bundle_script_artifacts",
+        lambda *_: (_ for _ in ()).throw(StudyRunError("two artifacts")),
+    )
+    with pytest.raises(StudyRunError):
         _freeze(_experiment("infinite-speed"), tmp_path / "spec" / "1.yaml", tmp_path)

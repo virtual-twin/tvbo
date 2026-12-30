@@ -21,10 +21,11 @@ from tests.test_cohort_references import MEMBERS, OUTSIDER, SHUFFLED, _study_fil
 from tests.test_provenance_records import STUDY
 from tests.test_study_run_library import _write_demo
 from tvbo.cli import app
-from tvbo.data.dataref import sidecar_path
-from tvbo.export import load
-from tvbo.run.study import results_root, run_experiment, sampled_roots
-from tvbo.utils.study_layout import study_path
+from tvbo.generate.formats import load
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import results_root, sampled_roots
+from tvbo.specify.sources.result_records import sidecar_path
+from tvbo.specify.sources.study_layout import study_path
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schema"
 MAPPINGS = ("exact_mappings", "close_mappings", "related_mappings", "narrow_mappings", "broad_mappings")
@@ -589,6 +590,19 @@ def test_a_run_of_part_of_an_experiment_is_not_a_run_of_it(tmp_path):
         experiment.to_openminds()
 
 
+def test_an_experiment_in_no_study_and_the_results_below_it_are_exported_where_they_were_moved(tmp_path):
+    _needs_runs()
+    spec = tmp_path / "here" / "Lone.yaml"
+    spec.parent.mkdir()
+    spec.write_text(LONE, encoding="utf-8")
+    _cli("run", spec, "-o", spec.parent / "runs")
+    moved = spec.parent.rename(tmp_path / "there")
+    experiment = tvbo.SimulationExperiment.from_file(str(moved / "Lone.yaml"))
+    graph = experiment.to_openminds(moved / "runs" / "Lone.jsonld", results=moved / "runs")
+    assert "../Lone.yaml" in {node["path"] for node in _nodes(graph, "LocalFile")}
+    _round_trips(experiment, moved / "runs" / "Lone.jsonld", results=moved / "runs")
+
+
 _CELLS = LONE + (
     "explorations:\n  steps:\n    each_cell: run\n    space:\n"
     "      integration.step_size: {parameter: integration.step_size, explored_values: [0.1, 0.2]}\n"
@@ -751,7 +765,7 @@ def test_a_file_named_after_the_model_holds_only_bids_entity_values(demo):
 
 def test_runs_on_different_machines_keep_their_own_environment(tmp_path):
     pytest.importorskip("openminds")
-    from tvbo.adapters.openminds import _computations, _Run
+    from tvbo.share.openminds import _computations, _Declared, _Run
 
     (tmp_path / "Demo.yaml").write_text(STUDY, encoding="utf-8")
 
@@ -772,5 +786,6 @@ def test_runs_on_different_machines_keep_their_own_environment(tmp_path):
         _Run.of("exp3/a", record("derivatives/tvbo/a_result.h5", "node-1")),
         _Run.of("exp3/b", record("derivatives/tvbo/b_result.h5", "node-2")),
     ]
-    first, second = _computations(runs, tmp_path)
+    nothing_read = {run.container: _Declared([], [], [], None) for run in runs}
+    first, second = _computations(runs, nothing_read, tmp_path, "Demo")
     assert (first.environment.hardware.name, second.environment.hardware.name) == ("node-1", "node-2")

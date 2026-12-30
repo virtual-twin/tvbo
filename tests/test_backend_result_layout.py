@@ -9,8 +9,11 @@ import xarray as xr
 
 import tvbo
 from tvbo import SimulationExperiment
-from tvbo.data.experiment_result_io import WRITTEN_NAMES
-from tvbo.data.types import AlgorithmResult, ExperimentResult, InferenceResult, OptimizationResult, SimulationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import InferenceResult, OptimizationResult
+from tvbo.run.results.simulation import SimulationResult
+from tvbo.run.results.tuning import AlgorithmResult
+from tvbo.specify.elaboration.outputs import WRITTEN_NAMES
 
 pytest.importorskip("tvb")
 pytest.importorskip("tvboptim")
@@ -90,6 +93,15 @@ def test_a_forward_run_writes_its_trajectory_as_the_integration_s_trajectory_ali
 
 
 @pytest.mark.backend_tvb
+def test_a_result_is_saved_under_its_node_names_whatever_atlas_the_network_names(tmp_path):
+    """Several curated atlases answer to Schaefer2018, which only a reader of the regions' other names has to tell apart."""
+    experiment = _experiment()
+    experiment.network.parcellation = {"atlas": {"name": "Schaefer2018"}}
+    with pytest.raises(ValueError, match="Several curated BrainAtlas records"):
+        experiment.network.region_alias_map()
+    assert _container(experiment, "tvboptim", tmp_path)["integration__trajectory"]["node"].values.tolist() == LAYOUT["node"]
+
+
 def test_a_monitor_of_a_model_without_modes_has_no_mode_axis_on_tvb():
     observations = _experiment(observations=MONITOR).run("tvb").integration.observations
     assert observations["TemporalAverage"].data.dims == ("time", "variable", "node")
@@ -205,7 +217,7 @@ def test_save_all_keeps_the_trajectory_of_an_integration_declared_unrecorded(tmp
 @pytest.mark.backend_tvboptim
 def test_the_study_report_templates_read_only_what_a_forward_run_writes(tmp_path):
     """A scaffolded study's report reads the container of its forward run, a Generic2dOscillator network as here, so each variable a report template reads is one that container holds."""
-    templates = Path(tvbo.__file__).parent / "templates" / "study"
+    templates = Path(tvbo.__file__).parent / "cli" / "study_template"
     read = {name for path in templates.glob("report*.qmd.tmpl") for name in re.findall(r'ds\["([^"]+)"\]', path.read_text())}
     assert read and read <= set(_container(_experiment(), "tvboptim", tmp_path).data_vars), read
 
@@ -317,3 +329,14 @@ def test_every_name_a_container_holds_beside_an_observation_is_listed_as_written
     """`WRITTEN_NAMES` is what an observation's key is refused against, so a name ``save`` starts writing where an observation lands fails here until it is listed. A search's front (``hypervolume`` on ``generation``), a multi-start fit (``start``, ``repetition``) and a staged algorithm (``stage``) are not among the kinds built here, so their names are held by the list alone."""
     ds = _saved(KINDS[kind](), tmp_path)
     assert len(ds.data_vars) > 1 and not _unlisted(ds), _unlisted(ds)
+
+
+@pytest.mark.parametrize("backend", ["tvboptim", "jax", "tvb"])
+@pytest.mark.parametrize("monitor", ["SubSample", "TemporalAverage", "GlobalAverage", "Raw"])
+def test_a_monitor_records_its_source_under_the_axes_of_the_trajectory(backend, monitor):
+    """Each backend returns the declared observation alone: one variable where it names one source, whatever else the model has."""
+    experiment = _experiment(observations={"m": {"source": ["V"], "iri": f"tvbo:{monitor}", "period": 1.0}})
+    recorded = experiment.run(backend).integration.observations["m"]
+    recorded = recorded.data if isinstance(recorded, SimulationResult) else recorded.ys
+    assert recorded.dims == ("time", "variable", "node") and recorded["variable"].values.tolist() == ["V"]
+    assert recorded.sizes["node"] == (1 if monitor == "GlobalAverage" else 3)

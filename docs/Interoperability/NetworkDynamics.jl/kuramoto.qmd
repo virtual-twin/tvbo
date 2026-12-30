@@ -20,14 +20,14 @@ Code(filename="yaml/kuramoto.yaml", language="yaml")
 #| output: asis
 from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/kuramoto.yaml")
-Markdown(exp.generate_report())
+Markdown(exp.report())
 ```
 
 ## Generated Julia Code
 
 ```{python}
 # exp is already loaded in the 'Model Report' section above
-Code(exp.render_code("networkdynamics"), language='julia')
+Code(exp.render("networkdynamics"), language='julia')
 ```
 
 ## Run & Plot

@@ -1,0 +1,361 @@
+#
+# Module: behaviour/function.py
+#
+# Author: Leon Martin
+# Copyright © 2024 Charité Universitätsmedizin Berlin.
+# Licensed under the EUPL-1.2
+#
+"""What a ``Function`` record does: resolve itself to a callable, render itself as code, and answer for its own symbols.
+
+One declared function had two runtime classes — one in ``classes/function`` that generated code, one in ``classes/observation`` that lambdified an expression — and which one a caller got depended on which module it had imported. They shared three method names and agreed on two of them; the third, ``render``, meant a whole ``def`` on one and a bare expression on the other. Both are here, under names that say which is which: `render` emits the function, `render_expression` emits its right-hand side.
+"""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import re
+import sys
+from collections.abc import Callable
+
+import sympy
+from sympy import Eq, IndexedBase, Symbol, lambdify
+
+from tvbo.specify.equations.text import mathematical_values
+from tvbo.specify.methods._runtime import Catalogued
+
+
+class FunctionMethods(Catalogued):
+    """Everything a declared function does."""
+
+    @classmethod
+    def from_python(cls, function_instance, **kwargs):
+        """Create Function from a Python callable."""
+        from tvbo.specify.sources.ontology import functioninstance2metadata
+
+        kwargs = functioninstance2metadata(function_instance, **kwargs)
+        return cls(**kwargs)
+
+    @classmethod
+    def from_ontology(cls, ontology_instance, **kwargs):
+        """Create Function from an ontology instance."""
+        from tvbo.specify.sources.ontology import functioninstance2metadata
+
+        kwargs = functioninstance2metadata(ontology_instance, **kwargs)
+        return cls(**kwargs)
+
+    @property
+    def resolved_callable(self):
+        """The Python callable this function records, or ``None`` when it records only an equation.
+
+        Named for what it returns rather than ``function``, because a ``FunctionCall`` has a *slot* by that name holding the function it calls: one class with a property and another with a slot, both spelled ``function``, is a probe like ``hasattr(obj, "function")`` deciding the wrong way. Resolving imports the recorded module and looks the recorded name up in it first, then re-executes the recorded source.
+        """
+        # Preferred: the recorded callable, by its module and name
+        func = self._resolve_function_from_callable_path()
+        if func is not None:
+            return func
+
+        # Secondary: reconstruct from stored source code
+        if hasattr(self, "source_code") and self.source_code:
+            return self._reconstruct_function_from_source()
+
+        return None
+
+    def _resolve_function_from_callable_path(self):
+        """Resolve the function by importing its recorded module and looking its recorded name up in it, one dotted part at a time."""
+        if not self.callable:
+            return None
+
+        module_name = self.callable.module
+        name = self.callable.name
+        if not module_name or not name:
+            return None
+
+        module = importlib.import_module(module_name)
+
+        # A dotted name reaches an object nested in a class or another object
+        obj = module
+        for part in name.split("."):
+            if part == "<locals>":
+                # Skip '<locals>' artifacts from nested function names
+                continue
+            obj = getattr(obj, part, None)
+            if obj is None:  # a function local to another is not reachable by name
+                return None
+
+        if callable(obj):
+            return obj
+        return None
+
+    @property
+    def _requirements(self) -> list:
+        """The packages this function's own ``environment`` lists."""
+        from tvbo.specify.sources.code_source import environment_requirements
+
+        return environment_requirements(self)
+
+    def _reconstruct_function_from_source(self):
+        """Reconstruct function from stored source code."""
+        # Create a local namespace for execution
+        local_namespace = {}
+        global_namespace = globals().copy()
+
+        for req in self._requirements:
+            for name in req.modules or [req.name]:
+                top = name.split(".")[0]
+                if importlib.util.find_spec(top) is None:
+                    continue  # a distribution name no module is imported as, such as `scikit-learn`
+                module = importlib.import_module(name)
+                global_namespace[top] = sys.modules[top]
+                global_namespace[name.rpartition(".")[2]] = module
+
+        # Execute the source code to define the function
+        exec(self.source_code, global_namespace, local_namespace)
+
+        # Return the function if it was created
+        if self.name in local_namespace:
+            return local_namespace[self.name]
+
+        return None
+
+    @property
+    def ontology(self):
+        """Access to the ontology instance if available."""
+        # Try to find the ontology instance by name
+        from tvbo.explore.ontology.loading import onto
+
+        if hasattr(onto, self.name):
+            return getattr(onto, self.name)
+        # Try with acronym if available
+        if hasattr(self, "acronym") and self.acronym and hasattr(onto, self.acronym):
+            return getattr(onto, self.acronym)
+        return None
+
+    def get_parameters(self, key_as_symbol=False):
+        """Return the equation's parameters as a name-to-value mapping.
+
+        A function that declares none has none: an empty collection reads as ``{}`` on one generated form and ``None`` on the other, so both are read through here.
+
+        Args:
+            key_as_symbol: When `True`, use SymPy `Symbol` objects as keys instead of plain parameter-name strings.
+
+        Returns:
+            Mapping from each parameter name (or `Symbol`) to its value.
+        """
+        from tvbo.specify.records import keyed_items
+
+        declared = keyed_items(getattr(self.equation, "parameters", None), "parameters")
+        return {Symbol(k) if key_as_symbol else k: v.value for k, v in declared}
+
+    @property
+    def argument_names(self) -> list[str]:
+        """The names of this function's formal arguments in declared order."""
+        from tvbo.specify.records import keyed_items
+
+        return [str(name) for name, _ in keyed_items(getattr(self, "arguments", None), "arguments")]
+
+    def symbol_scope(self):
+        """The namespace this function's equation is parsed against.
+
+        Its own parameters, plus its arguments as `IndexedBase` so an argument can be indexed in the body. Shared by every caller that parses this equation, so a function's rendered graph cannot resolve a name differently from its equation.
+        """
+        from tvbo.specify.equations.symbols import BUILTIN_SHADOW
+
+        return BUILTIN_SHADOW.extend(
+            {str(p): p for p in self.get_parameters(key_as_symbol=True)},
+            {a: IndexedBase(a) for a in self.argument_names},
+        )
+
+    def get_equation(self):
+        """Build the function as a SymPy equation.
+
+        Parses the stored right-hand-side string into an expression, treats the function's arguments as `IndexedBase` symbols, and returns an equality whose left-hand side is the named function applied to its arguments.
+
+        Returns:
+            A SymPy `Eq` relating the function call to its parsed expression.
+        """
+        expression = self.symbol_scope().parse(self.equation.rhs)
+        function = sympy.Function(self.acronym or self.name)(*(Symbol(a) for a in self.argument_names))
+        return Eq(function, expression)
+
+    @property
+    def sympy_expression(self):
+        """Return the parsed SymPy expression for this function's equation."""
+        if not self.equation or not self.equation.rhs:
+            return None
+        from tvbo.specify.equations.expression import parse_eq
+
+        return parse_eq(self.equation)
+
+    @property
+    def latex(self) -> str:
+        """Return LaTeX representation of the function equation."""
+        expr = self.sympy_expression
+        if expr is None:
+            return ""
+        from tvbo.specify.equations.latex import latex
+
+        return latex(expr)
+
+    def render_expression(self, format="python", **kwargs):
+        """Render just the function's right-hand side as backend source code.
+
+        `render` emits the whole ``def``; this emits the expression alone, for a caller splicing it into code of its own.
+
+        Args:
+            format: Target backend passed to the expression renderer.
+            **kwargs: Additional options forwarded to the renderer.
+
+        Returns:
+            The rendered code for the equation's right-hand side.
+        """
+        from tvbo.generate.printing.code import render_expression
+
+        return render_expression(self.get_equation().rhs, format=format, **kwargs)
+
+    def to_callable(self, format: str = "jax", namespace: dict | None = None, **options) -> Callable:
+        """The function its code in *format* defines (`tvbo.generate.printing.functions.callable_from_code`), executed beside the names of *namespace*, with *options* for `render`.
+
+        Examples:
+        --------
+        >>> func = Function.from_string(sigmoid_yaml)
+        >>> sigmoid = func.to_callable()
+        >>> sigmoid(0.0)
+        0.5
+        """
+        from tvbo.generate.printing.functions import callable_from_code
+
+        return callable_from_code(self.render(format, **options), str(self.name), format=format, namespace=namespace)
+
+    def execute(self, format="python", fill_in_parameters=True, parameters=None, **kwargs):
+        """Compile the function into an executable callable.
+
+        Returns the recorded Python callable when one is available; otherwise lambdifies the symbolic equation for the requested backend. Supplied parameters that do not appear in the equation are discarded, and the function's stored parameter values can optionally be substituted in before compilation.
+
+        Args:
+            format: Target backend for `lambdify` (e.g. `"python"`/`"numpy"`,
+                `"jax"`); also selects the module used for numeric evaluation.
+            fill_in_parameters: When `True`, substitute the function's stored parameter values into the expression before compiling.
+            parameters: Extra parameter values to substitute; entries whose symbol is absent from the equation are ignored.
+            **kwargs: Backend options; for `format="jax"`, `jit=True` wraps the result in `jax.jit` with `stepsize` treated as static.
+
+        Returns:
+            A callable evaluating the function over its arguments.
+        """
+        if parameters is None:
+            parameters = {}
+        recorded = self.resolved_callable
+        if recorded is not None:
+            return recorded
+
+        if format == "python":
+            modules = "numpy"
+        else:
+            modules = format
+
+        equation = self.get_equation()
+        parameters2pop = []
+        for p in parameters.keys():
+            if Symbol(p) not in equation.rhs.free_symbols:
+                parameters2pop.append(p)
+        for p in parameters2pop:
+            parameters.pop(p)
+        parameters.update(self.get_parameters())
+        eq = equation.rhs
+        if fill_in_parameters:
+            eq = eq.subs(mathematical_values(parameters))
+        eq = eq.subs("e", "E")
+        arguments = equation.lhs.args + tuple([k for k in parameters.keys() if Symbol(k) in eq.free_symbols])
+        function = lambdify(arguments, eq, modules=modules)
+
+        if format == "jax" and kwargs.get("jit", False):
+            import jax
+
+            function = jax.jit(
+                function,
+                static_argnames=[str(arg) for arg in arguments if str(arg) == "stepsize"],
+            )
+        return function
+
+    def apply(self, **kwargs):
+        """Execute the function and call it with the given arguments.
+
+        Args:
+            **kwargs: Argument values passed to the compiled callable.
+
+        Returns:
+            The result of evaluating the function.
+        """
+        return self.execute()(**kwargs)
+
+    def plot(self, format="python", plotting_kwargs=None, **kwargs):
+        """Plot the function's output against its input.
+
+        For a single-argument function, the input array (supplied via `kwargs` under the argument name) is plotted against the evaluated output; for multi-argument functions the output is plotted directly using the stored parameter values.
+
+        Args:
+            format: Backend used to compile the function for evaluation.
+            plotting_kwargs: Keyword arguments forwarded to `matplotlib`.
+            **kwargs: Input values keyed by argument name.
+        """
+        import matplotlib.pyplot as plt
+
+        if plotting_kwargs is None:
+            plotting_kwargs = {}
+        function = self.execute(format=format)
+        from tvbo.specify.records import keyed_items
+
+        args = keyed_items(getattr(self, "arguments", None), "arguments")
+        if len(args) == 1:
+            name, argument = args[0]
+            fin = kwargs.get(str(name))
+            plt.plot(fin, function(fin), **plotting_kwargs)
+            plt.xlabel(argument.unit)
+        else:
+            plt.plot(function(**{**kwargs, **self.get_parameters()}), **plotting_kwargs)
+
+    def __repr__(self) -> str:
+        rhs = self.equation.rhs if self.equation else None
+        return f"Function({self.name!r}, equation={rhs!r})"
+
+
+class LossFunctionMethods(FunctionMethods):
+    """A loss function is a function with an aggregation: everything `FunctionMethods` does, plus how a per-element loss is reduced to a scalar."""
+
+    CATEGORY = "Function"
+    """Loss functions are filed with the functions they are; the database has no category of its own for them."""
+
+    @property
+    def sympy_expression(self):
+        """Return the parsed SymPy expression for this function's equation."""
+        if not self.equation or not self.equation.rhs:
+            return None
+        from tvbo.specify.equations.expression import parse_eq
+
+        # For loss functions, inner function names need to be recognized
+        inner_funcs = []
+        rhs = self.equation.rhs
+        # Simple heuristic: look for function calls in the expression
+        func_calls = re.findall(r"(\w+)\s*\(", rhs)
+        inner_funcs = [f for f in func_calls if f not in ["Sum", "Mean", "sqrt", "exp", "log", "abs", "mean", "std"]]
+        return parse_eq(self.equation, functions=inner_funcs)
+
+    def __repr__(self) -> str:
+        rhs = self.equation.rhs if self.equation else None
+        agg = f", aggregate={self.aggregation_type} over {self.aggregation_dimension}" if self.aggregate else ""
+        return f"LossFunction({self.name!r}, equation={rhs!r}{agg})"
+
+    @property
+    def aggregation_type(self) -> str | None:
+        """Return the aggregation type as a string (e.g., 'mean', 'sum')."""
+        if not self.aggregate or not self.aggregate.type:
+            return None
+        agg_type = self.aggregate.type
+        return getattr(agg_type, "text", str(agg_type))
+
+    @property
+    def aggregation_dimension(self) -> str | None:
+        """Return the aggregation dimension as a string (e.g., 'node')."""
+        if not self.aggregate or not self.aggregate.over:
+            return None
+        return str(self.aggregate.over)

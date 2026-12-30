@@ -5,6 +5,7 @@ A toy study holds five targets over analysis containers written here, standing i
 
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -12,10 +13,10 @@ import xarray as xr
 import yaml
 
 import tvbo
-from tvbo.analysis import targets as T
-from tvbo.analysis.replication import ANALYSIS_NAME, conforms
-from tvbo.datamodel import DataRef
-from tvbo.utils.study_layout import study_path
+from tvbo.run.analysis import targets as T
+from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms
+from tvbo.specify.datamodel import DataRef
+from tvbo.specify.sources.study_layout import study_path
 
 ANALYSES = ["identity", "speedup", "published_speedup", "couplings", "never_run"]
 
@@ -27,24 +28,21 @@ experiments: []
 analyses:
 {"".join(f"  - {{name: {n}, callable: {{name: produce, module: toy_analysis}}}}{chr(10)}" for n in ANALYSES)}targets:
   - id: T1
-    label: The normative weights equal the published ones
+    label: Equal weights
+    claim: {{statement: "The normative weights equal the published ones", quote: "The normative weights equal the published ones.", locus: Results, central: true}}
     figures: ["8a"]
-    tier: core
-    fidelity: decimal
-    pass_criterion: identity to 1e-9
     quantities:
       - name: weights_max
         published: {{value: 1.0, provenance: printed, locus: Methods}}
         reproduced: {{used: {{analysis: identity, output: ours}}, reduce: max}}
       - name: weights_diff
         reproduced: {{used: {{analysis: identity, output: max_abs_diff}}}}
-    criteria:
-      - {{label: max abs difference of the weights, value: weights_diff, op: lt, bound: 1.0e-9}}
+    tests:
+      - {{label: max abs difference of the weights, value: weights_diff, criteria: [{{op: lt, bound: 1.0e-9, basis: set here}}], rationale: it is what the claim says}}
   - id: T2
-    label: Simulations run faster than the reference
+    label: Faster than the reference
+    claim: {{statement: "Simulations run faster than the reference", quote: "Simulations run faster than the reference.", locus: Results, central: true}}
     figures: ["6a", "6c"]
-    tier: core
-    fidelity: mechanism
     quantities:
       - name: min_ratio
         unit: x
@@ -54,12 +52,12 @@ analyses:
         unit: x
         published: {{value: 57.5, provenance: printed, locus: Fig. 6 caption}}
         reproduced: {{used: {{analysis: speedup, output: mean_ratio, sel: {{speedup_row: ours}}}}}}
-    criteria:
-      - {{label: smallest ratio, value: min_ratio, op: gt, bound: 1}}
-      - {{label: mean ratio within 10 % of the printed one, value: "abs(mean_ratio - published(mean_ratio)) / published(mean_ratio)", op: le, bound: 0.1}}
+    tests:
+      - {{label: smallest ratio, value: min_ratio, criteria: [{{op: gt, bound: 1, basis: set here}}], rationale: it is what the claim says}}
+      - {{label: mean ratio within 10 % of the printed one, value: "abs(mean_ratio - published(mean_ratio)) / published(mean_ratio)", criteria: [{{op: le, bound: 0.1, basis: set here}}], rationale: it is what the claim says}}
   - id: T3
-    label: The constrained fit ends at a larger coupling
-    tier: extended
+    label: Larger coupling
+    claim: {{statement: "The constrained fit ends at a larger coupling", quote: "The constrained fit ends at a larger coupling.", locus: Results, central: false}}
     kind: configured
     quantities:
       - name: g_constrained
@@ -69,11 +67,11 @@ analyses:
         reproduced: {{used: {{analysis: couplings, output: combined}}}}
       - name: g_winner
         reproduced: {{used: {{analysis: couplings, output: winner}}}}
-    criteria:
-      - {{label: "coupling of the constrained fit against the combined one, Exp {{g_winner:.0f}} as the best reading", value: g_constrained, op: gt, bound: g_combined}}
+    tests:
+      - {{label: "coupling of the constrained fit against the combined one, Exp {{g_winner:.0f}} as the best reading", value: g_constrained, criteria: [{{op: gt, bound: g_combined, basis: set here}}], rationale: it is what the claim says}}
   - id: T4
-    label: A claim waiting on a run
-    tier: extended
+    label: Waiting on a run
+    claim: {{statement: "A claim waiting on a run", quote: "A claim waiting on a run.", locus: Results, central: false}}
     quantities:
       - name: pending_rho
         published: {{value: 0.5, provenance: printed, locus: Results}}
@@ -81,18 +79,18 @@ analyses:
       - name: unsourced_time
         unit: s
         published: {{value: 910, provenance: printed, locus: Fig. 2d}}
-    criteria:
-      - {{label: rho, value: pending_rho, op: ge, bound: 0.4}}
+    tests:
+      - {{label: rho, value: pending_rho, criteria: [{{op: ge, bound: 0.4, basis: set here}}], rationale: it is what the claim says}}
   - id: T5
-    label: A claim declared out of scope
-    tier: extended
+    label: Out of scope
+    claim: {{statement: "A claim declared out of scope", quote: "A claim declared out of scope.", locus: Results, central: false}}
     status: blocked
     reason: the beta-band data are not released
 """
 
 
 def _write(root: Path, name: str, data: dict, coords=None) -> None:
-    from tvbo.data.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
 
     path = analysis_container_path(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -134,9 +132,10 @@ def _by_target(rows):
 
 
 def _one(tmp_path, value, op="lt", bound=1, label=None, data=None, quantity="x", reduce=None):
-    """A study of one target with one criterion over the quantity *quantity*, read from analysis ``a`` output ``x``, and its results directory with ``a`` holding *data*."""
+    """A study of one target with one test over the quantity *quantity*, read from analysis ``a`` output ``x``, and its results directory with ``a`` holding *data*."""
     reproduced = {"used": {"analysis": "a", "output": "x"}, **({"reduce": reduce} if reduce else {})}
-    criterion = {"value": value, "op": op, "bound": bound, **({"label": label} if label else {})}
+    criterion = {"op": op, "bound": bound, "basis": "set here"}
+    test = {"value": value, "criteria": [criterion], "rationale": "it is the claim", **({"label": label} if label else {})}
     spec = tmp_path / "one.yaml"
     spec.write_text(
         yaml.safe_dump(
@@ -149,9 +148,9 @@ def _one(tmp_path, value, op="lt", bound=1, label=None, data=None, quantity="x",
                 "targets": [
                     {
                         "id": "X1",
-                        "tier": "core",
+                        "claim": {"statement": "x is small", "quote": "x is small", "locus": "p. 1"},
                         "quantities": [{"name": quantity, "reproduced": reproduced}],
-                        "criteria": [criterion],
+                        "tests": [test],
                     }
                 ],
             },
@@ -165,7 +164,7 @@ def _one(tmp_path, value, op="lt", bound=1, label=None, data=None, quantity="x",
 
 
 def T_path(results, name):
-    from tvbo.data.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
 
     return analysis_container_path(results, name)
 
@@ -173,16 +172,9 @@ def T_path(results, name):
 def test_targets_load_typed(toy):
     study, _ = toy
     assert [t.id for t in study.targets] == ["T1", "T2", "T3", "T4", "T5"]
-    assert T._text(study.targets[2].kind) == "configured" and T._text(study.targets[0].kind) == "measured"
+    assert T.as_text(study.targets[2].kind) == "configured" and T.as_text(study.targets[0].kind) == "measured"
     assert study.targets[1].quantities[0].published.used.analysis == "published_speedup"
     assert study.targets[0].quantities[0].join_sound is True
-
-
-def test_a_target_without_a_tier_is_refused_at_load(tmp_path):
-    spec = tmp_path / "s.yaml"
-    spec.write_text(STUDY.replace("    tier: extended\n    status: blocked", "    status: blocked"), encoding="utf-8")
-    with pytest.raises(Exception, match="tier"):
-        tvbo.SimulationStudy.from_file(str(spec))
 
 
 def test_pairs_conform_and_partition_the_published_quantities(toy):
@@ -213,7 +205,7 @@ def test_pairs_conform_and_partition_the_published_quantities(toy):
 
 def test_the_target_containers_carry_their_inputs_and_digest(toy):
     """Each container's sidecar names what it was written from, what it read and the digest of the declaration, as an analysis sidecar does."""
-    from tvbo.data.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     study, results = toy
     for path in T.write(study, results):
@@ -226,46 +218,30 @@ def test_the_target_containers_carry_their_inputs_and_digest(toy):
 def test_scorecard_states_every_target(toy):
     study, results = toy
     rows = _by_target(T.score(study, results))
-    assert rows["T1"]["status"] == "met"
-    assert rows["T1"]["detail"] == "max abs difference of the weights = 2e-16 (lt 1e-09: holds)"
+    assert rows["T1"]["status"] == T.REPLICATED
+    assert rows["T1"]["detail"] == "max abs difference of the weights = 2e-16 [lt 1e-09]: passes"
     assert rows["T1"]["value"] == 2.0e-16 and rows["T1"]["n_checks"] == 1
-    assert rows["T2"]["status"] == "met"
-    assert rows["T4"]["status"] == T.NOT_RUN and rows["T4"]["detail"] == "no container: ana-never_run"
+    assert rows["T2"]["status"] == T.REPLICATED
+    assert rows["T4"]["status"] == T.NOT_TESTED and rows["T4"]["detail"] == "no container: ana-never_run"
     assert np.isnan(rows["T4"]["value"])
-    assert rows["T5"]["status"] == "blocked" and rows["T5"]["detail"] == "the beta-band data are not released"
-
-
-def test_a_criterion_is_evaluated_on_both_sides(toy):
-    """The published Source Data minimum (0.8) fails the "every model faster" criterion that our 3.0 passes, so the criterion shows as one the paper's own numbers do not meet; the criterion that pins `published(...)` is evaluated once."""
-    study, results = toy
-    rows = _by_target(T.score(study, results))
-    assert rows["T2"]["published_status"] == "short"
-    assert rows["T2"]["published_detail"] == "smallest ratio = 0.8 (gt 1: fails)"
-    assert rows["T1"]["published_status"] == ""
+    assert rows["T5"]["status"] == T.NOT_TESTED and rows["T5"]["detail"] == "the beta-band data are not released"
 
 
 def test_a_bound_reads_another_container_and_a_label_names_the_reading(toy):
     study, results = toy
     row = _by_target(T.score(study, results))["T3"]
-    assert row["status"] == "met"
+    assert row["status"] == T.REPLICATED
     assert (
         row["detail"]
-        == "coupling of the constrained fit against the combined one, Exp 820 as the best reading = 0.9 (gt 0.5: holds)"
+        == "coupling of the constrained fit against the combined one, Exp 820 as the best reading = 0.9 [gt 0.5]: passes"
     )
-
-
-def test_a_failing_criterion_is_short(toy):
-    study, results = toy
-    _couplings(results, constrained=0.1)
-    row = _by_target(T.score(study, results))["T3"]
-    assert row["status"] == "short" and row["detail"].endswith("(gt 0.5: fails)")
 
 
 def test_missing_containers_are_named_values_first(toy):
     study, results = toy
     T_path(results, "couplings").unlink()
     row = _by_target(T.score(study, results))["T3"]
-    assert row["status"] == T.NOT_RUN and row["detail"] == "no container: ana-couplings"
+    assert row["status"] == T.NOT_TESTED and row["detail"] == "no container: ana-couplings"
 
 
 def test_a_multi_valued_reading_needs_a_reduce(toy):
@@ -280,31 +256,21 @@ def test_a_multi_valued_reading_needs_a_reduce(toy):
 def test_a_reading_that_selects_nothing_is_refused_naming_it(tmp_path, reduce):
     study, results = _one(tmp_path, "x", data=np.array([], dtype=float), reduce=reduce)
     row = T.score(study, results)[0]
-    assert row["status"] == "short" and row["detail"] == "cannot be scored: ana-a:x selects no value"
-
-
-@pytest.mark.parametrize(("data", "value"), [(np.nan, "x"), (1.0, "x / 0"), (-1.0, "x / 0"), (1.0e300, "x * 1e300")])
-def test_a_non_finite_reading_fails_with_its_own_detail(tmp_path, data, value):
-    """NaN and both infinities hold no relation, so `x / 0 > 0` is short rather than met."""
-    for op in ("gt", "lt"):
-        study, results = _one(tmp_path, value, op=op, bound=0, data=data, label="x")
-        row = T.score(study, results)[0]
-        assert row["status"] == "short"
-        assert row["detail"].endswith(f"({op} 0: non-finite reading)")
+    assert row["status"] == T.NOT_TESTED and row["detail"] == "cannot be evaluated: ana-a:x selects no value"
 
 
 def test_an_all_nan_reading_reduces_to_a_nan_reading(tmp_path):
     study, results = _one(tmp_path, "x", data=[np.nan, np.nan], reduce="median")
-    assert T.score(study, results)[0]["detail"] == "x = nan (lt 1: non-finite reading)"
+    assert T.score(study, results)[0]["detail"] == "x = nan [lt 1]: non-finite reading"
 
 
 def test_eq_compares_integral_values_only(tmp_path):
     study, results = _one(tmp_path, "x", op="eq", bound=1, data=True)
-    assert T.score(study, results)[0]["status"] == "met"
+    assert T.score(study, results)[0]["status"] == T.REPLICATED
     for noisy in (0.1 + 0.2, 1 - 1e-12):
         study, results = _one(tmp_path, "x", op="eq", bound=1, data=noisy)
         row = T.score(study, results)[0]
-        assert row["status"] == "short" and "`eq` compares counts and flags" in row["detail"]
+        assert row["status"] == T.NOT_TESTED and "`eq` compares counts and flags" in row["detail"]
     study, _ = _one(tmp_path, "x", op="eq", bound=0.3)
     with pytest.raises(ValueError, match="`eq` compares counts and flags"):
         T.check(study)
@@ -313,20 +279,20 @@ def test_eq_compares_integral_values_only(tmp_path):
 def test_a_text_reading_is_refused(tmp_path):
     study, results = _one(tmp_path, "x", op="eq", data="ours")
     row = T.score(study, results)[0]
-    assert row["status"] == "short" and "ana-a:x holds text" in row["detail"]
+    assert row["status"] == T.NOT_TESTED and "ana-a:x holds text" in row["detail"]
 
 
 def test_a_reading_one_target_cannot_take_leaves_every_other_verdict_standing(toy):
-    """T1 reads an output its container lacks and T3 an `eq` on a noisy flag; both are short with the reason, and T2 keeps its verdict and its pairs."""
+    """T1 reads an output its container lacks and T3 an `eq` on a noisy flag; both are not tested, with the reason, and T2 keeps its verdict and its pairs."""
     study, results = toy
     study.targets[0].quantities[1].reproduced.used.output = "nothing"
     _couplings(results, constrained=1 - 1e-12)
-    study.targets[2].criteria[0].op, study.targets[2].criteria[0].bound = "eq", 1
+    study.targets[2].tests[0].criteria[0].op, study.targets[2].tests[0].criteria[0].bound = "eq", 1
     rows = _by_target(T.score(study, results))
-    assert rows["T1"]["status"] == "short" and "ana-identity:max_abs_diff" not in rows["T1"]["detail"]
-    assert rows["T1"]["detail"].startswith("cannot be scored: ana-identity:nothing")
-    assert rows["T3"]["status"] == "short" and "`eq` compares counts and flags" in rows["T3"]["detail"]
-    assert rows["T2"]["status"] == "met"
+    assert rows["T1"]["status"] == T.NOT_TESTED and "ana-identity:max_abs_diff" not in rows["T1"]["detail"]
+    assert rows["T1"]["detail"].startswith("cannot be evaluated: ana-identity:nothing")
+    assert rows["T3"]["status"] == T.NOT_TESTED and "`eq` compares counts and flags" in rows["T3"]["detail"]
+    assert rows["T2"]["status"] == T.REPLICATED
     T.write(study, results)
     assert [r["quantity"] for r in T.pairs(study, results)[0]] == ["weights_max", "min_ratio", "mean_ratio", "g_combined"]
 
@@ -411,13 +377,16 @@ def test_a_quantity_named_like_a_keyword_is_refused(tmp_path):
 def test_a_latex_label_passes_and_only_quantity_fields_are_filled(tmp_path):
     study, results = _one(tmp_path, "x", label=r"FC $\rho_{xy}$ at {x:.1f}", data=0.5)
     T.check(study)
-    assert T.score(study, results)[0]["detail"] == r"FC $\rho_{xy}$ at 0.5 = 0.5 (lt 1: holds)"
+    assert T.score(study, results)[0]["detail"] == r"FC $\rho_{xy}$ at 0.5 = 0.5 [lt 1]: passes"
 
 
 @pytest.mark.parametrize(
     ("edit", "message"),
     [
-        (lambda s: setattr(s.targets[2].criteria[0], "bound", "g_nowhere"), "'g_nowhere' is no quantity of the study"),
+        (
+            lambda s: setattr(s.targets[2].tests[0].criteria[0], "bound", "g_nowhere"),
+            "'g_nowhere' is no quantity of the study",
+        ),
         (
             lambda s: setattr(s.targets[1].quantities[1], "name", "min_ratio"),
             "quantity 'min_ratio' is declared more than once",
@@ -426,9 +395,10 @@ def test_a_latex_label_passes_and_only_quantity_fields_are_filled(tmp_path):
             lambda s: setattr(s.targets[0].quantities[0].published, "used", s.targets[1].quantities[0].published.used),
             "states either a `value` or a `used` reading",
         ),
+        (lambda s: setattr(s.targets[0].quantities[0].published, "runs", 0), "`runs` is 0"),
         (lambda s: setattr(s.targets[4], "reason", None), "a declared status needs a `reason`"),
         (
-            lambda s: setattr(s.targets[3].criteria[0], "value", "unsourced_time"),
+            lambda s: setattr(s.targets[3].tests[0], "value", "unsourced_time"),
             "quantity 'unsourced_time' has no reproduced side to read",
         ),
         (
@@ -457,7 +427,7 @@ def test_malformed_targets_are_refused(toy, edit, message):
 
 def test_an_analysis_may_not_take_a_target_container_name(toy):
     study, _ = toy
-    study.analyses = [*study.analyses, tvbo.datamodel.Analysis(name="target_scores")]
+    study.analyses = [*study.analyses, tvbo.specify.datamodel.Analysis(name="target_scores")]
     with pytest.raises(ValueError, match="'target_scores' would be overwritten"):
         T.check(study)
 
@@ -468,8 +438,8 @@ BLOCKED_QUANTITY = """\
         unit: s
         published: {value: 6.0, provenance: printed, locus: Table S5}
         reproduced: {used: {analysis: fasttvb_runtime, output: time_s}}
-    criteria:
-      - {label: fastTVB faster than tvboptim, value: fasttvb_time, op: lt, bound: 38}
+    tests:
+      - {label: fastTVB faster than tvboptim, value: fasttvb_time, criteria: [{op: lt, bound: 38, basis: set here}], rationale: it is what the claim says}
 """
 """A quantity and a criterion for T5 that read the timing of an analysis the toy study does not declare, as a target blocked on a run tvbo cannot make reads."""
 
@@ -482,14 +452,13 @@ def _with_blocked_quantity(tmp_path, text=STUDY + BLOCKED_QUANTITY):
 
 def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
     """T5 is blocked, so the analysis its quantity reads need not exist: it is checked, read and recorded nowhere, and T5 scores its declared status."""
-    from tvbo.data.dataref import sidecar_path
-    from tvbo.utils.report import published_values_table
+    from tvbo.specify.sources.result_records import sidecar_path
 
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
     T.check(study)
     row = _by_target(T.score(study, results))["T5"]
-    assert (row["status"], row["detail"], row["published_status"]) == ("blocked", "the beta-band data are not released", "")
+    assert (row["status"], row["detail"], row["published_status"]) == (T.NOT_TESTED, "the beta-band data are not released", "")
     assert "fasttvb_runtime" not in {str(ref.analysis) for ref in T.references(study)}
     assert not T.reads_any(study, analyses={"fasttvb_runtime"})
     for path in T.write(study, results):
@@ -499,13 +468,13 @@ def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
             str(q) for name in ("quantity", "pending", "unsourced", "unreadable") for q in ds[f"observation__{name}"].values
         }
     assert "fasttvb_time" not in listed and "weights_max" in listed
-    assert "fasttvb_time" not in published_values_table(study, results)
+    assert "fasttvb_time" not in {row["quantity"] for row in T.evaluate(study, results)[2]}
 
 
 def test_a_run_records_and_warns_of_nothing_for_a_reference_only_a_blocked_target_holds(toy, tmp_path, caplog):
     """A container stands where T5's reading points, so a followed reference would be recorded as an input of the target containers and a re-run of it would name the scorecard stale; neither happens."""
-    from tvbo.data.dataref import sidecar_path
-    from tvbo.run.study import warn_stale_analyses, write_targets
+    from tvbo.run.study.analyses import warn_stale_analyses, write_targets
+    from tvbo.specify.sources.result_records import sidecar_path
 
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
@@ -534,13 +503,13 @@ def test_a_scored_criterion_reads_a_quantity_of_a_target_with_a_declared_status_
     """T1 is scored and T5 blocked: T1 may pin the printed value of T5's quantity, which reads nothing, but not read its reproduced side, whose reference nothing resolves."""
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
-    study.targets[0].criteria[0].bound = "published(fasttvb_time)"
+    study.targets[0].tests[0].criteria[0].bound = "published(fasttvb_time)"
     T.check(study)
-    assert _by_target(T.score(study, results))["T1"]["detail"] == "max abs difference of the weights = 2e-16 (lt 6: holds)"
-    study.targets[0].criteria[0].bound = "fasttvb_time"
+    assert _by_target(T.score(study, results))["T1"]["detail"] == "max abs difference of the weights = 2e-16 [lt 6]: passes"
+    study.targets[0].tests[0].criteria[0].bound = "fasttvb_time"
     with pytest.raises(
         ValueError,
-        match=r"target T1, criterion 'max abs difference of the weights': reads quantity 'fasttvb_time' of target T5, which declares status 'blocked'",
+        match=r"target T1, test 'max abs difference of the weights': reads quantity 'fasttvb_time' of target T5, which declares status 'blocked'",
     ):
         T.check(study)
 
@@ -556,82 +525,19 @@ def test_no_produced_pair_still_writes_a_conforming_container(tmp_path):
         assert len(ds["observation__pending"]) == 5
 
 
-def test_the_report_scores_the_declared_targets_from_the_containers_on_disk(toy):
-    from tvbo.utils.report import Scorecard, published_values_table
-
-    study, results = toy
-    card = Scorecard.from_study(study, results)
-    assert [r["Status"] for r in card.rows] == ["met", "met", "met", "not attempted", "blocked"]
-    assert card.count("met") == 3
-    assert card.reason(card.rows[0]) == "Met: max abs difference of the weights = 2e-16 (lt 1e-09: holds)."
-    assert card.reason(card.rows[4]) == "Blocked: the beta-band data are not released."
-    assert card.rows[1]["Fig(s)"] == "6a, 6c"
-    assert "pass_criterion" not in card.target_table(Scorecard.COLUMNS) and "identity to 1e-9" in card.target_table(
-        Scorecard.COLUMNS
-    )
-    table = published_values_table(study, results)
-    assert "| pending_rho" in table and "pending" in table.split("pending_rho")[1].splitlines()[0]
-    assert "unsourced" in table.split("unsourced_time")[1].splitlines()[0]
-    assert "| 0.8 |" in table.split("min_ratio")[1].splitlines()[0]
-
-
-def test_the_tally_keeps_the_register_in_a_row_of_its_own(toy):
-    """The paper's claims are counted by tier; T3, of kind `configured`, is counted in the register row and in no tier."""
-    from tvbo.utils.report import Scorecard, read_md_tables
-
-    study, results = toy
-    rows = {r["Tier"]: r for r in read_md_tables(Scorecard.from_study(study, results).tally_table())[0].rows}
-    assert rows["core"]["met"] == "2" and rows["extended"]["Total"] == "2"
-    assert rows["**all**"]["Total"] == "4"
-    assert rows["register"]["met"] == "1" and rows["register"]["Total"] == "1"
-
-
-def test_the_tally_counts_a_tier_it_does_not_know_in_a_row_naming_its_targets():
-    """A legacy `targets.md` may hold any tier; the ones the scorecard does not know are counted, visibly, within the total."""
-    from tvbo.utils.report import Scorecard, read_md_tables
-
-    card = Scorecard(
-        "| ID | Target | Scope | Status |\n|--|--|--|--|\n"
-        "| T1 | A | core | met |\n| T21 | B | out | short |\n| T3 | C | aside | met |\n| T4 | D | extended | met |\n"
-    )
-    rows = {r["Tier"]: r for r in read_md_tables(card.tally_table())[0].rows}
-    assert rows["no tier (T3, T21)"]["met"] == "1" and rows["no tier (T3, T21)"]["Total"] == "2"
-    assert rows["**all**"]["Total"] == "4" and rows["core"]["Total"] == "1"
-
-
-def test_targets_are_ordered_by_letter_then_number():
-    from tvbo.utils.report import Scorecard
-
-    card = Scorecard.__new__(Scorecard)
-    card._adopt([{"ID": i, "Status": "met"} for i in ("V12", "T12", "T2", "V1")], {}, None, ("core",))
-    assert [r["ID"] for r in card.of("met")] == ["T2", "T12", "V1", "V12"]
-
-
-def test_the_report_reflects_an_edited_bound_and_a_changed_input_without_a_rescore(toy):
-    from tvbo.utils.report import Scorecard
-
-    study, results = toy
-    T.write(study, results)
-    study.targets[2].criteria[0].bound = 2
-    assert Scorecard.from_study(study, results).rows[2]["Status"] == "short"
-    study.targets[2].criteria[0].bound = "g_combined"
-    _couplings(results, constrained=0.1)
-    assert Scorecard.from_study(study, results).rows[2]["Status"] == "short"
-
-
 def test_a_scorecard_written_from_another_declaration_is_stale(toy):
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     study, results = toy
     T.write(study, results)
     assert study_checks.stale_analyses(study, results) == []
-    study.targets[2].criteria[0].bound = 2
+    study.targets[2].tests[0].criteria[0].bound = 2
     stale = study_checks.stale_analyses(study, results)
     assert any(ANALYSIS_NAME in s for s in stale) and any(T.SCORECARD_NAME in s for s in stale)
 
 
 def test_a_partial_run_names_the_scorecard_it_left_stale(toy, tmp_path, caplog):
-    from tvbo.run.study import warn_stale_analyses
+    from tvbo.run.study.analyses import warn_stale_analyses
 
     study, results = toy
     T.write(study, results)
@@ -645,7 +551,7 @@ def test_a_partial_run_names_the_scorecard_it_left_stale(toy, tmp_path, caplog):
 
 
 def test_the_pairs_check_runs_for_a_study_that_declares_targets(toy):
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     study, results = toy
     path = T_path(results, ANALYSIS_NAME)
@@ -664,7 +570,7 @@ def test_a_study_run_and_the_cli_write_the_target_containers(toy, tmp_path):
     assert result.exit_code == 0, result.output
     assert T_path(results, T.SCORECARD_NAME).exists() and T_path(results, ANALYSIS_NAME).exists()
     with xr.open_dataset(T_path(results, T.SCORECARD_NAME), engine="h5netcdf") as ds:
-        assert [str(s) for s in ds["observation__status"].values] == ["met", "met", "met", "not run", "blocked"]
+        assert [str(s) for s in ds["observation__status"].values] == [*[T.REPLICATED] * 3, T.NOT_TESTED, T.NOT_TESTED]
         assert list(ds["target_scores_row"].values.astype(str)) == ["T1", "T2", "T3", "T4", "T5"]
 
 
@@ -681,27 +587,28 @@ analyses:
       x: {value: 0.5}
 targets:
   - id: R1
-    tier: core
+    label: Half
+    claim: {statement: The half is small, quote: The half is small., locus: p. 1}
     quantities:
       - {name: half, reproduced: {used: {analysis: halve, output: halve}}}
-    criteria:
-      - {value: half, op: lt, bound: BOUND}
+    tests:
+      - {value: half, criteria: [{op: lt, bound: BOUND, basis: set here}], rationale: it is what the claim says}
 """
 
 
 def test_a_whole_study_run_scores_the_targets_after_its_analyses(tmp_path):
-    from tvbo.run.study import run_study
+    from tvbo.run.study.run import run_study
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")
     assert run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), figures=False)
     with xr.open_dataset(T_path(study_path("results", root=tmp_path), T.SCORECARD_NAME), engine="h5netcdf") as ds:
-        assert str(ds["observation__status"].values[0]) == "met" and float(ds["observation__value"].values[0]) == 0.25
+        assert str(ds["observation__status"].values[0]) == T.REPLICATED and float(ds["observation__value"].values[0]) == 0.25
 
 
 def test_a_named_analysis_scores_the_targets_unless_it_is_a_step_of_a_workflow(tmp_path):
     """A kit's rule names the directory it reads (``--results-root``), here the one it writes to, which need not hold everything the targets read."""
-    from tvbo.run.study import run_named_analyses
+    from tvbo.run.study.analyses import run_named_analyses
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")
@@ -712,21 +619,10 @@ def test_a_named_analysis_scores_the_targets_unless_it_is_a_step_of_a_workflow(t
     assert T_path(results, T.SCORECARD_NAME).exists()
 
 
-def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_holds(tmp_path):
-    from tvbo.run.study import run_study
-
-    spec = tmp_path / "run.yaml"
-    spec.write_text(RUN.replace("BOUND", "1").replace("output: halve}", "output: nothing}"), encoding="utf-8")
-    assert run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), figures=False)
-    with xr.open_dataset(T_path(study_path("results", root=tmp_path), T.SCORECARD_NAME), engine="h5netcdf") as ds:
-        assert str(ds["observation__status"].values[0]) == "short"
-        assert str(ds["observation__detail"].values[0]).startswith("cannot be scored: ana-halve:nothing")
-
-
 def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path, caplog, monkeypatch):
     """The containers an earlier scoring wrote are removed, `stale` and the manuscript gate name them missing, the run reports the failure, and its analyses stand."""
-    from tvbo.data.study_manifest import stale_or_missing_analyses
-    from tvbo.run.study import run_study
+    from tvbo.run.study.manifest import stale_or_missing_analyses
+    from tvbo.run.study.run import run_study
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")
@@ -777,13 +673,11 @@ analyses:
         time: {equation: {rhs: seconds + noisy}}
 targets:
   - id: T1
-    label: A random and a fixed number
-    tier: core
+    claim: {statement: "A random and a fixed number", quote: "A random and a fixed number.", locus: Results, central: true}
     quantities:
       - name: rate
         published: {value: 5.0, provenance: printed}
-        reproduced: {used: {analysis: summary, output: random}, reduce: mean}
-        spread: {used: {analysis: summary, output: random}, reduce: std}
+        reproduced: {used: {analysis: summary, output: random}, over: seed}
       - name: level
         published: {value: 2.0, provenance: printed}
         reproduced: {used: {analysis: summary, output: fixed}}
@@ -793,11 +687,19 @@ targets:
       - name: duration
         published: {value: 9.0, provenance: printed}
         reproduced: {used: {analysis: summary, output: time}}
+      - name: searched
+        published: {value: 2.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: fixed}}
+        varies_with: draws
+      - name: settled
+        published: {value: 7.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: inherited}}
+        varies_with: nothing
 """
 
 
 def test_a_pair_states_the_spread_of_repeated_runs_and_what_a_second_run_changes(tmp_path):
-    """The spread is read beside the number, and whether the number is random follows from the recipe, output by output, never from a declaration of its own."""
+    """The spread is read beside the number, and whether the number is random follows from the recipe, output by output, unless its quantity states it."""
     spec = tmp_path / "repeated.yaml"
     spec.write_text(REPEATED, encoding="utf-8")
     results = study_path("results", root=tmp_path)
@@ -817,19 +719,11 @@ def test_a_pair_states_the_spread_of_repeated_runs_and_what_a_second_run_changes
         "level": "nothing",
         "fed": "draws",
         "duration": "machine",
+        "searched": "draws",
+        "settled": "nothing",
     }
     assert [row["spread"] for row in rows][0] == 1.0
     assert np.isnan([row["spread"] for row in rows][1:]).all()
-
-
-def test_a_spread_without_a_number_it_is_the_spread_of_is_refused(tmp_path):
-    spec = tmp_path / "repeated.yaml"
-    spec.write_text(
-        REPEATED.replace("        reproduced: {used: {analysis: summary, output: random}, reduce: mean}\n", ""),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="`spread` needs"):
-        T.check(tvbo.SimulationStudy.from_file(str(spec)))
 
 
 DRAWS = """\
@@ -850,6 +744,19 @@ experiments:
     dynamics: {name: M, state_variables: {x: {equation: {rhs: -x}, noise: {parameters: {sigma: {value: 0.1}}}}}}
   - id: 5
     dynamics: {name: M, state_variables: {x: {equation: {rhs: "-x + sample_normal(key, 0, 1)"}}}}
+  - id: 6
+    dynamics: {name: M, state_variables: {x: {equation: {rhs: -x}, noise: {parameters: {sigma: {value: 0.1}}}}}}
+    observations:
+      solved: {source: [x], analysis: {type: covariance}}
+      fit: {source: [solved, network.observations.fc], pipeline: [{equation: {rhs: "pearson(solved, fc)"}}]}
+      mixed: {source: [solved, x], pipeline: [{equation: {rhs: "pearson(solved, x)"}}]}
+      x: {source: [x]}
+  - id: 7
+    dynamics: *model
+    functions: {jitter: {arguments: {c: {}}, equation: {rhs: "c + sample_normal(key, 0, 1)"}}}
+    observations:
+      solved: {source: [x], analysis: {type: covariance}}
+      jittered: {source: [solved], pipeline: [{function: jitter}]}
 analyses:
   - name: pick
     equation: {rhs: "argmax(noisy, node)"}
@@ -875,6 +782,11 @@ analyses:
         ({"analysis": "tested", "output": "level"}, "nothing"),
         ({"analysis": "tested", "output": "chance"}, "draws"),
         ({"experiment": 5, "output": "x"}, "draws"),
+        ({"experiment": 6, "output": "solved"}, "nothing"),
+        ({"experiment": 6, "output": "observation__fit"}, "nothing"),
+        ({"experiment": 6, "output": "mixed"}, "draws"),
+        ({"experiment": 7, "output": "jittered"}, "draws"),
+        ({"experiment": 6, "output": "x"}, "draws"),
         ({"iri": "tvbo:exp/Draws2026/exp-4", "output": "x"}, "draws"),
         ({"iri": "tvbo:ana/Draws2026/pick"}, "draws"),
         ({"iri": "tvbo:exp/Other2020/exp-4", "output": "x"}, ""),
@@ -888,6 +800,11 @@ analyses:
         "fixed output",
         "seeded output",
         "sampler in an equation",
+        "solved from the linearised model",
+        "computed from what is solved",
+        "computed from what is solved and simulated",
+        "solved and passed to a function that draws",
+        "simulated beside what is solved",
         "own experiment by iri",
         "own analysis by iri",
         "experiment of another study",
@@ -903,37 +820,224 @@ def test_what_a_second_run_changes_follows_from_what_the_number_is_computed_by(t
     assert T.varies_with(tvbo.SimulationStudy.from_file(str(spec)), DataRef(**read)) == changes
 
 
-def test_a_declared_spread_without_a_value_is_reported(tmp_path):
-    """One run has no spread, and NaN would read as none declared."""
-    spec = tmp_path / "repeated.yaml"
-    spec.write_text(REPEATED, encoding="utf-8")
-    results = study_path("results", root=tmp_path)
-    values = {"fixed": xr.DataArray(2.0), "inherited": xr.DataArray(7.0), "time": xr.DataArray(8.0)}
-    _write(results, "summary", {"random": xr.DataArray([4.0], dims=["seed"]), **values})
-    rows, _, _, unreadable = T.pairs(tvbo.SimulationStudy.from_file(str(spec)), results)
-    assert "a single run" in unreadable["rate"] and "rate" not in {row["quantity"] for row in rows}
-
-
-def test_a_declared_spread_not_computed_yet_keeps_its_quantity_pending(tmp_path):
-    """NaN stands for a spread nobody declared, so a missing container is not written as one."""
-    spec = tmp_path / "repeated.yaml"
+def test_a_target_without_a_claim_is_refused_at_load(tmp_path):
+    spec = tmp_path / "s.yaml"
     spec.write_text(
-        REPEATED.replace(
-            "analyses:\n",
-            "analyses:\n  - {name: later, equation: {rhs: x}, arguments: {x: {used: {experiment: 1, output: x}}}}\n",
-        ).replace("spread: {used: {analysis: summary, output: random}", "spread: {used: {analysis: later, output: later}"),
-        encoding="utf-8",
+        yaml.safe_dump({"title": "s", "label": "s", "key": "s", "targets": [{"id": "T1", "claim": {"quote": "x"}}]})
     )
-    results = study_path("results", root=tmp_path)
-    _write(
-        results,
-        "summary",
-        {
-            "random": xr.DataArray([4.0, 6.0], dims=["seed"]),
-            "fixed": xr.DataArray(2.0),
-            "inherited": xr.DataArray(7.0),
-            "time": xr.DataArray(8.0),
-        },
+    with pytest.raises(Exception, match="statement"):
+        tvbo.SimulationStudy.from_file(str(spec))
+
+
+def test_a_test_is_evaluated_on_both_sides(toy):
+    """The published Source Data minimum (0.8) fails the "every model faster" criterion that our 3.0 passes, so the criterion shows as one the paper's own numbers do not meet; the criterion that pins `published(...)` is evaluated once."""
+    study, results = toy
+    rows = _by_target(T.score(study, results))
+    assert rows["T2"]["published_status"] == T.NOT_REPLICATED
+    assert rows["T2"]["published_detail"] == "smallest ratio = 0.8 [gt 1]: fails"
+    assert rows["T1"]["published_status"] == ""
+
+
+def test_a_failing_test_refutes_the_claim(toy):
+    study, results = toy
+    _couplings(results, constrained=0.1)
+    row = _by_target(T.score(study, results))["T3"]
+    assert row["status"] == T.NOT_REPLICATED and row["detail"].endswith("[gt 0.5]: fails")
+
+
+@pytest.mark.parametrize(("data", "value"), [(np.nan, "x"), (1.0, "x / 0"), (-1.0, "x / 0"), (1.0e300, "x * 1e300")])
+def test_a_non_finite_reading_decides_nothing(tmp_path, data, value):
+    """NaN and both infinities hold no relation, so `x / 0 > 0` neither passes nor fails."""
+    for op in ("gt", "lt"):
+        study, results = _one(tmp_path, value, op=op, bound=0, data=data, label="x")
+        row = T.score(study, results)[0]
+        assert row["status"] == T.NOT_TESTED
+        assert row["detail"].endswith(f"[{op} 0]: non-finite reading")
+
+
+def test_a_test_reads_the_experiments_behind_its_reproduced_numbers(tmp_path):
+    """Followed through the analyses, output by output: a test of the fixed output needs neither the noisy experiment nor the one that is fed by it."""
+    spec = tmp_path / "repeated.yaml"
+    test = "    tests: [{{value: {}, criteria: [{{op: gt, bound: 0, basis: b}}], rationale: r}}]\n"
+    for quantity, read in (("rate", ["1", "2"]), ("level", ["2"]), ("fed", ["1", "3"])):
+        spec.write_text(REPEATED + test.format(quantity), encoding="utf-8")
+        assert T.tested_experiments(tvbo.SimulationStudy.from_file(str(spec))) == {"T1": read}
+
+
+def test_a_target_reading_an_output_its_analysis_lacks_is_not_tested_and_the_run_holds(tmp_path):
+    from tvbo.run.study.run import run_study
+
+    spec = tmp_path / "run.yaml"
+    spec.write_text(RUN.replace("BOUND", "1").replace("output: halve}", "output: nothing}"), encoding="utf-8")
+    assert run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), figures=False)
+    with xr.open_dataset(T_path(study_path("results", root=tmp_path), T.SCORECARD_NAME), engine="h5netcdf") as ds:
+        assert str(ds["observation__status"].values[0]) == T.NOT_TESTED
+        assert str(ds["observation__detail"].values[0]).startswith("cannot be evaluated: ana-halve:nothing")
+
+
+def _runs(tmp_path, values, **published):
+    """The study ``_one`` builds with its quantity read ``over`` the runs *values*, beside a published side."""
+    study, results = _one(tmp_path, "x", op="gt", bound=0)
+    _write(results, "a", {"x": xr.DataArray(np.asarray(values, dtype=float), dims=["seed"])})
+    quantity = study.targets[0].quantities[0]
+    quantity.reproduced.over = "seed"
+    quantity.published = tvbo.specify.datamodel.PublishedValue(provenance="printed", **published)
+    return study, results
+
+
+def test_a_single_run_has_no_spread_and_is_reported(tmp_path):
+    study, results = _runs(tmp_path, [4.0], value=4.0, runs=1)
+    rows, _, _, unreadable = T.pairs(study, results)
+    assert "a single run" in unreadable["x"] and not rows
+
+
+def test_a_reading_over_runs_is_their_mean_and_varies_along_nothing_else(tmp_path):
+    study, results = _runs(tmp_path, [1.0, 2.0, 6.0], value=3.0, runs=3)
+    assert T.score(study, results)[0]["value"] == 3.0
+    _write(results, "a", {"x": xr.DataArray(np.ones((3, 2)), dims=["seed", "node"])})
+    row = T.score(study, results)[0]
+    assert row["status"] == T.NOT_TESTED and "not along the runs 'seed' alone" in row["detail"]
+
+
+@pytest.mark.parametrize(
+    ("interval", "criteria", "verdict"),
+    [
+        ((1.3, 2.0), [("gt", 1.2)], T.REPLICATED),
+        ((0.9, 2.0), [("gt", 1.2)], T.INCONCLUSIVE),
+        ((0.5, 1.1), [("gt", 1.2)], T.NOT_REPLICATED),
+        ((8.5, 12.5), [("ge", 8), ("le", 13)], T.REPLICATED),
+        ((8.5, 13.5), [("ge", 8), ("le", 13)], T.INCONCLUSIVE),
+        ((14.0, 15.0), [("ge", 8), ("le", 13)], T.NOT_REPLICATED),
+    ],
+)
+def test_a_criterion_is_decided_only_when_the_whole_interval_lies_on_one_side(tmp_path, interval, criteria, verdict):
+    """All criteria of a test must hold, one violated refutes the claim, and an interval that contains a bound decides nothing."""
+    study, results = _one(tmp_path, "x", data=sum(interval) / 2)
+    test = study.targets[0].tests[0]
+    test.lower, test.upper = (str(v) for v in interval)
+    test.criteria = [tvbo.specify.datamodel.Criterion(op=op, bound=str(bound), basis="the claim") for op, bound in criteria]
+    assert T.score(study, results)[0]["status"] == verdict
+
+
+@pytest.mark.parametrize("edit", [{"lower": "0 / 0", "upper": "0 / 0"}, {"bound": "1 / 0"}], ids=["bounds", "criterion"])
+def test_a_claim_with_a_number_that_is_not_finite_is_not_tested(tmp_path, edit):
+    """Nothing was measured to be uncertain, so the claim is not inconclusive, although the value itself is finite."""
+    study, results = _one(tmp_path, "x", data=0.5)
+    test = study.targets[0].tests[0]
+    test.lower, test.upper = edit.get("lower"), edit.get("upper")
+    test.criteria[0].bound = edit.get("bound", 1)
+    row = T.score(study, results)[0]
+    assert row["status"] == T.NOT_TESTED and "non-finite reading" in row["detail"]
+
+
+def test_an_interval_states_both_ends(tmp_path):
+    study, _ = _one(tmp_path, "x")
+    study.targets[0].tests[0].lower = "x"
+    with pytest.raises(ValueError, match="`lower` and `upper` together or neither"):
+        T.check(study)
+
+
+def test_a_claim_without_a_test_is_not_tested(tmp_path):
+    study, results = _one(tmp_path, "x", data=0.0)
+    study.targets[0].tests = []
+    row = T.score(study, results)[0]
+    assert (row["status"], row["detail"]) == (T.NOT_TESTED, "no test declared")
+
+
+def test_the_prediction_range_holds_the_stated_share_of_new_means():
+    """Of many pairs of studies drawn from one distribution, 95 % of the second study's means fall into the range the first study's runs give."""
+    rng = np.random.default_rng(0)
+    inside = 0
+    for _ in range(4000):
+        low, high = T.prediction_range(rng.normal(size=20), 5)
+        inside += low <= rng.normal(size=5).mean() <= high
+    assert inside / 4000 == pytest.approx(T.CONFIDENCE, abs=0.012)
+
+
+@pytest.mark.parametrize(
+    ("published", "inside"),
+    [
+        ({"value": 5.0, "runs": 3}, True),
+        ({"value": 9.0, "runs": 3}, False),
+        ({"value": 5.0}, None),
+    ],
+)
+def test_a_printed_number_is_set_beside_the_range_our_runs_predict(tmp_path, published, inside):
+    study, results = _runs(tmp_path, [4.8, 5.0, 5.2, 5.0], **published)
+    row = T.evaluate(study, results)[2][0]
+    assert row["inside"] is inside and row["reproduced"] == pytest.approx(5.0)
+    if inside is not None:
+        assert (row["low"], row["high"]) == pytest.approx(T.prediction_range([4.8, 5.0, 5.2, 5.0], 3))
+
+
+@pytest.mark.parametrize(
+    ("value", "ours", "inside"),
+    [
+        (0.56, 0.5649, True),
+        (0.56, 0.566, False),
+        (60, 60.4, True),
+        (60, 61, False),
+        (2e6, 2.1e6, False),
+        (1234567, 1234569, False),
+    ],
+)
+def test_a_number_without_chance_agrees_within_its_rounding(tmp_path, value, ours, inside):
+    study, results = _one(tmp_path, "x", data=ours)
+    study.targets[0].quantities[0].published = tvbo.specify.datamodel.PublishedValue(value=value, provenance="printed")
+    assert T.evaluate(study, results)[2][0]["inside"] is inside
+
+
+def test_a_number_of_another_study_is_not_taken_to_be_without_chance(tmp_path, monkeypatch):
+    study, results = _one(tmp_path, "x", data=0.7)
+    study.targets[0].quantities[0].published = tvbo.specify.datamodel.PublishedValue(value=0.5, provenance="printed")
+    monkeypatch.setattr(T, "varies_with", lambda study, ref: "")
+    assert T.evaluate(study, results)[2][0]["inside"] is None
+
+
+def test_an_experiment_behind_a_published_side_alone_is_not_a_tested_one(tmp_path):
+    study, _ = _one(tmp_path, "x", bound="published(y)")
+    study.experiments = [tvbo.specify.datamodel.SimulationExperiment(id=1)]
+    study.targets[0].quantities.append(
+        tvbo.specify.datamodel.TargetQuantity(
+            name="y",
+            published={"value": 1.0, "provenance": "printed"},
+            reproduced={"used": {"experiment": 1, "output": "x"}, "reduce": "max"},
+        )
     )
-    rows, pending, *_ = T.pairs(tvbo.SimulationStudy.from_file(str(spec)), results)
-    assert "rate" in pending and "rate" not in {row["quantity"] for row in rows}
+    assert T.tested_experiments(study) == {"X1": []}
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        (lambda s: setattr(s.targets[0], "divergences", ["D9"]), "target T1: no divergence is declared as 'D9'"),
+        (
+            lambda s: setattr(
+                s,
+                "original_findings",
+                [tvbo.specify.datamodel.OriginalFinding(id="F1", label="f", locus="p", description="d", targets=["T9"])],
+            ),
+            "finding F1: no target is declared as 'T9'",
+        ),
+    ],
+)
+def test_an_id_nothing_declares_is_refused(toy, edit, message):
+    study, _ = toy
+    edit(study)
+    with pytest.raises(ValueError, match=message):
+        T.check(study)
+
+
+@pytest.mark.parametrize(
+    ("criteria", "asks"),
+    [
+        ([("gt", 0)], "direction"),
+        ([("le", 0.05)], "threshold"),
+        ([("ge", "2 * a")], "threshold"),
+        ([("gt", 0), ("le", 0.5)], "range"),
+        ([("eq", 3)], "count"),
+    ],
+)
+def test_the_type_of_a_test_follows_from_its_criteria(criteria, asks):
+    test = SimpleNamespace(criteria=[SimpleNamespace(op=op, bound=bound) for op, bound in criteria])
+    assert T.asked_for(test) == asks

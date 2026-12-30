@@ -9,10 +9,13 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.classes.optimization import fitted_dims
-from tvbo.codegen.dims import EDGE_DIMS, declared_output_dims, expression_dims, shape_dims
-from tvbo.datamodel import OutputDims
-from tvbo.parse.expression import array_syntax, parse_eq
+from tvbo.specify.datamodel import Function, OutputDims
+from tvbo.specify.elaboration.axis_rules import ELEMENTWISE, expression_dims
+from tvbo.specify.elaboration.observation_axes import call_axes
+from tvbo.specify.elaboration.optimization import fitted_dims
+from tvbo.specify.elaboration.shapes import EDGE_DIMS, declared_output_dims, shape_dims
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.python_syntax import array_syntax
 
 NODES = SimpleNamespace(network=SimpleNamespace(node_labels=["A", "B", "C"]), dynamics=None, coupling=None)
 
@@ -152,6 +155,18 @@ ANALYSES = """  sync:
 """
 
 
+ANALYTIC = """  covariance:
+    source: [x]
+    analysis: {type: covariance, parameters: {sigma: {value: 0.1}, return: {value: correlation}}}
+  spectrum:
+    source: [x]
+    analysis: {type: psd, parameters: {n_freq: {value: 5}}}
+  growth:
+    source: [x]
+    analysis: {type: stability}
+"""
+
+
 READINGS = """  sync_x:
     source: [x]
     pipeline:
@@ -196,7 +211,7 @@ def _experiment(fcd_dims="", extra=""):
 
 
 def _observation_dims(**spec):
-    from tvbo.templates.tvboptim.utils import observation_dims
+    from tvbo.generate.backends.tvboptim.axes import observation_dims
 
     return observation_dims(_experiment(**spec))
 
@@ -205,7 +220,7 @@ def test_take_lies_on_the_axes_and_labels_of_its_indices():
     """The frequency of each node's peak lies on the node axis argmax leaves, labelled by the node labels, not on the frequencies it reads."""
     pytest.importorskip("jax")
     xr = pytest.importorskip("xarray")
-    from tvbo.data.analysis_io import render_tvboptim
+    from tvbo.run.analysis.renderers import render_tvboptim
 
     freqs = np.array([1.0, 2.0, 4.0, 8.0])
     psd = xr.DataArray(
@@ -273,6 +288,13 @@ def test_declared_output_dims(declared, arguments, texts, axes):
     assert declared_output_dims(declared, arguments, texts) == axes
 
 
+@pytest.mark.parametrize(("listed", "axes"), [({}, ("window",)), ({"x": {}}, None)])
+def test_an_imported_function_listing_no_arguments_still_declares_the_axes_it_adds(listed, axes):
+    """One that lists some is held to them, so a call passing more has unknown axes."""
+    imported = Function(name="f", callable={"module": "numpy", "name": "f"}, arguments=listed, output_dims={"add": ["window"]})
+    assert call_axes({"f": imported})["f"]([("time",), ("node",)]) == axes
+
+
 @pytest.mark.parametrize(
     ("declared", "said"),
     [
@@ -327,6 +349,38 @@ def test_an_observation_is_followed_through_the_functions_it_calls():
     assert {"spread", "grad_g"}.isdisjoint(dims)
 
 
+@pytest.mark.backend_tvboptim
+def test_an_analysis_lies_on_the_axes_of_its_type_and_not_of_the_states_it_reads(tmp_path, caplog):
+    """A covariance pairs the nodes, a spectrum has one row per frequency and a stability value is one number, in the run and in each cell of a sweep, with the nodes labelled and no `dims:` declared."""
+    from tvbo import SimulationExperiment
+
+    xr = pytest.importorskip("xarray")
+    spec = SPEC.format(fcd_dims="", extra=ANALYTIC).replace(", heterogeneous: true", "")
+    sweep = "explorations: {couplings: {record: [covariance, spectrum, growth], space: {LinearCoupling.G: {explored_values: [0.0, 0.1]}}}}"
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.container"):
+        paths = SimulationExperiment.from_string(spec + sweep).run("tvboptim", quiet=True).save(str(tmp_path))
+    assert "placeholder axes" not in caplog.text
+    with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:
+        for prefix, over in (("observation__", ()), ("", ("LinearCoupling.G",))):
+            assert ds[f"{prefix}growth"].dims == over
+            assert ds[f"{prefix}covariance"].dims == (*over, *EDGE_DIMS)
+            assert ds[f"{prefix}spectrum"].dims == (*over, "frequency", "node")
+        assert list(ds["node_j"].values) == list(ds["node"].values) == ["A", "B", "C"]
+
+
+def test_an_observation_that_declares_no_aggregation_is_the_trajectory_of_its_source():
+    """`aggregation: none` states what leaving it out means."""
+    stated = "  plain: {source: [x]}\n  unaggregated: {source: [x], aggregation: none}\n"
+    dims = _observation_dims(extra=stated)
+    assert dims["unaggregated"] == dims["plain"] == ("time", "variable", "node")
+
+
+def test_an_analysis_whose_axes_nothing_states_has_none():
+    """A gradient over two parameters is not on the axes of the state it names as its source."""
+    both = "  both:\n    source: [x]\n    analysis: {type: gradient, target: spread, wrt: [k, LinearCoupling.G]}\n"
+    assert "both" not in _observation_dims(extra=ANALYSES + both)
+
+
 def test_a_pipeline_argument_carries_the_axes_of_what_it_binds():
     """The model trajectory (`integration.result`), a default (`step`), the previous step's output by its function's name, two sources of different axes by name, a step's named output (`summed.per_node`), and a kernel step whose own axes are unknown before the steps that convolve with it."""
     dims = _observation_dims(extra=BINDINGS)
@@ -341,7 +395,7 @@ def test_a_pipeline_argument_carries_the_axes_of_what_it_binds():
 def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves_the_value_to_its_declaration():
     """A recorded model variable is its own column of the window; a list is no scalar, so a percentile over it is unknown; an equation step after a curated function reads that function's `output_dims` and renders a named axis of them; an aggregation after the pipeline leaves a declaration of what it collapses to unrefused; a declared Lyapunov analysis still names its vector."""
     experiment = _experiment(extra=READINGS)
-    from tvbo.templates.tvboptim.utils import observation_axes
+    from tvbo.generate.backends.tvboptim.axes import observation_axes
 
     dims, reads, _ = observation_axes(experiment)
     assert dims["sync_x"] == EDGE_DIMS
@@ -350,14 +404,14 @@ def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves
     assert "x_q" not in dims
     assert dims["doubled_mean"] == ("node",)
     assert dims["lyap_declared_xi"] == ("node",)
-    assert "_row_sum = jnp.sum(_plv, axis=1)" in experiment.render_code("tvboptim")
+    assert "_row_sum = jnp.sum(_plv, axis=1)" in experiment.render("tvboptim")
 
 
 @pytest.mark.parametrize(
     ("value", "axes"), [(3, ()), ("2.5", ()), ([5, 95], None), ({"a": 1}, None), ("data_source.gain", None)]
 )
 def test_a_bound_value_is_a_scalar_only_where_it_is_a_number(value, axes):
-    from tvbo.templates.tvboptim.utils import _bound_axes
+    from tvbo.specify.elaboration.observation_axes import _bound_axes
 
     assert _bound_axes(value, {}, {}) == axes
 
@@ -372,19 +426,16 @@ def test_a_declaration_whose_rank_contradicts_what_is_computed_is_refused():
         _observation_dims(fcd_dims="dims: [window]\n    ")
 
 
-def test_a_single_trial_without_a_grid_keeps_its_declared_axes():
-    """A space-less exploration of one trial stacks one synthetic leading axis, which is not an axis of the cell's value."""
-    from tvbo.data.types import _stacked_to_dataarray
+def test_a_value_without_a_sweep_keeps_its_declared_axes():
+    """Without swept axes the value is one cell's own, whatever length its first axis has."""
+    from tvbo.run.results.grid import label_cells
 
-    da = _stacked_to_dataarray(np.zeros((1, 11, 1, 3)), [], n_trials=1, name="bold", dims=("time", "variable", "node"))
-    assert da.dims == ("time", "variable", "node")
-    kept = _stacked_to_dataarray(np.zeros((1, 3)), [], n_trials=1, name="row", dims=("row", "node"))
-    assert kept.dims == ("row", "node")
+    assert label_cells(np.zeros((1, 3)), name="row", dims=("row", "node")).dims == ("row", "node")
 
 
 def _saved(root, **result):
     xr = pytest.importorskip("xarray")
-    from tvbo.data.types import ExperimentResult
+    from tvbo.run.results.experiment import ExperimentResult
 
     paths = ExperimentResult(source=NODES, **result).save(str(root), compress=False, record_only=False)
     with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:
@@ -403,8 +454,8 @@ def test_a_single_fit_stores_its_free_parameters_on_their_own_axes(tmp_path):
 
 def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
     """A start drawn as one value per start, which the fit broadcasts over the parameter, lies on the start axis alone."""
-    from tvbo.data.types import OptimizationResult
-    from tvbo.utils import Bunch
+    from tvbo.run.results.optimization import OptimizationResult
+    from tvbo.specify.pytree import Bunch
 
     starts = Bunch(
         loss_trajectory=np.zeros((2, 1, 3)),
@@ -428,8 +479,8 @@ def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
 
 def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path, caplog):
     """An edge parameter started from one value per node is stored on placeholder axes with a warning, rather than losing the finished fit."""
-    from tvbo.data.types import OptimizationResult
-    from tvbo.utils import Bunch
+    from tvbo.run.results.optimization import OptimizationResult
+    from tvbo.specify.pytree import Bunch
 
     starts = Bunch(
         loss_trajectory=np.zeros((2, 1, 3)),
@@ -439,7 +490,7 @@ def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path
         start={"coupling.C.w": np.ones((2, 3))},
     )
     fit = OptimizationResult(name="fit", state=None, starts=starts, parameter_dims={"coupling.C.w": EDGE_DIMS})
-    with caplog.at_level(logging.WARNING, logger="tvbo.data.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.observations"):
         ds = _saved(tmp_path, optimizations={"fit": fit})
     assert ds["optimization__fit__fitted__coupling__C__w"].dims == ("start", "repetition", *EDGE_DIMS)
     assert ds["optimization__fit__start__coupling.C.w"].dims == ("start", "coupling.C.w_d0")
@@ -450,7 +501,7 @@ def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path
 
 
 def test_a_placeholder_axis_is_reported_when_saved(tmp_path, caplog):
-    with caplog.at_level(logging.WARNING, logger="tvbo.data.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.observations"):
         _saved(tmp_path, observations={"m": np.zeros((2, 3))})
     assert "1 variable(s) on placeholder axes" in caplog.text and "observation__m ('m_d0', 'm_d1')" in caplog.text
 
@@ -460,7 +511,7 @@ def test_a_tvboptim_run_names_every_axis_it_stores(tmp_path, caplog):
     pytest.importorskip("tvboptim")
     xr = pytest.importorskip("xarray")
 
-    with caplog.at_level(logging.WARNING, logger="tvbo.data.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.observations"):
         paths = _experiment(extra=BINDINGS).run("tvboptim").save(str(tmp_path), compress=False, record_only=False)
     assert "placeholder axes" not in caplog.text
     with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:
@@ -470,4 +521,21 @@ def test_a_tvboptim_run_names_every_axis_it_stores(tmp_path, caplog):
         assert ds["observation__weights"]["node_j"].values.tolist() == ["A", "B", "C"]
         assert ds["observation__psd"].dims == ("frequency", "node")
         assert ds["observation__soft_peak"]["node"].values.tolist() == ["A", "B", "C"]
-        assert ds["observation__bold"].dims == ("observation__bold__time", "variable", "node")
+        assert ds["observation__bold"].dims == ("observation__bold__time", "observation__bold__variable", "node")
+        assert ds["observation__bold__variable"].values.tolist() == ["BOLD(x)"]
+
+
+ELEMENTWISE_CALLS = {
+    name: function.nin
+    for name, function in vars(np).items()
+    if isinstance(function, np.ufunc) and name in ELEMENTWISE and name not in ("invert", "trunc", "gcd")
+}
+"""NumPy's elementwise functions with their number of arguments, those aside whose names SymPy reads as its own."""
+
+
+@pytest.mark.parametrize("name", ELEMENTWISE_CALLS)
+def test_an_elementwise_function_keeps_the_axes_of_its_argument(name):
+    call = f"{name}({', '.join('cd'[: ELEMENTWISE_CALLS[name]])})"
+    axes = {"c": ("row", "column"), "d": ("row", "column")}
+    assert expression_dims(parse_eq(call), axes) == ("row", "column")
+    assert expression_dims(parse_eq(f"sum_axis({call}, 0)"), axes) == ("column",)

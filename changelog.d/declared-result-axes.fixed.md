@@ -1,0 +1,11 @@
+- The times of a swept trajectory are those of the plain run: `as_grid()` stamped each sample one step early on tvboptim, and a swept monitor's samples with the integration step instead of its own period.
+- A PyRates sweep names its nodes and variables, `(time, variable, node)`, where it returned one column per node and variable under names such as `n0_x`.
+- A swept observation names its nodes and variables as an unswept one does, and an exploration's `optimal.parameters` are the best cell's own values, whatever order the backend ran the cells in.
+- Saving a sweep no longer leaves its results out without a word when they cannot be laid out as a grid.
+- An ensemble whose trials draw both a random input over time and a random initial state runs one simulation per trial, each with its own of both, where tvboptim ran every combination of the two and returned them under wrong axis names.
+- An observation by a TVB monitor (`SubSample`, `TemporalAverage`, `GlobalAverage`, ...) has named axes and times on tvboptim, `(time, variable, node)` as on jax and TVB. On TVB it holds the variables its `source` names, where it held every variable of the model.
+- An observation or a model variable a sweep records (`record: [name]`) has the sampling times and variable names it has in a plain run; it had neither.
+- The explorations that run beside a continuation are plain runs at each cell's values, with the experiment's network and its nodes' initial states, where they integrated one isolated node.
+- `edge_data` of a NetworkDynamics.jl run holds `(time, edge)` arrays with the sampling times of the run; it held one sample more, the state the run opens on. `vertex_data`, which was always empty, is gone.
+- A covariance, spectrum, stability or Fisher analysis (`analysis: {type: …}`) lies on the axes of its type, `(node_i, node_j)` for a covariance and `(frequency, node)` for a spectrum, with no `dims:` declared. It took the axes of the states it reads, so an experiment that names a covariance's states stopped with "declares 3 axis/axes".
+- A sweep whose cells an algorithm tunes can repeat trials. Saving it failed, because the tuned value, which every trial of a cell shares, was laid out as one value per trial; it now has the axes of the cell and its own.

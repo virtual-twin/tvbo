@@ -402,7 +402,7 @@ parameters:
       log_scale: false
     description: Ratio of NMDA to AMPA receptors
     grounding:
-    - GO:0004971
+    - GO:0004972
   t_scale:
     name: t_scale
     definition: Time scale factor
@@ -427,6 +427,7 @@ parameters:
     description: Time constant for K relaxation time (ms)
     grounding:
     - GO:0005267
+time_unit: ms
 description: "The Larter-Breakspear is an extension (Breakspear et al., 2003a, 2003b)\
   \ of the biophysical-inspired neural mass model of a cortical column (or area) from\
   \ Larter et al. (1999), initially developed to simulate firing rate activity from\
@@ -510,11 +511,9 @@ derived_variables:
 coupling_inputs:
   c_glob:
     name: c_glob
-    dimension: 1
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   V:

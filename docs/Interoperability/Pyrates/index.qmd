@@ -9,7 +9,8 @@ subtitle: "Bidirectional interoperability with PyRates dynamical systems toolbox
 
 | Direction | Method | Use Case |
 |-----------|--------|----------|
-| **TVBO → PyRates** | `model.to_yaml(format="pyrates")` | Use PyRates analysis tools |
+| **TVBO → PyRates** | `model.render("pyrates-yaml")` | Use PyRates analysis tools |
+| **TVBO → script** | `exp.render("pyrates")` | Run the experiment on PyRates as a script of its own |
 | **PyRates → TVBO** | `Dynamics.from_pyrates()` | Use TVBO simulation/export |
 
 ## Tutorials
@@ -26,13 +27,15 @@ subtitle: "Bidirectional interoperability with PyRates dynamical systems toolbox
 ### Export TVBO Model to PyRates
 
 ```python
+from pathlib import Path
+
 from tvbo import Dynamics
 
 # Load a TVBO model
 model = Dynamics.from_db("JansenRit")
 
 # Export to PyRates YAML format
-model.to_yaml(format="pyrates", path="jr_pyrates.yaml")
+Path("jr_pyrates.yaml").write_text(model.render("pyrates-yaml"))
 ```
 
 ### Import PyRates Model to TVBO
@@ -64,10 +67,12 @@ print(model.equations)
 PyRates provides tools for computing bifurcation diagrams. Export your TVBO model to analyze stability:
 
 ```python
+from pathlib import Path
+
 from tvbo import Dynamics
 
 model = Dynamics.from_file("JansenRit.yaml")
-model.to_yaml(format="pyrates", path="jr.yaml")
+Path("jr.yaml").write_text(model.render("pyrates-yaml"))
 
 # Use PyRates continuation tools
 from pyrates.utility.bifurcation import PyCoBi
@@ -79,10 +84,12 @@ from pyrates.utility.bifurcation import PyCoBi
 Run systematic parameter explorations:
 
 ```python
+from pathlib import Path
+
 from tvbo import Dynamics
 
 model = Dynamics.from_file("WilsonCowan.yaml")
-pyrates_yaml = model.to_yaml(format="pyrates")
+pyrates_yaml = model.render("pyrates-yaml")
 
 # Use PyRates parameter sweep
 from pyrates import grid_search

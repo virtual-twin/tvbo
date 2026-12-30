@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.analysis.mesh import mesh_operators
-from tvbo.data import param_io
-from tvbo.datamodel import FunctionCall, Parameter
+from tvbo.run.analysis.mesh import mesh_operators
+from tvbo.specify.datamodel import FunctionCall, Parameter
+from tvbo.specify.sources import param_io
 
 EXTRA = "requires the 'mesh' extra (pip install tvbo[mesh])"
 pytest.importorskip("igl", reason=EXTRA)

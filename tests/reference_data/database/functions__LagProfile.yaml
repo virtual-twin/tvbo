@@ -36,4 +36,4 @@ arguments:
     value: 0.0
 callable:
   name: lag_profile
-  module: tvbo.analysis.connectivity_dynamics
+  module: tvbo.run.analysis.connectivity_dynamics

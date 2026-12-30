@@ -1,0 +1,1 @@
+- **One spelling for common options.** Every command that writes takes `--output`/`-o`, with `--out-dir` and `--out` still accepted, and every command that can preview takes `--dry-run`/`-n`. `tvbo figures` takes the figures' names as `--name`, `--figure` or `-n` in each of its commands.

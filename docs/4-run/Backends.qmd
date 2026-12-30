@@ -17,7 +17,7 @@ A `SimulationExperiment` is backend-independent: the same spec is compiled to co
 | A reference result to check against | `tvb` |
 | A dependency-light quick run | `python` |
 | Symbolic / custom models, delays | `pyrates` |
-| Julia solvers (stiff, SDDE, performance) | `networkdynamics` |
+| Julia solvers (stiff, SDE, performance) | `networkdynamics` |
 | Spiking / event-driven micro-scale | `brian2` |
 | Continuation & bifurcation diagrams | `bifurcationkit` · `auto` |
 
@@ -37,7 +37,7 @@ result = exp.run()                          # default (execution.backend, else t
 ```
 
 `run(format=…)` configures delays, generates the backend's code, executes it, and returns an [`ExperimentResult`](Results.qmd). Use `exp.execute(format=…)` instead when you want the
-*prepared simulator object* (a JAX kernel, a TVB `Simulator`, a tvboptim namespace) to drive manually, and `exp.render_code(format=…)` to inspect the generated code without running it. See [Code generation & export](../3-generate/CodeGeneration.qmd).
+*prepared simulator object* (a JAX kernel, a TVB `Simulator`, a tvboptim namespace) to drive manually, and `exp.render(format=…)` to inspect the generated code without running it. See [Code generation & export](../3-generate/CodeGeneration.qmd).
 
 ### From the CLI
 
@@ -49,32 +49,32 @@ tvbo run Deco2014 --backend jax --duration 10000 -o out/
 
 ## Simulation backends
 
-These integrate the model forward. Capabilities for the first block are the workflow planner's set (`tvbo.run.backends.BACKENDS`, named after the individuals of `ontology/tvb-o-axioms.ttl §4.1`).
+These integrate the model forward. Capabilities are the ones each backend's tool record lists under `supports` (`tvbo.specify.datamodel.Backend`, named after the individuals of `ontology/tvb-o-axioms.ttl §4.1`).
 
 | `format=` (aliases) | Engine | Best for | Key capabilities |
 |---|---|---|---|
 | **`tvboptim`** *(default)* (`tvb-optim`) | tvboptim (JAX) | fitting, gradient sweeps, per-subject batches | Autodiff · JIT · DelayBuffer · StochasticSolver · CodeGen |
-| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, grids, GPU | Autodiff · JIT · GPU · DelayBuffer · VectorizedRNG · CodeGen |
+| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, GPU | Autodiff · JIT · GPU · DelayBuffer · VectorizedRNG · CodeGen |
 | **`tvb`** | The Virtual Brain (NumPy) | reference results, DDE/SDDE, built-in models | NumPy · BuiltinModelLibrary · DelayBuffer · StochasticSolver |
-| **`pyrates`** | PyRates | symbolic/custom models, delays (DDE) | CodeGen · NetworkXTopology · DelayBuffer |
-| **`networkdynamics`** (`nd`) | NetworkDynamics.jl | Julia performance, stiff, SDDE | JuliaJIT · DiffEq · DelayBuffer · StochasticSolver · StiffSolver |
+| **`pyrates`** | PyRates | symbolic/custom models, delays (DDE), sweeps | CodeGen · NetworkXTopology · DelayBuffer |
+| **`networkdynamics`** (`nd`) | NetworkDynamics.jl | Julia performance, stiff, SDE | JuliaJIT · DiffEq · StochasticSolver · StiffSolver |
 | **`brian2`** (`brian`) | Brian2 | spiking / event-driven micro-scale | Spiking · EventDriven · CodeGen |
 | **`neuroml`** (`nml`, `lems`) | jNeuroML | NeuroML / LEMS export and run | Spiking · EventDriven · CodeGen |
 | **`python`** (`numpy`) | built-in NumPy | dependency-light quick runs | NumPy · DelayBuffer |
 
 ### Integration methods
 
-A backend runs an experiment only by a method it offers. Any other, the default Heun included, stops before the run with the backends that offer it.
+`exp.run("pyrates", solver="scipy")` runs by another method than the declared one, on every backend. A backend runs an experiment only by a method it offers. Any other, the default Heun included, stops before the run with the backends that offer it.
 
 | Backend | `integration.method` |
 |---|---|
 | `jax`, `tvb`, `python` | Euler, Heun, RungeKutta4thOrder, and any scheme the experiment writes out itself (`intermediate_expressions`, `update_expression`) |
-| `pyrates` | Euler, Heun, and `scipy`, PyRates' own adaptive solver, also as `exp.run("pyrates", solver="scipy")` |
+| `pyrates` | Euler, Heun, RungeKutta4thOrder, and `scipy`, PyRates' own adaptive solver |
 | `tvboptim` | Euler, Heun, RungeKutta4thOrder, Dopri5, Tsit5 |
 | `networkdynamics` | Euler, Heun, RungeKutta4thOrder, Dopri5, Dopri853, VODE, Identity, Tsit5, and any DifferentialEquations.jl solver by its own name |
 | `brian2`, `neuroml` | Euler |
 
-The ontology states them (`tvbo:integratesBy`), and a backend that gains a solver states it there and in `tvbo.run.backends.BACKENDS`.
+The record of the backend's tool states them (`integrates_by`), and the ontology repeats them (`tvbo:integratesBy`); a test holds the two equal.
 
 ### Further targets
 
@@ -89,10 +89,10 @@ Also reachable via `exp.run(format=…)` as forward/export targets (documented u
 
 ### The `cuda` backend
 
-`render_code("cuda")` emits a RateML-style CUDA kernel, one `__global__` function per model integrating every node in a time loop with the delay history held in a ring buffer, and `exp.run("cuda")` compiles it with [PyCUDA](https://documen.tician.de/pycuda/) and
+`render("cuda")` emits a RateML-style CUDA kernel, one `__global__` function per model integrating every node in a time loop with the delay history held in a ring buffer, and `exp.run("cuda")` compiles it with [PyCUDA](https://documen.tician.de/pycuda/) and
 launches it across `n_work_items` parameter sets in parallel. Its reason to exist is that last part: a parameter sweep costs one launch, not one simulation per point.
 
-It is the least-travelled backend here. Prefer `jax`, which also runs on GPU, is vectorized, differentiable, and is the one the golden corpus covers.
+It is the least-travelled backend here. Prefer `jax`, which also runs on GPU, is differentiable, and is the one the golden corpus covers.
 
 ```python
 exp = SimulationExperiment.from_file("RateML_ReducedWongWang.yaml")
@@ -118,6 +118,10 @@ These do not integrate forward. They trace how fixed points and limit cycles mov
 | `auto` (`auto-07p`, `numcont`) | AUTO-07p | continuation (Fortran AUTO) |
 | `pyrates-bifurcation` (`pycobi`) | PyCoBi / PyRates | continuation via PyRates |
 
+## What a backend leaves to others
+
+A run stops where the experiment declares a sweep, a fit, a tuning algorithm or an inference that the backend does not perform, and names the backends that do; `tvbo workflow backends` lists what each performs. A sweep whose `strategy` is not a grid needs a backend that supports the strategy. A continuation left out of a run is named in a warning, because its branches come from a continuation backend beside the trajectory.
+
 ## How sweeps are placed: vectorize vs. fan-out
 
 The CLI's workflow planner is **backend-aware**: the same `study.yaml` produces a different execution DAG per backend, because each backend can vectorize a different set of sweep axes internally. Every [`ExplorationAxis`](../2-specify/ParameterExploration.qmd) has a *kind* — `parameters`, `initial_conditions`, `noise_seed`, or `subjects`:
@@ -129,21 +133,18 @@ axis.kind ∈ backend.vectorize_axes  →  vectorized inside one job
 
 | Backend | Vectorize axes |
 |---|---|
-| `jax` | `parameters`, `initial_conditions`, `noise_seed` |
 | `tvboptim` | `parameters`, `initial_conditions`, `noise_seed`, `subjects` |
 | `pyrates` | `parameters` |
-| `networkdynamics` | `parameters` |
 | `bifurcationkit` | `parameters` |
-| `tvb` | *(none; everything fans out)* |
-| `python` | *(none)* |
+| every other | *(none; everything fans out)* |
 
 **Worked example.** A study with two axes, `G` (size 11) and `noise_seed` (size 8):
 
 | Backend | Vectorized | Fanned out | Workflow cells |
 |---|---|---|---|
-| `jax` / `tvboptim` | both | none | 1 |
-| `pyrates` / `networkdynamics` | `G` | `noise_seed` | 8 |
-| `tvb` | none | both | 88 |
+| `tvboptim` | both | none | 1 |
+| `pyrates` | `G` | `noise_seed` | 8 |
+| `tvb` / `jax` / `networkdynamics` | none | both | 88 |
 
 This is the *same* `study.yaml`: work moves between the inside of the simulator and the workflow engine purely on ontology-declared backend capability. An axis's kind is inferred from its dotted path (`…noise_seed`/`.seed` → `noise_seed`; `initial_condition…` → `initial_conditions`; `subject`/`sample` → `subjects`; else `parameters`) and can be overridden:
 
@@ -158,7 +159,7 @@ See [`tvbo workflow plan`](../CLI/workflow.qmd) to preview placement, and [Repro
 
 ## Source of truth
 
-The capability matrix the workflow planner reads lives in **code** (`tvbo.run.backends.BACKENDS`, a fast `dict[str, BackendSpec]` with no RDFLib import); the **ontology** (`ontology/tvb-o-axioms.ttl §4.1`) declares the same vocabulary for reasoners and the platform UI. The table is written by hand, not read from the ontology. A test holds the tasks, capabilities and integration methods of the two equal; the vectorisable axes and an engine's own solvers (`scipy` of PyRates) exist only in code. Run `tvbo workflow backends` for the live table.
+What each backend performs, supports and batches is declared on the record of its tool under `tvbo/explore/database/software` (`backends:`), and the workflow planner, the refusal of an unsupported declaration (`tvbo.specify.elaboration.features.refuse_unsupported`) and this page's matrix all read it there. The vocabulary is the schema's `SimulationTask`, `BackendCapability` and `SweepAxisKind`; the **ontology** (`ontology/tvb-o-axioms.ttl §4.1`) states the backend individuals for reasoners and the platform UI, and a test holds each record to what the ontology states of its backend. Run `tvbo workflow backends` for the live table.
 
 ## See also
 

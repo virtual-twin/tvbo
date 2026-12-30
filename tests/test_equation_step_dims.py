@@ -1,6 +1,6 @@
 """An equation step's axes follow its expression by name, and an axis argument may be a name.
 
-A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``matmul``, ``welch``) used to be treated as elementwise, so its result inherited the source's axis names positionally and ``(variable, node)`` binding broke the moment a step dropped an axis. :mod:`tvbo.codegen.dims` follows the axes through the expression tree instead, the primitives taking an axis accept the axis's NAME where the operand's axes are known, and the tvboptim backend declares the derived observation's axes from that. Where the axes cannot be followed the observation stays undeclared, for its author to say ``dims:``; a name no axis carries is refused at codegen.
+A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``matmul``, ``welch``) used to be treated as elementwise, so its result inherited the source's axis names positionally and ``(variable, node)`` binding broke the moment a step dropped an axis. :mod:`tvbo.specify.elaboration.shapes` follows the axes through the expression tree instead, the primitives taking an axis accept the axis's NAME where the operand's axes are known, and the tvboptim backend declares the derived observation's axes from that. Where the axes cannot be followed the observation stays undeclared, for its author to say ``dims:``; a name no axis carries is refused at codegen.
 """
 
 from __future__ import annotations
@@ -12,10 +12,15 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from tvbo.codegen import render_expression
-from tvbo.codegen.dims import AXIS_ARGUMENTS, Unlabelled, axis_symbols, expression_axes, expression_dims, resolve_axis
-from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
-from tvbo.templates.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.equations import resolve_step_expression
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.axis_calls import AXIS_ARGUMENTS, resolve_axis
+from tvbo.specify.elaboration.axis_labels import Unlabelled
+from tvbo.specify.elaboration.axis_rules import axis_symbols, expression_axes, expression_dims
+from tvbo.specify.elaboration.observation_axes import equation_dims
+from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+from tvbo.specify.equations.expression import parse_eq
 
 from .hold_experiment import hold_experiment
 
@@ -38,6 +43,9 @@ def _expr(rhs, *names):
         ("sum_axis(x, time)", ("variable", "node")),
         ("transpose(sum_axis(x, time))", ("node", "variable")),
         ("matmul(transpose(sum_axis(x, variable)), sum_axis(x, variable))", ("node", "node")),
+        ("matmul(x, transpose(sum_axis(x, time)))", ("time", "variable", "variable")),
+        ("matmul(transpose(sum_axis(x, time)), x)", ("time", "node", "node")),
+        ("matmul(x, x[0, 0])", ("time", "variable")),
         ("outer(sum_axis(sum_axis(x, time), variable), sum_axis(sum_axis(x, time), variable))", ("node", "node")),
         ("rankdata(x, node)", TVN),
         ("slice_axis(x, variable, 0, 1)", TVN),
@@ -134,6 +142,19 @@ def test_two_spectra_on_different_frequencies_are_refused_rather_than_paired_by_
         _frequencies(f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", fs=100.0)
 
 
+def test_two_stacks_of_matrices_multiply_only_along_the_same_labels():
+    def stacked(*cuts):
+        return (("cut", np.array(cuts)), ("row", None), ("column", None))
+
+    def product(a, b):
+        return expression_axes(_expr("matmul(a, b)", "a", "b"), {"a": a, "b": b})
+
+    (name, labels), *matrix = product(stacked(0.04, 0.05), stacked(0.04, 0.05))
+    assert (name, labels.tolist(), matrix) == ("cut", [0.04, 0.05], [("row", None), ("column", None)])
+    with pytest.raises(ValueError, match=r"the operands label `cut` differently"):
+        product(stacked(0.04, 0.05), stacked(0.05, 0.04))
+
+
 def test_concatenate_keeps_the_labels_of_the_axes_it_does_not_join():
     """Components of two factorizations joined along their component axis keep the regions both label; the joined axis, whose labels end to end may repeat, is not followed."""
     regions = np.array(["a", "b", "c"])
@@ -141,6 +162,23 @@ def test_concatenate_keeps_the_labels_of_the_axes_it_does_not_join():
     axes = dict(expression_axes(_expr("concatenate(x, y, 0)", "x", "y"), env))
     assert axes["component"] is None
     np.testing.assert_array_equal(axes["node"], regions)
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "joined"),
+    [
+        (["L_V1", "L_V2"], ["R_V1", "R_V2"], ["L_V1", "L_V2", "R_V1", "R_V2"]),
+        ([0, 1], [0, 1], None),
+        (["L_V1", "L_V2"], None, None),
+        ([0, 1], ["R_V1", "R_V2"], None),
+    ],
+    ids=["two hemispheres", "repeated labels", "an unlabelled part", "numbers beside names"],
+)
+def test_concatenate_joins_labels_that_stay_unique(left, right, joined):
+    """Two parts end to end keep the name of every entry; labels that repeat, differ in type, or that a part lacks, name nothing."""
+    env = {name: (("node", None if labels is None else np.array(labels)),) for name, labels in (("x", left), ("y", right))}
+    labels = dict(expression_axes(_expr("concatenate(x, y, 0)", "x", "y"), env))["node"]
+    assert labels is None if joined is None else labels.tolist() == joined
 
 
 def test_concatenate_refuses_parts_that_label_an_axis_it_does_not_join_differently():
@@ -371,7 +409,7 @@ def test_a_tvboptim_run_keys_a_reshaped_derived_observation_by_name():
     from tvbo import SimulationExperiment
 
     exp = SimulationExperiment.from_string(SPEC)
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "obs.x_summed = jnp.sum(x_tail, axis=2)" in code
     assert "obs.x_t = jnp.sum(x_tail, axis=1).T" in code
     assert "_t = jnp.sum(_data, axis=1).T" in code
@@ -400,7 +438,7 @@ def _called_functions():
 
 def test_a_call_to_an_experiment_function_is_followed_through_what_its_body_computes():
     """An equation calling an experiment function of several arguments parses as the call, and its axes are those the function's body leaves on the arguments it is passed, an argument it leaves out taking its declared value."""
-    from tvbo.templates.tvboptim.utils import laid_equation
+    from tvbo.specify.elaboration.observation_axes import laid_equation
 
     env, functions = {"a": ("time", "node"), "g": ("node",)}, _called_functions()
     assert str(laid_equation("reduce_time(a, g)", None, (), env, functions=functions)[0]) == "sum_axis(a*g, time)"
@@ -504,7 +542,7 @@ def test_a_step_calling_an_experiment_function_on_an_earlier_steps_output_render
         "equation": {"rhs": "weigh(x, level)"},
         "arguments": {"x": {"value": "x"}, "level": {"value": "level"}},
     }
-    assert "_prod = " in _through([level, prod]).render_code("tvboptim")
+    assert "_prod = " in _through([level, prod]).render("tvboptim")
 
 
 @pytest.mark.backend_tvboptim

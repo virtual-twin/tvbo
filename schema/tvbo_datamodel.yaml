@@ -40,12 +40,18 @@ prefixes:
     tvbo_study: https://w3id.org/tvbo/study/
     tvbo_dbs: https://w3id.org/tvbo/dbs/
     tvbo_units: https://w3id.org/tvbo/units/
+    mp: http://purl.org/mp/
+    aif: http://www.arg.dundee.ac.uk/aif#
+    amo: http://purl.org/spar/amo/
+    cito: http://purl.org/spar/cito/
 imports:
     - linkml:types
     - common
     - units
     - SANDS
     - tvbo_study
+    - tvbo_argument
+    - tvbo_replication
     - tvb_dbs
     - software
     - figure
@@ -69,7 +75,7 @@ slots:
         aliases:
             - time_scale
         description: >-
-            Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
+            Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation). A `Dynamics` declares the unit its own equations read time in, `dimensionless` where time in them is a pure number; that says what one unit of the model's time is and does not set the clock of a run. `tvbo.specify.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
     environment:
         range: SoftwareEnvironment
         inlined: true
@@ -106,11 +112,6 @@ slots:
         aliases:
             - range
             - boundaries
-    iri:
-        slot_uri: dcterms:identifier
-        range: uriorcurie
-        description: >-
-            Optional stable IRI (or compact URI) for this entity in an external ontology or knowledge base. Used to load metadata from an external source; not required when the entity is fully self-contained (equations, parameters, etc. defined in the file itself).
     instance_of:
         slot_uri: rdf:type
         range: uriorcurie
@@ -310,6 +311,20 @@ enums:
                 description: >-
                     Evaluate the coupling once per integration step and hold it across the step's stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim's native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex's summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. PyRates re-evaluates the coupling at every stage whatever is declared.
                     
+    BufferStrategy:
+        description: >-
+            How a delayed coupling stores the history it reads its delayed states from. The values integrate the same system to the same numbers and differ in cost only.
+        permissible_values:
+            roll:
+                description: >-
+                    The whole history is shifted by one step at every integration step, so the cost of a step grows with the number of steps the longest delay spans: with the step size falling at fixed delays, a run slows down.
+            circular:
+                description: >-
+                    The newest state overwrites the oldest at a moving index and the delayed states are read relative to it, so the cost of a step does not depend on the number of steps the longest delay spans.
+            preallocated:
+                description: >-
+                    The whole trajectory is allocated before the run and the delayed states are read from it, which makes a forward run fastest and lets memory grow with the length of the run, in a gradient more than in a forward run.
+
     WorkflowDistributeBy:
         description: >-
             Default tier a sweep axis is placed on when it is not named explicitly in a DistributionConfig. Vectorized axes are packed into one batched backend call; workflow axes are fanned out into independent scheduler tasks.
@@ -486,65 +501,13 @@ enums:
 
     ComparisonOperator:
         description: >-
-            A named comparison, used by a `stochastic_mask` step and by a replication target's criterion. Named rather than written as an operator so the declaration stays metadata: `!=` in particular cannot survive expression parsing (it evaluates to a plain boolean). A `stochastic_mask` step takes the four inequalities and refuses `eq`.
+            A named comparison, used by a `stochastic_mask` step and by the criterion of a replication's test. Named rather than written as an operator so the declaration stays metadata: `!=` in particular cannot survive expression parsing (it evaluates to a plain boolean). A `stochastic_mask` step takes the four inequalities and refuses `eq`.
         permissible_values:
             le: { description: "less than or equal (<=)" }
             lt: { description: "strictly less than (<)" }
             ge: { description: "greater than or equal (>=)" }
             gt: { description: "strictly greater than (>)" }
             eq: { description: "equal (==), for a count or a 0/1 flag" }
-
-    ReplicationKind:
-        description: >-
-            What the reproduced side of a replication target is. It decides how a deviation between the published and the reproduced number is read.
-        permissible_values:
-            measured: { description: "A pipeline output: a simulation result, a fitted parameter or a statistic computed from data. Only these test the replication." }
-            closed_form: { description: "The paper's own analytic expression evaluated, running no pipeline." }
-            configured: { description: "An input this study set rather than derived, such as a setting a twin set chose among the readings of a source conflict. A deviation is a register entry, not a disagreement." }
-            degenerate: { description: "A pair that cannot carry a relative deviation, because the paper published zero or the two sides measure different things." }
-
-    PublishedProvenance:
-        description: >-
-            Where the published side of a replication target comes from, which bounds how far a deviation may be read.
-        permissible_values:
-            printed: { description: "Printed in the paper's text, a table or a caption, exact to its printed digits." }
-            axis_read: { description: "Read off a plotted axis, to no better than the axis allows." }
-            rederived: { description: "Recomputed by this study from what the paper states." }
-            bound: { description: "A bound the paper states (\"up to\", \"approximately\"), not a claimed result." }
-            released_array: { description: "Computed from the authors' released arrays, such as a Source Data workbook converted into a result container." }
-            not_in_paper: { description: "A constant that lives only in the released code; the locus names its file and line." }
-
-    ReadingReduction:
-        description: >-
-            How a replication target reduces the array a reference resolves to into one number. Every reduction ignores NaN.
-        permissible_values:
-            max: { description: "Largest value." }
-            min: { description: "Smallest value." }
-            mean: { description: "Arithmetic mean." }
-            median: { description: "Median." }
-            std: { description: "Sample standard deviation (ddof 1)." }
-            iqr: { description: "Interquartile range: the 75th minus the 25th percentile, linearly interpolated." }
-
-    TargetTier:
-        description: >-
-            How central a replication target is to the paper's claims, independent of whether it was met.
-        permissible_values:
-            core: { description: "A result the paper reports in a main figure or table." }
-            extended: { description: "A supporting result, such as one of the supplement." }
-
-    TargetFidelity:
-        description: >-
-            What agreement a replication target can expect.
-        permissible_values:
-            mechanism: { description: "A sign, an ordering, a location or a shape that any faithful run reproduces." }
-            decimal: { description: "A number that needs the authors' exact inputs and protocol." }
-
-    DeclaredTargetStatus:
-        description: >-
-            An outcome declared for a replication target instead of scoring it. A declared outcome replaces the scored one, and its reason is stated. A target that is in scope and has no run yet declares nothing: it scores as not attempted until its containers exist.
-        permissible_values:
-            out: { description: "Out of scope: excluded by a decision the reason states, such as a target that tests nothing another target does not." }
-            blocked: { description: "In scope, and waits for something outside the study that the reason names: access to data, an answer from the authors, a framework capability another party owns." }
 
     EventType:
         description: "Type of event triggering mechanism."
@@ -751,6 +714,9 @@ enums:
             independent:
                 description: >-
                     Points are order-independent and may be evaluated in parallel (see parallel_mode). Default. Independent of each OTHER, which is not the same as each cold-starting: where the experiment declares a transient, the settle is integrated once and every point opens from the state it reached, so what is shared between points is a settled state rather than a running trajectory. That is sound while the swept parameter does not change the approach, and unsound wherever the sweep crosses a bifurcation, since a point then inherits an attractor it would not have reached on its own. The emitter integrates one settle, not one per point, so the name promises independence between points, not a cold start at each.
+            redrawn:
+                description: >-
+                    Points are as independent as under `independent`, and each opens from an initial state of its own, drawn anew from every state variable's `distribution`, where `independent` opens all of them from the run's one draw. The draws follow the run's seed (a distribution's own `seed` before it) and the point's number in the sweep, so a run repeats them, and a sweep cut into shards gives the draws of the whole. For a study that started every simulation from a fresh random state.
             from_previous:
                 description: >-
                     Each point is seeded from the final state of the preceding point, so the trajectory follows the solution branch as the swept parameter changes quasi-statically. Forces sequential, order-dependent execution (emitted as a scan, not a vmap). Used to reach a working point by slowly ramping a parameter (e.g. global coupling) and, with sweep_direction, to expose hysteresis / multistability. The sweep-granularity form of InitialStateMethod.from_working_point, which ramps a parameter to one working point.
@@ -1137,6 +1103,12 @@ classes:
                 close_mappings:
                     - prov:wasAttributedTo
                 description: "Software/agent identifier: the prov:Agent this artifact is attributed to."
+            participants:
+                range: integer
+                description: "How many people the data of this artifact come from. Unset for data of no person."
+            averaged:
+                range: boolean
+                description: "True where the artifact holds means over its `participants`, false where it holds each participant's own data."
             root:
                 range: string
                 description: >-
@@ -1144,7 +1116,7 @@ classes:
             experiment_yaml_hash:
                 range: string
                 description: >-
-                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved and every override applied (:func:`tvbo.data.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
+                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved, every override applied and the details of its subjects left out (:func:`tvbo.run.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
             digest:
                 multivalued: true
                 range: Digest
@@ -1174,7 +1146,7 @@ classes:
         description: >-
             One persisted result container, described. The ``prov:Entity`` of BEP028's ``prov-<label>_ent`` record: what the file is, what produced it, and what it holds. Every field is either a pointer or read off the artifact when it is written — nothing here restates a value the frozen spec beside the container already carries, which is what made the earlier curated JSON sidecar drift from the YAML next to it.
 
-            Named for the entity rather than for the experiment because an analysis container (``ana-<name>_result.h5``) gets one too, and because the in-memory ``tvbo.data.types.ExperimentResult`` is a different thing: the arrays themselves, not the description of the file holding them.
+            Named for the entity rather than for the experiment because an analysis container (``ana-<name>_result.h5``) gets one too, and because the in-memory ``tvbo.run.results.experiment.ExperimentResult`` is a different thing: the arrays themselves, not the description of the file holding them.
         slots:
             - name
             - description
@@ -1318,7 +1290,7 @@ classes:
     ExperimentResultSidecar:
         class_uri: tvbo:ExperimentResultSidecar
         description: >-
-            Descriptor for a cached ``ExperimentResult``: the ``.h5`` companion holding the fitted parameter arrays, one ``CachedArray`` entry per array, and the provenance a downstream cache needs to decide whether the result is still valid. Written by ``tvbo.data.experiment_result_io.save_sidecar``, so it is generated rather than authored — but it is self-describing (it carries a ``tvbo_class`` envelope naming this class), which is what lets ``tvbo validate schema`` check a generated sidecar instead of falling back to some unrelated class and failing on its required slots.
+            Descriptor for a cached ``ExperimentResult``: the ``.h5`` companion holding the fitted parameter arrays, one ``CachedArray`` entry per array, and the provenance a downstream cache needs to decide whether the result is still valid. Written by ``tvbo.run.results.io.save_sidecar``, so it is generated rather than authored — but it is self-describing (it carries a ``tvbo_class`` envelope naming this class), which is what lets ``tvbo validate schema`` check a generated sidecar instead of falling back to some unrelated class and failing on its required slots.
         mixins:
             - Document
         slot_usage:
@@ -1535,6 +1507,10 @@ classes:
                 range: string
                 description: >-
                     Name of the edge whose matrix is the network's weights: ``matrix("weight")`` reads it, and a save writes the weights under it. Lets a single Network sidecar bundle several connectivity variants (e.g. band-specific NMF reweightings, distance-modulated SC, shuffled controls) under different edge names while presenting one of them as the weights to consumers (simulators, observation pipelines). Without it the weights are the ``weight`` edge; a network that holds its weights under another name (``sc``, ``weights``) declares that name here, and is refused naming the edge until it does.
+            primary_length:
+                range: string
+                description: >-
+                    Name of the edge whose matrix is the network's tract lengths, as ``primary_weight`` names its weights: ``matrix("length")`` reads it, and a save writes the lengths under it. Without it the lengths are the ``length`` edge, in any spelling BEP017 and its readers give it (``tractLength``, ``tract_lengths``); a network that holds its lengths under another name (``sc_length``) declares that name here, and is refused naming the edge until it does.
             coupling:
                 multivalued: true
                 range: Coupling
@@ -1657,7 +1633,7 @@ classes:
             realisation:
                 range: NetworkRealisation
                 description: >-
-                    How often the network's random construction is drawn. Absent, or `run`, the network is built once and every trial of an `n_trials` ensemble integrates it. `trial` builds it anew for each trial: the graph generator when it declares a `seed`, and every callable transform with a `seed` argument, are called again for trial k with the seed `tvbo.classes.network.trial_seed` derives from the declared seed and k alone, so a trial's network does not depend on how many trials run or in what order. The realisations vary the weights and tract lengths only: one that changes a node's label, position or parameters is refused, and so is a constant a producer computes from the weights, the tract lengths or the in-strength. Outside an ensemble, the base run included, the network is trial 0's realisation, and that realisation is the network a result or a kit freezes beside its spec, the result's sidecar recording it in `realised_trial`; the frozen spec keeps the generator, so a kit draws the realisations the recipe does. A backend that builds one network per run refuses it.
+                    How often the network's random construction is drawn. Absent, or `run`, the network is built once and every trial of an `n_trials` ensemble integrates it. `trial` builds it anew for each trial: the graph generator when it declares a `seed`, and every callable transform with a `seed` argument, are called again for trial k with the seed `tvbo.specify.elaboration.trials.trial_seed` derives from the declared seed and k alone, so a trial's network does not depend on how many trials run or in what order. The realisations vary the weights and tract lengths only: one that changes a node's label, position or parameters is refused, and so is a constant a producer computes from the weights, the tract lengths or the in-strength. Outside an ensemble, the base run included, the network is trial 0's realisation, and that realisation is the network a result or a kit freezes beside its spec, the result's sidecar recording it in `realised_trial`; the frozen spec keeps the generator, so a kit draws the realisations the recipe does. A backend that builds one network per run refuses it.
             realised_trial:
                 range: TrialRealisation
                 inlined: true
@@ -1718,7 +1694,7 @@ classes:
                 range: Callable
                 inlined: true
                 description: >
-                    Optional Python callable that builds the network at YAML load time. When set, ``Network._resolve`` imports ``<module>.<name>`` and invokes it with the ``parameters`` block as keyword arguments. The callable must return either a ``Network`` instance or a tuple ``(weights, lengths, node_params)``. Use the existing ``Callable`` slots (``name`` is the function name, ``module`` is its dotted module path). Reuses the same idiom as TVB monitor class references; no free ``module:function`` strings.
+                    Optional Python callable that builds the network at YAML load time. When set, ``Network.resolve`` imports ``<module>.<name>`` and invokes it with the ``parameters`` block as keyword arguments. The callable must return either a ``Network`` instance or a tuple ``(weights, lengths, node_params)``. Use the existing ``Callable`` slots (``name`` is the function name, ``module`` is its dotted module path). Reuses the same idiom as TVB monitor class references; no free ``module:function`` strings.
 
     Binding:
         class_uri: tvbo:Binding
@@ -2312,7 +2288,7 @@ classes:
                 range: string
                 multivalued: true
                 description: >-
-                    Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises. An `equation` whose expression tells the axes of its result keeps them: a declaration naming other axes, or the same in another order, is refused, since `dims` never renames or reorders an axis.
+                    Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises. An `equation` whose expression tells the axes of its result keeps them: a declaration of the same axes in another order gives the order the result is stored in, and one naming other axes is refused, since `dims` never renames an axis.
             coords:
                 range: AxisCoordinate
                 multivalued: true
@@ -2355,9 +2331,16 @@ classes:
                 range: string
                 required: true
                 description: "Path of the file, relative to the directory of the recipe that declares the analysis, which is the study root."
+            url:
+                range: uri
+                slot_uri: schema:contentUrl
+                description: "Web address the file is fetched from, to its `source`, where the machine does not hold it. A study so carries the declaration of a published file and not a copy. Needs a `digest` by `SHA-256`, which the fetched file must have."
+            member:
+                range: string
+                description: "Path of the file inside the zip archive at `url`; absent where the address gives the file itself."
             format:
                 range: string
-                description: "Key of the importer that reads the file, as the export registry names it (``table`` reads ``.xlsx``, ``.csv`` and ``.tsv``). Unset takes the importer its suffix names."
+                description: "Key of the importer that reads the file, as the export registry names it (``table`` reads ``.xlsx``, ``.csv``, ``.tsv`` and ``.npz``). Unset takes the importer its suffix names."
             digest:
                 range: Digest
                 multivalued: true
@@ -2386,7 +2369,7 @@ classes:
                 required: true
                 description: "The name the array is written under, ``observation__<name>`` in the container; unique among the table's variables."
             sheet:
-                description: "The workbook sheet the array is on; a delimited text file holds one table and takes none."
+                description: "The workbook sheet the array is on, or the name of the array in a NumPy archive; a delimited text file holds one table and takes none."
             range:
                 description: "The block of the sheet holding the array's table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; read as pandas reads it with ``skiprows``, ``nrows`` and ``usecols``, a blank row inside it included, and refusals name the sheet's own rows. Within a range, a whole block whose columns are labelled by position may leave the headers after its first column blank, as long as each such column holds a cell. Absent, the table starts in cell A1 and runs to the sheet's last cell."
         attributes:
@@ -2422,7 +2405,7 @@ classes:
                 description: "Unit of the labels, written on the coordinate."
             sheet:
                 description: >-
-                    The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: "Figure 5a_freq_Hz", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. Refused: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim.
+                    The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: "Figure 5a_freq_Hz", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. In a NumPy archive it is the name of the one-dimensional array holding the labels, and stands without `column`. Refused in a workbook: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim.
             range:
                 description: "The block holding the table whose `column` labels the dim by position, an A1 range whose first row is its header, as `TableVariable.range` reads it: of `sheet`, or of the variable's own sheet where no `sheet` is given."
         attributes:
@@ -2458,6 +2441,7 @@ classes:
             - label
             - iri
             - parameters
+            - time_unit
             - description
             - source
             - references
@@ -2480,6 +2464,11 @@ classes:
                 multivalued: true
                 range: CouplingInput
                 inlined: true
+            requires_coupling:
+                slot_uri: tvbo:requiresCoupling
+                range: Coupling
+                inlined: true
+                description: "The coupling function this model's equations are defined against, as the studies its `references` name publish it, with parameter values in this model's units. A network that declares no coupling gets it, where a model that requires none gets `Linear`. A network that couples the model through another function runs with it and is reported by a `DeviatingCouplingWarning`, since another coupling makes another model."
             state_variables:
                 multivalued: true
                 range: StateVariable
@@ -2597,7 +2586,7 @@ classes:
             initial_value:
                 range: float
                 description: >-
-                    Value this state starts at. Absent means undeclared: the consumer supplies its own fallback via ``tvbo.utils.initial_value``, which documents why this slot carries no schema default.
+                    Value this state starts at. Absent means undeclared: the consumer supplies its own fallback via ``tvbo.specify.elaboration.values.initial_value``, which documents why this slot carries no schema default.
             derivative_initial_value:
                 range: float
                 description: >-
@@ -2754,15 +2743,10 @@ classes:
         attributes:
             source:
                 range: string
-                description: "Name of the coupling function that feeds this input. When omitted, resolved automatically: (1) same name as a coupling function → direct match, (2) single coupling input and single coupling function → auto-mapped, (3) multiple of each → positional order."
-            dimension:
-                range: integer
-                ifabsent: integer(1)
-                description: "Dimensionality of the coupling input (number of coupled values)"
-            keys:
-                multivalued: true
+                description: "The key of the network coupling that feeds this input. Where it is omitted, the coupling keyed by this input's own name feeds it, else the one coupling no input names. An input left without a coupling while several are left is refused, naming both."
+            state:
                 range: string
-                description: "Named keys for multi-dimensional coupling. When dimension > 1, provides symbolic names for each index (e.g., keys: [lre, ffi] for dimension: 2). Used in equations as variable names."
+                description: "The row of its coupling's output this input receives: a transmitted state where the coupling yields one row per state it transmits, as `Linear` does (`c_r: {state: r}` reads the coupled `r`), or an entry of the coupling's `outsym`. Where it is omitted the input reads the row of its own name. A coupling of one row feeds that row to every input, whatever they name; an input that names no row of a coupling of several is refused, naming the rows."
             local:
                 range: boolean
                 ifabsent: boolean(false)
@@ -3150,7 +3134,7 @@ classes:
     CommandOutput:
         class_uri: tvbo:CommandOutput
         description: >-
-            One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares, or one number it prints on its standard output, read by a declared pattern (``stdout``). It declares one of ``file`` and ``stdout``.
+            One array a command writes, read with :func:`tvbo.specify.sources.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares, or one number it prints on its standard output, read by a declared pattern (``stdout``). It declares one of ``file`` and ``stdout``.
         attributes:
             name:
                 range: string
@@ -3656,7 +3640,7 @@ classes:
                 range: SweepSeeding
                 ifabsent: string(independent)
                 description: >-
-                    How each sweep point's initial state is obtained. 'independent' (default) cold-starts every point from the model's initial values, so points are order-independent and may run in parallel (see parallel_mode). 'from_previous' seeds each point from the final state of the preceding point, so the trajectory follows the solution branch as the swept parameter changes quasi-statically; this forces sequential execution (a scan, not a vmap) and, with sweep_direction, exposes hysteresis / multistability. It is forward-integration branch following, not numerical continuation (cf. the Continuation class).
+                    How each sweep point's initial state is obtained. 'independent' (default) cold-starts every point from the model's initial values, so points are order-independent and may run in parallel (see parallel_mode). 'redrawn' is as independent and draws the initial state of every point anew. 'from_previous' seeds each point from the final state of the preceding point, so the trajectory follows the solution branch as the swept parameter changes quasi-statically; this forces sequential execution (a scan, not a vmap) and, with sweep_direction, exposes hysteresis / multistability. It is forward-integration branch following, not numerical continuation (cf. the Continuation class).
             sweep_direction:
                 range: SweepDirection
                 ifabsent: string(up)
@@ -3795,11 +3779,16 @@ classes:
     Inference:
         class_uri: tvbo:Inference
         description: >-
-            Bayesian inference of model parameters from an observation, via MCMC. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a likelihood + a sampler instead of a loss + optimizer. It runs the SAME differentiable forward model, wrapped in a probabilistic model (sample priors -> forward -> likelihood).
+            Bayesian inference of model parameters from an observation. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a sampler instead of a loss + optimizer, and runs the SAME forward model. `sampler: nuts` needs a `likelihood` and a differentiable forward model; `sampler: population_monte_carlo` is likelihood-free and needs a `distance` instead.
         slots:
             - name
             - label
             - description
+            - parameters
+        slot_usage:
+            parameters:
+                description: >-
+                    Settings of the sampler by name. `population_monte_carlo` reads `initial_threshold` (threshold of the first generation, a number or the name of a scalar observation evaluated at the declared configuration; every finite distance is kept where it is absent), `threshold_quantile` (0.5: the quantile of a generation's distances that becomes the next threshold), `kernel_scale` (2: factor on the weighted covariance of the proposal step), `max_generations` (20) and `min_acceptance_rate` (0.01: a generation that would keep a smaller share of its proposals is dropped and the run ends with the one before it). `nuts` reads none, and a name the sampler does not read is refused.
         attributes:
             priors:
                 multivalued: true
@@ -3810,24 +3799,28 @@ classes:
             likelihood:
                 range: Likelihood
                 inlined: true
-                required: true
-                description: "Observation model p(data | sim(theta))."
+                description: "Observation model p(data | sim(theta)). Required by `sampler: nuts`."
+            distance:
+                range: string
+                description: >-
+                    Name of the scalar observation that measures how far the model lies from the data, lower is better, as in `Exploration.objectives` (e.g. `one_minus_fc`). Required by `sampler: population_monte_carlo`, which evaluates it once per proposed parameter set.
             sampler:
                 range: string
                 ifabsent: string(nuts)
-                description: "MCMC sampler ('nuts'). Each backend maps its own way."
+                description: >-
+                    How the posterior is drawn. 'nuts' (default): gradient-based MCMC under the `likelihood`. 'population_monte_carlo': approximate Bayesian computation, a population of `num_samples` parameter sets moved through generations of falling thresholds on the `distance`; the result holds the last generation with its `weights`, the `distance` of each draw and a `history` over the generations.
             num_samples:
                 range: integer
                 ifabsent: integer(1000)
-                description: "Posterior samples to draw."
+                description: "Posterior samples to draw; for `population_monte_carlo` the size of every generation."
             num_warmup:
                 range: integer
                 ifabsent: integer(1000)
-                description: "Warmup/adaptation steps before sampling."
+                description: "Warmup/adaptation steps before sampling (`nuts`)."
             num_chains:
                 range: integer
                 ifabsent: integer(1)
-                description: "Independent MCMC chains."
+                description: "Independent MCMC chains (`nuts`)."
             seed:
                 range: integer
                 ifabsent: integer(0)
@@ -3835,7 +3828,7 @@ classes:
             execution:
                 range: ExecutionConfig
                 inlined: true
-                description: "Per-inference execution config (overrides experiment defaults)."
+                description: "Per-inference execution config (overrides experiment defaults). `population_monte_carlo` evaluates `batch_size` proposals at once, and as many as the memory budget holds where it is absent; the result does not depend on it."
             integration:
                 range: Integrator
                 inlined: true
@@ -4145,11 +4138,11 @@ classes:
                 range: integer
                 minimum_value: 1
                 description: >-
-                    Number of iterations between the records of the algorithm's history. The tracked observations, the tuned parameters and the track `wall_time` (stored as `algorithm__<name>__history__wall_time`) are stored at the first iteration and at every save_every-th one (iterations 0, save_every - 1, 2 × save_every - 1, ...); 1 stores every iteration. Every stage of a schedule in `stages` records at this interval, and the history holds the records of the stages `history` names, the last one the run reached unless it names every stage. The `iteration` coordinate of the stored history holds the iteration numbers, counted within each stage as `stopped_at` is. Absent, the interval follows the number of iterations the run or the stage takes (1 up to 99 iterations, 10 up to 999, 100 up to 9,999 and so on) and the `iteration` coordinate counts the records. `wall_time` holds the wall-clock seconds the algorithm has run since its first stage began, read on the host, one round trip per recorded iteration, once the iteration's simulation, update targets and recorded values have been computed: the tracing and compilation of its tuning loop, the tracing of its per-period simulation, the simulation periods that fill a sliding window and the work between stages are counted, and the compilation and run of the simulation of each stage's starting point, kept as the result's `pre_tuning`, are not. The history keeps the names `wall_time` and `stage` (see `history`) for its own tracks, so an observation, function or update target of the algorithm named either is refused at load. Refused where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
+                    Number of iterations between the records of the algorithm's history. The tracked observations, the tuned parameters and the track `wall_time` (stored as `algorithm__<name>__history__wall_time`) are stored at the first iteration and at every save_every-th one (iterations 0, save_every - 1, 2 × save_every - 1, ...); 1 stores every iteration. Every stage of a schedule in `stages` records at this interval, and the history holds the records of the stages `history` names, the last one the run reached unless it names every stage. The `iteration` coordinate of the stored history holds the iteration numbers, counted within the stage as `stopped_at` is where the history holds one stage, and on across the stages where `history` keeps them all. Absent, the interval follows the number of iterations the run or the stage takes (1 up to 99 iterations, 10 up to 999, 100 up to 9,999 and so on) and the `iteration` coordinate counts the records. `wall_time` holds the wall-clock seconds the algorithm has run since its first stage began, read on the host, one round trip per recorded iteration, once the iteration's simulation, update targets and recorded values have been computed: the tracing and compilation of its tuning loop, the tracing of its per-period simulation, the simulation periods that fill a sliding window and the work between stages are counted, and the compilation and run of the simulation of each stage's starting point, kept as the result's `pre_tuning`, are not. The history keeps the names `wall_time` and `stage` (see `history`) for its own tracks, so an observation, function or update target of the algorithm named either is refused at load. Refused where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
             history:
                 range: StageHistory
                 description: >-
-                    Which stages of the schedule in `stages` the algorithm's history holds. Absent or `last_stage`, the records of the last stage the run reached. `all_stages` keeps the records of every stage the run reached, joined along the `iteration` axis in stage order, so `wall_time` counts on across them as `save_every` states, and adds the history track `stage` (stored as `algorithm__<name>__history__stage`), which names each record's stage, counted from 0 in the declared order as the `stage` axis of a per-stage `selection` is. The iteration numbers count within each stage, as `stopped_at` does, so a record is named by its stage and its iteration; `selected_iteration` counts on across stages, as the iterations of the stages before plus the iteration within its own. The result's `n_iterations` is then the sum over the stages the run reached, and the convergence deltas span them all. Refused on an algorithm without `stages`, and where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
+                    Which stages of the schedule in `stages` the algorithm's history holds. Absent or `last_stage`, the records of the last stage the run reached. `all_stages` keeps the records of every stage the run reached, joined along the `iteration` axis in stage order, so `wall_time` counts on across them as `save_every` states, and adds the history track `stage` (stored as `algorithm__<name>__history__stage`), which names each record's stage, counted from 0 in the declared order as the `stage` axis of a per-stage `selection` is. The iteration numbers count on across the stages, as the iterations of the stages before plus the iteration within its own, which is how `selected_iteration` counts, so every record has a label of its own along `iteration`; `stopped_at` counts within its stage. The result's `n_iterations` is then the sum over the stages the run reached, and the convergence deltas span them all. Refused on an algorithm without `stages`, and where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
 
     # Continuation & bifurcation analysis: toolkit-agnostic; toolkit-specific options go in the `options` slot.
 
@@ -4494,7 +4487,7 @@ classes:
             method:
                 range: string
                 ifabsent: string(Heun)
-                description: "Integration method (Euler, Heun, RungeKutta4thOrder, or any spelling `tvbo.utils.integration_method` accepts); Heun when absent."
+                description: "Integration method (Euler, Heun, RungeKutta4thOrder, or any spelling `tvbo.specify.elaboration.integration.integration_method` accepts); Heun when absent."
             step_size:
                 range: float
                 ifabsent: float(0.01220703125)
@@ -4608,17 +4601,21 @@ classes:
                 inlined: false
                 multivalued: true
                 description: >-
-                    References to state variables from connected (source) nodes. Auto-populated from state_variables with coupling_variable=true when omitted. Used by name in pre_expression.
+                    References to state variables from connected (source) nodes. When omitted, the state variables with coupling_variable=true, or the ones pre_expression names (``X_j`` or ``X``) where these are others, which gives a warning. Used by name in pre_expression.
             local_states:
                 range: StateVariable
                 inlined: false
                 multivalued: true
                 description: >-
-                    References to state variables from the local (target) node. Used by name in pre_expression.
+                    References to state variables from the local (target) node. When omitted, the ones an expression names (``X_i``), and the incoming states for the placeholder ``x_i``. Used by name in pre_expression.
             delayed:
                 range: boolean
                 ifabsent: "true"
                 description: "Whether coupling includes transmission delays"
+            buffer_strategy:
+                range: BufferStrategy
+                description: >-
+                    For delayed coupling: how the history buffer is stored (BufferStrategy). It changes what a step costs and no number the run computes, so it is declared where the cost is what a run measures. Left out, a backend stores the history its own way. The tvboptim backend builds the coupling with it; the other backends keep their own history and compute the same run.
             interpolate_delays:
                 range: boolean
                 ifabsent: "false"
@@ -4953,6 +4950,8 @@ classes:
             integration:
                 range: Integrator
                 inlined: true
+                annotations:
+                    default: {}
             initial_state:
                 range: InitialState
                 inlined: true
@@ -4965,6 +4964,8 @@ classes:
             network:
                 range: Network
                 inlined: true
+                annotations:
+                    default: {}
             observations:
                 multivalued: true
                 range: Observation
@@ -5069,6 +5070,7 @@ classes:
             - model
             - references
             - environment
+            - provenance
         attributes:
             key:
                 range: string
@@ -5121,13 +5123,37 @@ classes:
                 inlined_as_list: true
                 description: >-
                     Other studies this one aggregates, each a ``SimulationStudy`` in its own right — so a study-of-studies is the same class as the studies it holds, and nesting recurses to any depth without a wrapper class standing between a study and the studies it holds. A whole manuscript is then one runnable specification whose sub-studies are runnable specifications. Written as ``!include <path>`` so each sub-study keeps its own recipe file and therefore its own directory: its ``code_source``, its results root and its relative references all resolve against where it lives, not against whoever included it. ``tvbo run`` walks the nested studies depth first, then runs the owning study's own experiments, analyses and figures — the paper-native content belonging to no sub-study. Legitimized by COMBINE/OMEX, SED-ML and the ISA ``Investigation`` top-level container it parallels.
+            argument:
+                range: ScientificArgument
+                inlined: true
+                description: >-
+                    What this study argues: its thesis, premises, claims, evidence and objections as entries that name each other, usually a ``tvbo:ScientificArgument`` file under ``spec/`` named with ``!include``. Its evidence names the study's results and replication targets, so ``tvbo validate study`` checks that each exists.
             targets:
                 range: ReplicationTarget
                 multivalued: true
                 inlined: true
                 inlined_as_list: true
                 description: >-
-                    The paper's claims this study replicates, each with the numbers it publishes beside the readings that reproduce them and the pass criteria written before anything ran. tvbo reads them after the analyses, writes the replication pairs (``ana-replicationpairs_result.h5``, the contract of :mod:`tvbo.analysis.replication`) and the scorecard (``ana-targetscores_result.h5``), and a report renders its target tables from them (:meth:`tvbo.utils.report.Scorecard.from_study`). Quantity names are unique within the study, so a criterion may name a quantity of any target.
+                    What this study replicates: the claims of the published study, each with the tests that decide it and the numbers the paper publishes beside the readings that reproduce them. tvbo reads them after the analyses, writes the replication pairs (``ana-replicationpairs_result.h5``, the contract of :mod:`tvbo.run.analysis.replication`) and the verdicts (``ana-targetscores_result.h5``), and the report of a replication is written from them (:mod:`tvbo.report.document.replication`). Quantity names are unique within the study, so a test may name a quantity of any target.
+            divergences:
+                range: Divergence
+                multivalued: true
+                inlined: true
+                inlined_as_list: true
+                description: >-
+                    Where the setup this study runs and the one the published study describes differ, or where the described one cannot be settled.
+            original_findings:
+                range: OriginalFinding
+                multivalued: true
+                inlined: true
+                inlined_as_list: true
+                description: >-
+                    Flaws found in the published study that are no divergences, reported apart from the verdicts.
+            report_texts:
+                multivalued: true
+                range: ReportText
+                inlined: true
+                description: "The texts of the study's report that are written by its author, by the name of the outline's `prose` block each one fills. A text written into the report's source instead has no entry here."
             results:
                 range: ResultBinding
                 multivalued: true
@@ -5204,174 +5230,6 @@ classes:
                 range: string
                 description: >-
                     Citation key attributing an authored ``value`` to its origin, so the manifest records which numbers are external constants and which the run computed.
-
-    ReplicationTarget:
-        class_uri: tvbo:ReplicationTarget
-        description: >-
-            One claim of a published study and how its replication is scored: the claim as the paper states it, the numbers it publishes beside the readings that reproduce them (``quantities``), and the pass criteria (``criteria``). A target is met when every criterion holds on the reproduced side, short when one fails or cannot be evaluated (a reading that is not one number, the reason stated in its detail, every other target scored as usual), and not run while a container a criterion reads is missing or when it declares no criterion; a declared ``status`` replaces the scored outcome. A source conflict settled by a twin set is a target too, of kind ``configured``, which a report keeps out of the tally of the paper's claims.
-        slots:
-            - label
-            - description
-        attributes:
-            id:
-                key: true
-                range: string
-                description: >-
-                    The target's identifier within the study (``T7``), which the scorecard, the report and prose cite.
-            locus:
-                range: string
-                description: >-
-                    Where in the paper the claim stands, such as a Results section or a supplementary section.
-            figures:
-                range: string
-                multivalued: true
-                description: >-
-                    The published figure panels or tables the target supports (``2a``, ``S1c``, ``Table S5``), which a report joins a figure's status on.
-            tier:
-                range: TargetTier
-                required: true
-                description: >-
-                    How central the claim is to the paper. A report tallies the paper's claims by tier and the targets of kind ``configured`` in a row of their own.
-            fidelity:
-                range: TargetFidelity
-                description: >-
-                    What agreement the target can expect.
-            key_parameters:
-                range: string
-                description: >-
-                    The settings the paper states for this result, copied verbatim.
-            pass_criterion:
-                range: string
-                description: >-
-                    The pass criterion in words, as written before anything ran; ``criteria`` is its machine form.
-            divergences:
-                range: string
-                multivalued: true
-                description: >-
-                    Identifiers of the divergence-register entries this target settles or depends on.
-            kind:
-                range: ReplicationKind
-                ifabsent: string(measured)
-                description: >-
-                    What the reproduced side of every quantity of the target is.
-            status:
-                range: DeclaredTargetStatus
-                description: >-
-                    An outcome declared instead of scoring the target; needs a ``reason``.
-            reason:
-                range: string
-                description: >-
-                    Why the target carries its declared ``status``.
-            quantities:
-                range: TargetQuantity
-                multivalued: true
-                inlined: true
-                inlined_as_list: true
-                description: >-
-                    The named numbers of the target. One with both a ``published`` and a ``reproduced`` side is a replication pair.
-            criteria:
-                range: TargetCriterion
-                multivalued: true
-                inlined: true
-                inlined_as_list: true
-                description: >-
-                    The checks that decide the target, every one of which must hold for it to be met.
-
-    TargetQuantity:
-        class_uri: tvbo:TargetQuantity
-        description: >-
-            One named number of a replication target: what the paper publishes for it, what this study reproduces it from, or both. With both it is a row of the replication pairs; with a reproduced side alone it is a reading a criterion tests.
-        slots:
-            - description
-        attributes:
-            name:
-                key: true
-                range: string
-                description: >-
-                    The quantity's name, unique within the study: the ``quantity`` of its replication pair and the symbol a criterion names it by.
-            unit:
-                range: string
-                description: >-
-                    The unit both sides are in.
-            published:
-                range: PublishedValue
-                inlined: true
-                description: >-
-                    The number the paper publishes.
-            reproduced:
-                range: TargetReading
-                inlined: true
-                description: >-
-                    Where this study's number is read.
-            spread:
-                range: TargetReading
-                inlined: true
-                description: >-
-                    The standard deviation of this study's number over repeated runs that differ in their random draws alone, read as the number is (``reduce: std`` over an axis of seeds). A published value within two of them of a random result agrees with it as well as another run of the study's own does.
-            join_sound:
-                range: boolean
-                ifabsent: "true"
-                description: >-
-                    False where the two sides are not established to denote the same object.
-
-    TargetReading:
-        class_uri: tvbo:TargetReading
-        description: >-
-            One number read from a result container: the array a reference resolves to, reduced to a single value by ``reduce``, or taken as it is when it holds exactly one value.
-        attributes:
-            used:
-                range: DataRef
-                inlined: true
-                slot_uri: prov:used
-                description: >-
-                    The array the number is read from.
-            reduce:
-                range: ReadingReduction
-                description: >-
-                    How the array is reduced to one number; absent, the array must hold exactly one value.
-
-    PublishedValue:
-        class_uri: tvbo:PublishedValue
-        is_a: TargetReading
-        description: >-
-            The published side of a replication target: either a literal ``value`` printed in the paper, or a reading (``used`` and ``reduce``) of a container holding the authors' released data, never a spreadsheet read. Either way it states its ``provenance`` and its ``locus``.
-        attributes:
-            value:
-                range: float
-                description: >-
-                    The number as the paper prints it. Mutually exclusive with ``used``.
-            provenance:
-                range: PublishedProvenance
-                required: true
-                description: >-
-                    Where the number comes from.
-            locus:
-                range: string
-                description: >-
-                    Where it is printed or released (``Fig. 6 caption``, ``Source Data 4n``, a file and line of the released code).
-
-    TargetCriterion:
-        class_uri: tvbo:TargetCriterion
-        description: >-
-            One pass check of a replication target: ``value`` compared with ``bound`` by ``op``. Both are a number or an expression over the study's quantity names in a fixed grammar: numbers, names, ``+ - * / ** %``, unary minus, ``abs``, ``min``, ``max``, ``sqrt``, ``log``, ``log10``, ``exp``, and ``published(<name>)``, in at most 2000 characters; anything else is refused before a run. A bare name stands for the quantity's reproduced side, and a criterion that names no ``published(<name>)`` is evaluated a second time with every name on its published side, wherever all of them have one, so a criterion the paper's own numbers fail shows as mis-stated. A reading that is NaN or infinite fails its criterion, and ``eq`` compares counts and flags only. The ``label`` may name a quantity's value with a format field, ``{name}`` or ``{name:.0f}``, whose spec must format a number; braces around anything that is not a quantity name stay as written, so a LaTeX label passes.
-        slots:
-            - label
-        attributes:
-            value:
-                range: string
-                required: true
-                description: >-
-                    The tested number: a quantity name or an expression over quantity names (``abs(rho - published(rho))``).
-            op:
-                range: ComparisonOperator
-                required: true
-                description: >-
-                    How ``value`` is compared with ``bound``.
-            bound:
-                range: ScalarValue
-                required: true
-                description: >-
-                    A number, or an expression over quantity names evaluated on the same side as ``value``.
 
     ArchiveConfig:
         class_uri: tvbo:ArchiveConfig

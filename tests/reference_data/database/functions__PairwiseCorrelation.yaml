@@ -32,4 +32,4 @@ arguments:
       correlation of their ranks.'
 callable:
   name: pairwise_correlation
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics.correlations

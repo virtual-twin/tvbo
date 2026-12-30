@@ -66,7 +66,7 @@ def test_a_later_stage_binding_its_input_by_keyword_takes_it_once(observed, obse
     np.testing.assert_allclose(observation_values(observed.magnitude_hist), want, rtol=1e-12)
     calls = [
         node
-        for node in ast.walk(ast.parse(SimulationExperiment.from_string(_SPEC).render_code("tvboptim")))
+        for node in ast.walk(ast.parse(SimulationExperiment.from_string(_SPEC).render("tvboptim")))
         if isinstance(node, ast.Call) and ast.unparse(node.func) == "jax.numpy.histogram"
     ]
     assert len(calls) == 2 and not any(call.args for call in calls)
@@ -90,19 +90,19 @@ def test_an_argument_written_as_an_expression_is_refused():
         ValueError,
         match=r"Observation 'upper_hist': argument 'a' is the expression 'x_trace\[kept\]' over \['kept', 'x_trace'\]",
     ):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 @pytest.mark.parametrize("value", ["results/fc.csv", "bold-fc", "fc", "fc.data", "not python at all"])
 def test_a_string_that_only_parses_as_python_is_a_literal(value):
-    from tvbo.templates.tvboptim.utils import refuse_argument_expression
+    from tvbo.generate.backends.tvboptim.equations import refuse_argument_expression
 
     refuse_argument_expression("Observation 'o'", "label", value, {"fc", "bold"})
 
 
 @pytest.mark.parametrize("value", ["fc[bold]", "abs(fc)", "bold - fc[0]"])
 def test_a_string_that_subscripts_or_calls_a_bound_name_is_refused(value):
-    from tvbo.templates.tvboptim.utils import refuse_argument_expression
+    from tvbo.generate.backends.tvboptim.equations import refuse_argument_expression
 
     with pytest.raises(ValueError, match="is the expression"):
         refuse_argument_expression("Observation 'o'", "label", value, {"fc", "bold"})

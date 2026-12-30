@@ -1,6 +1,6 @@
 """A curated record's IRI and a schema term's IRI never share a path, and every record IRI written anywhere is a term.
 
-Every curated record is ``https://w3id.org/tvbo/<folder>/<file stem>`` (:func:`tvbo.data.registry.record_iri`), its folder the database folder it is filed in. Every schema term sits at the root or under its module's namespace (``study/``, ``dbs/``, ``sw/``, ``units/``, ...). The two stay apart only while no folder is also a module's namespace. The hand-written ontology stays attached to the records, and a spec's IRI dereferences once w3id redirects it, only while each names a record by the IRI the A-box mints for it. A ``name:`` or stem written in another case finds its record only while no other record of its folder is spelled the same in some case.
+Every curated record is ``https://w3id.org/tvbo/<folder>/<file stem>`` (:func:`tvbo.explore.database.record_iri`), its folder the database folder it is filed in. Every schema term sits at the root or under its module's namespace (``study/``, ``dbs/``, ``sw/``, ``units/``, ...). The two stay apart only while no folder is also a module's namespace. The hand-written ontology stays attached to the records, and a spec's IRI dereferences once w3id redirects it, only while each names a record by the IRI the A-box mints for it. A ``name:`` or stem written in another case finds its record only while no other record of its folder is spelled the same in some case.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tvbo.data import registry
+from tvbo.explore import database as registry
 
 pytestmark = pytest.mark.backend_core
 
@@ -32,8 +32,8 @@ FOLDERS = sorted(p.name for p in registry.DATABASE_ROOT.iterdir() if p.is_dir() 
 """Every database folder, the IRI scope of the records filed in it; the registry resolves most of them, and the A-box mints IRIs for some it does not (``coordinate_spaces``)."""
 
 SPEC_ROOTS = [
-    REPO / "tvbo" / "database",
-    REPO / "tvbo" / "templates",
+    REPO / "tvbo" / "explore" / "database",
+    REPO / "tvbo" / "generate" / "backends",
     REPO / "tvbo" / "skills",
     REPO / "skills",
     REPO / "docs",
@@ -80,7 +80,7 @@ def _module_namespaces() -> dict[str, str]:
 @functools.cache
 def _records(folder: str) -> frozenset[str]:
     """The names and file stems of the records *folder* files: every local name a record of *folder* answers to; one several records share is refused by the registry."""
-    index = registry._build_name_index(registry.DATABASE_ROOT / folder)
+    index = registry.build_name_index(registry.DATABASE_ROOT / folder)
     return frozenset(index) | {path.stem for paths in index.values() for path in paths}
 
 
@@ -102,10 +102,10 @@ def _spec_files() -> list[Path]:
     )
 
 
-@pytest.mark.parametrize("folder", sorted(registry._IRI_SCOPES))
+@pytest.mark.parametrize("folder", sorted(registry.IRI_SCOPES))
 def test_every_filed_record_is_an_individual_of_the_abox(folder: str, abox_subjects: set[str]):
-    """Each record the registry resolves, one filed in a subfolder too, is the term its :func:`~tvbo.data.registry.record_iri` names."""
-    index = registry._build_name_index(registry.DATABASE_ROOT / folder)
+    """Each record the registry resolves, one filed in a subfolder too, is the term its :func:`~tvbo.explore.database.record_iri` names."""
+    index = registry.build_name_index(registry.DATABASE_ROOT / folder)
     unminted = sorted(
         path.stem
         for paths in index.values()
@@ -126,11 +126,11 @@ def test_every_record_iri_a_spec_writes_is_a_term(abox_subjects: set[str]):
     assert not dangling, "record IRIs that name no term:\n" + "\n".join(dangling)
 
 
-@pytest.mark.parametrize("folder", sorted(registry._IRI_SCOPES))
+@pytest.mark.parametrize("folder", sorted(registry.IRI_SCOPES))
 def test_no_two_records_of_a_folder_differ_only_by_case(folder: str):
-    """:func:`~tvbo.data.registry.resolve` matches a ``name:`` or stem in any case and refuses one that several records answer to, so two records spelled alike but for case would each be refused under its own spelling; each case-folded spelling a record answers to is spelled one way. A ``name:`` several records share in one spelling, ``Schaefer2018``, is refused by design and named apart by stem."""
+    """:func:`~tvbo.explore.database.resolve` matches a ``name:`` or stem in any case and refuses one that several records answer to, so two records spelled alike but for case would each be refused under its own spelling; each case-folded spelling a record answers to is spelled one way. A ``name:`` several records share in one spelling, ``Schaefer2018``, is refused by design and named apart by stem."""
     spellings: dict[str, dict[str, set[Path]]] = {}
-    for name, paths in registry._build_name_index(registry.DATABASE_ROOT / folder).items():
+    for name, paths in registry.build_name_index(registry.DATABASE_ROOT / folder).items():
         for path in paths:
             for local in {name, path.stem}:
                 spellings.setdefault(local.lower(), {}).setdefault(local, set()).add(path)

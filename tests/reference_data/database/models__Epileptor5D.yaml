@@ -260,17 +260,16 @@ derived_variables:
       latex: false
     record: false
 coupling_inputs:
-  c_glob0:
-    name: c_glob0
-    dimension: 1
+  c_x1:
+    name: c_x1
+    state: x1
     local: false
-  c_glob1:
-    name: c_glob1
-    dimension: 1
+  c_x2:
+    name: c_x2
+    state: x2
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   g:
@@ -303,7 +302,7 @@ state_variables:
       al
     equation:
       lhs: Derivative(x1, t)
-      rhs: tt*(Iext + Kvf*c_glob0 + local_coupling*x1 + x1*x1cond + y1 - z)
+      rhs: tt*(Iext + Kvf*c_x1 + local_coupling*x1 + x1*x1cond + y1 - z)
       latex: false
     record: true
     variable_of_interest: true
@@ -322,7 +321,7 @@ state_variables:
       et al
     equation:
       lhs: Derivative(x2, t)
-      rhs: tt*(Iext2 + Kf*c_glob1 + bb*g - x2**3 + x2 - y2 - 0.3*z + 1.05)
+      rhs: tt*(Iext2 + Kf*c_x2 + bb*g - x2**3 + x2 - y2 - 0.3*z + 1.05)
       latex: false
     record: true
     variable_of_interest: true
@@ -378,7 +377,7 @@ state_variables:
     description: Slow permittivity state-variable of the Epileptor5D (Jirsa et al
     equation:
       lhs: Derivative(z, t)
-      rhs: r*tt*(Ks*c_glob0 + h - z)
+      rhs: r*tt*(Ks*c_x1 + h - z)
       latex: false
     record: true
     variable_of_interest: true

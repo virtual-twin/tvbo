@@ -1,14 +1,18 @@
 """Tests for the ``ExplorationResult`` labelling contract.
 
-Every results payload carries named dims, whatever the producer handed over, so consumers select by key rather than by position. Labelling does not reshape: the payload keeps the shape the backend emitted, and ``as_grid()`` is what expands the flat run axis into one dim per exploration axis. No path returns a bare array — a payload that cannot be reshaped is still labelled.
+Every results payload carries named dims, whatever the producer handed over, so consumers select by key rather than by position. Labelling does not reshape: the payload keeps the shape the backend emitted, and ``as_grid()`` is what expands the flat run axis into one dim per exploration axis. A cell's axes are the ones its producer declares: a length is never read as evidence of what an axis is.
 """
+
+from pathlib import Path
 
 import numpy as np
 import pytest
 import xarray as xr
+import yaml
 
-from tvbo.data.types import ExplorationResult, _is_partial_shard
-from tvbo.utils import Bunch
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.run.results.grid import cells_to_grid, is_partial_shard, label_cells
+from tvbo.specify.pytree import Bunch
 
 C_VALS = np.array([0.1, 0.2, 0.3])
 W_VALS = np.array([1.0, 2.0])
@@ -27,6 +31,7 @@ def test_single_axis_timeseries_is_labelled_by_parameter():
         axes=[_axis("model.c", C_VALS)],
         dt=0.1,
         output_names=["x", "y"],
+        dims=("time", "variable", "node"),
     )
     assert isinstance(r.results, xr.DataArray)
     assert r.results.dims == ("model.c", "time", "variable", "node")
@@ -43,6 +48,7 @@ def test_labelling_preserves_shape():
         axes=[_axis("model.c", C_VALS)],
         dt=0.1,
         output_names=["x", "y"],
+        dims=("time", "variable", "node"),
     )
     assert r.results.shape == data.shape
     assert np.asarray(r.results).shape == data.shape
@@ -58,6 +64,7 @@ def test_multi_axis_results_flat_and_grid_expands():
         axes=[_axis("model.c", C_VALS), _axis("model.w", W_VALS)],
         dt=0.1,
         output_names=["x", "y"],
+        dims=("time", "variable", "node"),
     )
     assert r.results.dims == ("point", "time", "variable", "node")
     grid = r.as_grid()
@@ -74,6 +81,7 @@ def test_trials_only_results_are_labelled():
         axes=[],
         dt=0.1,
         output_names=["x", "y"],
+        dims=("time", "variable", "node"),
         n_trials=4,
     )
     assert r.results.dims == ("trial", "time", "variable", "node")
@@ -93,6 +101,19 @@ def test_scalar_results_are_labelled():
     assert r.optimal.value == pytest.approx(1.0)
 
 
+def test_only_a_swept_cell_is_optimal():
+    """One number without axes is its own optimum; of an ensemble's trials none is, since they differ by their draws alone."""
+    alone = ExplorationResult(name="s", results=np.asarray(2.5), observable="loss")
+    assert (alone.optimal.flat_index, alone.optimal.value) == (0, 2.5)
+    assert not ExplorationResult(name="s", results=np.asarray([3.0, 1.0]), n_trials=2, dims=()).optimal
+
+
+@pytest.mark.parametrize("overlay", [False, True])
+def test_a_course_without_swept_axes_is_plotted(overlay):
+    alone = ExplorationResult(name="s", results=np.zeros((5, 1, 2)), dims=("time", "variable", "node"), dt=0.1)
+    assert len(alone.plot(overlay=overlay).axes[0].lines) == 2
+
+
 def test_as_grid_never_returns_a_bare_array():
     """A payload that cannot be reshaped into the grid is still labelled.
 
@@ -105,6 +126,7 @@ def test_as_grid_never_returns_a_bare_array():
         axes=[_axis("model.c", C_VALS)],
         dt=0.1,
         output_names=["x", "y"],
+        dims=("time", "variable", "node"),
     )
     grid = r.as_grid()
     assert isinstance(grid, xr.DataArray)
@@ -120,17 +142,13 @@ def test_none_results_stay_none():
 # ── Declared observation axes ───────────────────────────────────────────────────────────
 
 
-def _stacked(shape, dims=None, ts=None, cell_coords=None):
-    from tvbo.data.types import _stacked_to_dataarray
+def _grid(values, axes, cell_coords=None, **labels):
+    """*values* as a sweep over *axes* lays them out."""
+    return cells_to_grid(label_cells(values, axes, cell_coords, name="obs", **labels), axes)
 
-    return _stacked_to_dataarray(
-        np.zeros(shape),
-        [_axis("model.c", C_VALS)],
-        intrinsic_ts=ts,
-        name="obs",
-        cell_coords=cell_coords,
-        dims=dims,
-    )
+
+def _stacked(shape, dims=None, ts=None, cell_coords=None):
+    return _grid(np.zeros(shape), [_axis("model.c", C_VALS)], cell_coords, dims=dims, times=ts)
 
 
 def test_declared_dims_name_a_swept_observation():
@@ -148,16 +166,10 @@ def test_declared_dims_win_over_a_matching_time_vector():
     assert "time" not in da.coords
 
 
-def test_undeclared_observations_keep_the_positional_fallback():
-    """Payloads that declare nothing (a raw swept trajectory) are unchanged."""
-    da = _stacked((len(C_VALS), 50, 2), ts=np.arange(50.0))
-    assert da.dims == ("model.c", "time", "variable")
-
-
-def test_an_undeclared_payload_without_a_time_vector_is_named_positionally():
-    """A length is not evidence of what an axis is: with no declaration and no matching time vector, a one-node trace's time axis must not come back named `variable`."""
-    da = _stacked((len(C_VALS), 40, 3))
-    assert da.dims == ("model.c", "obs_d0", "obs_d1")
+@pytest.mark.parametrize("ts", [None, np.arange(40.0)])
+def test_an_undeclared_payload_gets_placeholder_axes(ts):
+    """Neither a length nor a matching time vector says what an axis is, so a value nothing declares carries no axis name that could be wrong."""
+    assert _stacked((len(C_VALS), 40, 3), ts=ts).dims == ("model.c", "obs_d0", "obs_d1")
 
 
 def test_declared_dims_apply_on_the_sharded_point_path():
@@ -184,18 +196,11 @@ def test_a_declared_singleton_axis_is_not_squeezed_away():
     assert da.dims == ("model.c", "time", "node")
 
 
-def test_an_undeclared_trailing_singleton_is_still_squeezed():
-    da = _stacked((len(C_VALS), 40, 2, 1), ts=np.arange(40.0))
-    assert da.dims == ("model.c", "time", "variable")
-
-
 def test_full_grid_is_keyed_by_value_when_space_order_differs_from_declared():
     """A full product whose cells arrive in Space (pytree-leaf) order is keyed into the grid BY VALUE, never by a positional reshape.
 
     When swept axes live on different state sub-objects (dynamics / coupling / graph), Space emits cells in pytree-leaf order, which differs from the declared ``axes_info`` order. A bare ``reshape(grid_sizes)`` then scrambles the surface (each cell reads another cell's value). ``cell_coords`` — the per-cell parameter values in the grid's own order — lets the assembler place each cell at the index its values map to.
     """
-    from tvbo.data.types import _stacked_to_dataarray
-
     OM, K, V = [10.0, 20.0], [1e-6, 1e-5], [1.0, 10.0]
     axes = [_axis("Osc.omega", OM), _axis("Cpl.a", K), _axis("network.v", V)]
     # Space order = (K, omega, v): K slowest, v fastest — differs from the declared order.
@@ -210,7 +215,7 @@ def test_full_grid_is_keyed_by_value_when_space_order_differs_from_declared():
         "Cpl.a": [k for (o, k, v) in space_cells],
         "network.v": [v for (o, k, v) in space_cells],
     }
-    da = _stacked_to_dataarray(stacked, axes, name="obs", cell_coords=cell_coords)
+    da = _grid(stacked, axes, cell_coords=cell_coords)
     assert da.dims == ("Osc.omega", "Cpl.a", "network.v")
     for o in OM:
         for k in K:
@@ -219,7 +224,7 @@ def test_full_grid_is_keyed_by_value_when_space_order_differs_from_declared():
                 assert got == pytest.approx(enc(o, k, v)), (o, k, v, got)
 
     # Without cell_coords the same Space-order data is reshaped positionally and scrambles, so at least one label reads the wrong cell — this is exactly the bug cell_coords fixes.
-    bare = _stacked_to_dataarray(stacked, axes, name="obs")
+    bare = _grid(stacked, axes)
     mism = sum(
         float(bare.sel({"Osc.omega": o, "Cpl.a": k, "network.v": v}).values) != enc(o, k, v) for o in OM for k in K for v in V
     )
@@ -231,15 +236,12 @@ def test_full_grid_coords_follow_the_declared_order_not_sorted():
 
     The unstack pivot sorts its index ascending, so the grid is reindexed back onto the declared values — an annealing-style descending axis must not come back sorted.
     """
-    from tvbo.data.types import _stacked_to_dataarray
-
     C, W = [0.3, 0.1, 0.2], [2.0, 1.0]
     cells = [(c, w) for w in W for c in C]  # arrival order differs from the declared axis order
     stacked = np.array([10 * c + w for (c, w) in cells])
-    da = _stacked_to_dataarray(
+    da = _grid(
         stacked,
         [_axis("model.c", C), _axis("model.w", W)],
-        name="obs",
         cell_coords={"model.c": [c for c, _ in cells], "model.w": [w for _, w in cells]},
     )
     assert list(da.dims) == ["model.c", "model.w"]
@@ -250,13 +252,10 @@ def test_full_grid_coords_follow_the_declared_order_not_sorted():
 
 def test_single_axis_full_grid_places_scrambled_cells_by_value():
     """One swept axis pivots without a MultiIndex (unstack needs one); placement is still by value."""
-    from tvbo.data.types import _stacked_to_dataarray
-
     C = [0.3, 0.1, 0.2]
-    da = _stacked_to_dataarray(
+    da = _grid(
         np.array([1.0, 2.0, 3.0]),
         [_axis("model.c", C)],
-        name="obs",
         cell_coords={"model.c": [0.1, 0.2, 0.3]},
     )
     assert list(da.coords["model.c"].values) == C
@@ -265,26 +264,21 @@ def test_single_axis_full_grid_places_scrambled_cells_by_value():
 
 def test_full_grid_with_incomplete_cell_coords_raises():
     """Placement by value needs every declared axis in ``cell_coords`` — a missing one means the caller's coordinate readback failed (e.g. a seed axis whose grid column is the ``dynamics._noise_seed`` state leaf, not the declared label). Falling back to a positional reshape here is what once wrote a seed-major (seed, r_s) fan into an (r_s, seed)-labelled container, so the mismatch raises instead."""
-    from tvbo.data.types import _stacked_to_dataarray
-
     axes = [_axis("model.c", [0.1, 0.2]), _axis("execution.random_seed", [0, 1, 2])]
     cell_coords = {
         "model.c": [0.1, 0.1, 0.1, 0.2, 0.2, 0.2],
         "dynamics._noise_seed": [0, 1, 2, 0, 1, 2],
     }
     with pytest.raises(ValueError, match="execution.random_seed"):
-        _stacked_to_dataarray(np.arange(6.0), axes, name="obs", cell_coords=cell_coords)
+        _grid(np.arange(6.0), axes, cell_coords=cell_coords)
 
 
 def test_full_grid_with_colliding_cell_coords_raises():
     """Per-cell values that do not identify cells uniquely cannot place the grid."""
-    from tvbo.data.types import _stacked_to_dataarray
-
     with pytest.raises(ValueError, match="uniquely"):
-        _stacked_to_dataarray(
+        _grid(
             np.zeros(2),
             [_axis("model.c", [0.1, 0.2])],
-            name="obs",
             cell_coords={"model.c": [0.1, 0.1]},
         )
 
@@ -301,18 +295,18 @@ def test_a_whole_sweep_is_not_mistaken_for_an_hpc_shard():
 
     Reading it as a shard marker made `save()` skip the YAML provenance sidecar for every local sweep — silently, since the write is best-effort. The run then claimed to be self-describing while shipping only the .h5.
     """
-    assert _is_partial_shard(_expl(6, [2, 3])) is False
+    assert is_partial_shard(_expl(6, [2, 3])) is False
 
 
 def test_a_partial_slice_is_a_shard():
     """Fewer cells than the Cartesian product is what actually makes a run one task's slice."""
-    assert _is_partial_shard(_expl(2, [2, 3])) is True
+    assert is_partial_shard(_expl(2, [2, 3])) is True
 
 
 def test_an_undecidable_exploration_defaults_to_writing_provenance():
     """No axes means the cell count proves nothing; a redundant sidecar beats a missing one."""
-    assert _is_partial_shard(ExplorationResult(name="sweep", cell_coords={"ax0": np.zeros(3)})) is False
-    assert _is_partial_shard(ExplorationResult(name="sweep")) is False
+    assert is_partial_shard(ExplorationResult(name="sweep", cell_coords={"ax0": np.zeros(3)})) is False
+    assert is_partial_shard(ExplorationResult(name="sweep")) is False
 
 
 def test_the_producer_declaration_beats_the_cell_count():
@@ -320,14 +314,14 @@ def test_the_producer_declaration_beats_the_cell_count():
 
     Only the generated script knows — it holds `kwargs['shard']` — so a declared `is_shard` wins over the fallback in both directions.
     """
-    assert _is_partial_shard(_expl(6, [2, 3], is_shard=True)) is True
-    assert _is_partial_shard(_expl(2, [2, 3], is_shard=False)) is False
+    assert is_partial_shard(_expl(6, [2, 3], is_shard=True)) is True
+    assert is_partial_shard(_expl(2, [2, 3], is_shard=False)) is False
 
 
 def test_scalar_cell_coords_do_not_take_the_run_down_with_them():
     """`is_shard` is computed before anything is written, so raising here discards the results."""
     scalar = ExplorationResult(name="sweep", axes=[Bunch(name="g", n=3)], cell_coords={"g": 0.5})
-    assert _is_partial_shard(scalar) is False
+    assert is_partial_shard(scalar) is False
 
 
 def test_an_axis_is_read_however_the_producer_shaped_it():
@@ -336,8 +330,8 @@ def test_an_axis_is_read_however_the_producer_shaped_it():
     values_only = ExplorationResult(
         name="sweep", axes=[Bunch(name="g", explored_values=np.arange(20.0))], cell_coords={"g": np.zeros(5)}
     )
-    assert _is_partial_shard(as_dict) is True
-    assert _is_partial_shard(values_only) is True
+    assert is_partial_shard(as_dict) is True
+    assert is_partial_shard(values_only) is True
 
 
 def test_a_non_numeric_axis_still_labels_rather_than_raising():
@@ -345,11 +339,9 @@ def test_a_non_numeric_axis_still_labels_rather_than_raising():
 
     Newly reachable: `cell_coords` is now set for every sweep, so a full grid over `integration.method` reaches the by-value placement it used to skip. The TypeError escaped `as_grid` entirely rather than falling back to the positional reshape.
     """
-    from tvbo.data.types import _stacked_to_dataarray
-
     axes = [Bunch(name="integration.method", explored_values=np.array(["heun", "euler"], dtype=object), n=2)]
     coords = {"integration.method": np.array(["heun", "euler"], dtype=object)}
-    da = _stacked_to_dataarray(np.zeros((2, 5)), axes, cell_coords=coords, name="obs")
+    da = _grid(np.zeros((2, 5)), axes, cell_coords=coords)
     assert da is not None and da.dims[0] == "integration.method"
 
 
@@ -381,7 +373,7 @@ def _matrix_sweep_result(cells, is_shard):
     """An ExperimentResult holding *cells* of a 2-point matrix-valued sweep."""
     from types import SimpleNamespace
 
-    from tvbo.data.types import ExperimentResult
+    from tvbo.run.results.experiment import ExperimentResult
 
     expl = ExplorationResult(
         name="sweep",
@@ -417,7 +409,7 @@ def test_shards_carry_the_sidecar_through_the_gather_pass(tmp_path):
 
     The gather pass lifts the table past its point-concat (tiling it per shard would be nonsense) and re-attaches it to the pivoted grid, so the gathered artifact recovers WHICH matrix a cell used exactly like a local run's.
     """
-    from tvbo.data.types import reassemble_experiment_results
+    from tvbo.run.results.shards import reassemble_experiment_results
 
     for i, cell in enumerate([0, 1]):
         _matrix_sweep_result([cell], is_shard=True).save(str(tmp_path / f"shard{i}"), compress=False, record_only=False)
@@ -431,6 +423,50 @@ def test_shards_carry_the_sidecar_through_the_gather_pass(tmp_path):
         assert "net.length" in ds["results"].dims
     finally:
         ds.close()
+
+
+def _paired_matrix_result(cells, is_shard):
+    """An ExperimentResult holding *cells* of a sweep that pairs three matrices with three gains, the first matrix twice."""
+    from types import SimpleNamespace
+
+    from tvbo.run.results.experiment import ExperimentResult
+
+    cells = np.asarray(cells)
+    expl = ExplorationResult(
+        name="sweep",
+        results=cells[:, None] * np.ones((1, 5)),
+        axes=[_axis("net.length", [0, 1, 2]), _axis("M.g", [0.5, 0.1, 0.3])],
+        dt=0.1,
+        cell_coords={"net.length": cells, "M.g": np.asarray([0.5, 0.1, 0.3])[cells]},
+        axis_points={"net.length": np.stack([MATS[0], MATS[1], MATS[0]])},
+        is_shard=is_shard,
+    )
+    src = SimpleNamespace(network=SimpleNamespace(node_labels=["r0", "r1"]))
+    return ExperimentResult(explorations={"sweep": expl}, source=src)
+
+
+@pytest.mark.parametrize("gathered", [False, True], ids=["whole-run", "gathered"])
+def test_each_point_of_a_paired_sweep_names_the_matrix_it_ran_with(tmp_path, gathered):
+    """Its points stay flat, so the axis is a coordinate on them, which the table of matrices must not displace."""
+    from tvbo.run.results.shards import reassemble_experiment_results
+
+    if gathered:
+        for i in range(3):
+            for path in _paired_matrix_result([i], is_shard=True).save(
+                str(tmp_path / f"part{2 - i}"), compress=False, record_only=False
+            ):
+                if path.endswith(".h5"):
+                    record = {"provenance": {"activities": [{"command": f"tvbo run r.yaml --shard {i}/3"}]}}
+                    Path(path).with_suffix(".yaml").write_text(yaml.safe_dump(record))
+        out = str(tmp_path / "gathered")
+        written = reassemble_experiment_results(str(tmp_path), out, pattern="**/result.h5", compress=False, paired=True)
+    else:
+        written = _paired_matrix_result([0, 1, 2], is_shard=False).save(str(tmp_path), compress=False, record_only=False)
+    with xr.open_dataset(next(p for p in written if p.endswith(".h5")), engine="h5netcdf") as ds:
+        assert ds["net.length"].dims == ds["M.g"].dims == ("point",)
+        assert ds["net.length"].values.tolist() == [0, 1, 2] and ds["M.g"].values.tolist() == [0.5, 0.1, 0.3]
+        assert ds["axis_points__net.length"].dims == ("net.length__point", "node_i", "node_j")
+        np.testing.assert_allclose(ds["results"].values[:, 0], [0, 1, 2])
 
 
 def _object_array(values):
@@ -454,7 +490,7 @@ def test_array_valued_points_are_refused_and_name_the_upstream_conversion(cells,
 
     An axis of whole matrices coordinates on the point INDEX, and only the generated script holds the materialised points to convert against — so the container refuses and names that conversion. Matching the matrices here instead would place the cells against a coordinate they do not share, and the surface would come out keyed on something no reader can select by.
     """
-    from tvbo.data.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     with pytest.raises(ValueError, match="different currencies"):
         _axis_positions(cells, grid, "network.edges.length", "theta")
@@ -465,7 +501,7 @@ def test_a_value_far_from_every_grid_point_refuses_to_snap():
 
     A value no storage round-trip could produce means the column is mispaired with its axis (or the grid changed under the cells); snapping it would relabel the surface silently. A genuine float32 round-trip of a declared float64 value stays inside the tolerance and places normally.
     """
-    from tvbo.data.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     with pytest.raises(ValueError, match="round-trip"):
         _axis_positions(np.array([0.1, 0.25]), np.array([0.1, 0.2]), "model.c", "obs")
@@ -479,7 +515,7 @@ def test_point_indices_are_placed_through_the_ordinary_numeric_path():
 
     Fed a scrambled cell order, the placement recovers the declared order rather than the arrival order — the property the whole by-value rule exists for.
     """
-    from tvbo.data.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     order = [2, 0, 4, 1, 3]
     assert list(_axis_positions(np.asarray(order), np.arange(5), "network.edges.length", "theta")) == order
@@ -487,7 +523,7 @@ def test_point_indices_are_placed_through_the_ordinary_numeric_path():
 
 def test_axis_positions_matches_nearest_without_a_dense_distance_matrix():
     """Nearest-value matching must agree with the brute-force argmin on an unsorted grid, and must scale to a sweep whose cells-by-points distance matrix would not fit in memory."""
-    from tvbo.data.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     grid = np.array([0.3, -1.0, 2.5, 0.0, 7.0])
     cells = np.array([0.3, 7.0, -1.0, 0.0, 2.5, 0.0])

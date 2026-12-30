@@ -14,15 +14,15 @@ import pytest
 import yaml
 
 import tvbo
-from tvbo import SimulationExperiment
-from tvbo.adapters.base import ContinuationAdapter
-from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
-from tvbo.adapters.numcont import NumContAdapter
-from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter, _pyrates_param_name
-from tvbo.analysis.bifurcation import _label_tokens
-from tvbo.codegen.pyrates import PYRATES_REPL, operator_template, pyrates_names, to_pyrates_yaml_string
+from tvbo import Continuation, SimulationExperiment
+from tvbo.generate.backends.auto7p.adapter import PERIOD, NumContAdapter, fortran_names
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
+from tvbo.generate.backends.continuation import ContinuationAdapter
+from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
+from tvbo.generate.backends.pyrates.circuit import PYRATES_REPL, circuit_of, operator_template, pyrates_names
+from tvbo.run.results.continuation import continuation_result, label_tokens
 
-SPEC = Path(tvbo.__file__).parent / "database" / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"
+SPEC = Path(tvbo.__file__).parent / "explore" / "database" / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"
 BACKENDS = (BifurcationKitAdapter, NumContAdapter, PyRatesBifurcationAdapter)
 PARAMETERS = "A, B, C, a, b, v0, e0, r, p"
 
@@ -69,36 +69,36 @@ def test_the_two_parameter_curves_are_branches_of_the_equilibrium_continuation(e
 
 def test_the_warm_up_settles_on_an_equilibrium_at_the_declared_start(experiment):
     """The model's rates are per second, so ten time units settle it; at its own input p = 220 the column oscillates and no warm-up ends on an equilibrium."""
-    from tvbo.adapters.numcont import _warmup_to_steady_state
+    from tvbo.generate.backends.auto7p.adapter import start_state
 
     cont = experiment.continuations["eq_in_p"]
     for model, settles in (
         (ContinuationAdapter.start_dynamics(experiment.dynamics, cont), True),
         (experiment.dynamics, False),
     ):
-        state = _warmup_to_steady_state(model, cont)
+        state = start_state(model, cont)
         rate = max(abs(float(v)) for v in model.execute(format="python")(state, 0.0))
         assert (rate < 1e-6) is settles, (model.parameters["p"].value, rate)
 
 
 @pytest.mark.parametrize("backend", BACKENDS, ids=lambda cls: cls.__name__)
 def test_every_backend_renders_the_spec(experiment, backend):
-    assert backend(experiment).render_code()
+    assert backend(experiment).render()
 
 
 def test_bifurcationkit_renders_the_two_curves_as_codim2(experiment):
-    code = BifurcationKitAdapter(experiment).render_code()
+    code = BifurcationKitAdapter(experiment).render()
     assert "# Codim-2 branch: fold_p_C (fold → C)" in code
     assert "# Codim-2 branch: hopf_p_C (hopf → C)" in code
 
 
 def test_bifurcationkit_continues_every_parameter_of_a_branch_as_a_float(experiment):
     """The model declares ``C: 135``, an integer, and BifurcationKit's codim-2 step cannot mix it with a Float64 ``C``."""
-    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render_code()
+    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render()
 
 
 def test_a_bifurcationkit_codim2_branch_takes_every_setting_it_leaves_unset_from_its_parent(experiment):
-    code = BifurcationKitAdapter(experiment).render_code()
+    code = BifurcationKitAdapter(experiment).render()
     for name in ("fold_p_C", "hopf_p_C"):
         expected = f"ContinuationPar(p_min = 10.0, p_max = 500.0, ds = 0.5, dsmax = {BRANCH_STEPS[name]['ds_max']}, max_steps = {BRANCH_STEPS[name]['max_steps']}, dsmin = 0.0001, nev = 6, n_inversion = 10, max_bisection_steps = 60, detect_bifurcation = 2, newton_options = NewtonPar(tol = 1e-09))"
         assert code.count(expected) == 1, name
@@ -108,89 +108,52 @@ def _hopf_curve_declares_newton_tol(spec):
     _eq_in_p(spec)["branches"]["hopf_p_C"]["continuation"]["newton_tol"] = 1e-8
 
 
-def test_the_pyrates_continuation_uses_autos_own_newton_constants():
+AUTO_BACKENDS = (NumContAdapter, PyRatesBifurcationAdapter)
+
+
+def _plan(backend, experiment) -> dict:
+    """What *backend* hands AUTO-07p for the one continuation of *experiment*."""
+    (plan,) = backend(experiment).prepare_context()["continuations"].values()
+    return plan
+
+
+def _auto_branches(backend, experiment) -> dict[str, dict]:
+    """The constants of every branch of that plan, by the name its branch is declared under."""
+    branches = _plan(backend, experiment)["branches"]
+    return {branch["name"].removesuffix("_{point}"): branch["constants"] for branch in branches}
+
+
+# ── The constants of AUTO-07p ─────────────────────────────────────────────
+
+
+def test_autos_own_newton_constants_hold_where_none_is_declared():
     """The time integration PyRates starts from leaves ITMX = 2 and NWTN = 2, with which AUTO labels neither fold."""
-    adapter = PyRatesBifurcationAdapter(SimpleNamespace())
-    fields = ("bothside", "ds", "ds_min", "ds_max", "max_steps", "tol_stability", "newton_tol", "newton_max_iterations")
-    undeclared = SimpleNamespace(**dict.fromkeys(fields))
     keys = ("ITNW", "ITMX", "NWTN", "EPSL", "EPSU")
-    assert {k: adapter._cont_to_auto_kwargs(undeclared, "p", 0, 1, bothside=False)[k] for k in keys} == {
-        "ITNW": 5,
-        "ITMX": 9,
-        "NWTN": 3,
-        "EPSL": 1e-7,
-        "EPSU": 1e-7,
-    }
-    declared = SimpleNamespace(**{**vars(undeclared), "newton_max_iterations": 12})
-    assert {k: adapter._cont_to_auto_kwargs(declared, "p", 0, 1, bothside=False)[k] for k in keys} == {
-        "ITNW": 12,
-        "ITMX": 12,
-        "NWTN": 3,
-        "EPSL": 1e-7,
-        "EPSU": 1e-7,
-    }
+    for declared, expected in (({}, (5, 9, 3, 1e-7, 1e-7)), ({"newton_max_iterations": 12}, (12, 12, 3, 1e-7, 1e-7))):
+        constants = NumContAdapter.auto_constants(Continuation(name="c", **declared))
+        assert tuple(constants[key] for key in keys) == expected
 
 
-def test_the_pyrates_continuation_locates_special_points_whatever_the_stability_tolerance():
+def test_auto_locates_special_points_whatever_the_stability_tolerance():
     """AUTO's EPSS is the accuracy a special point is located to, and ``tol_stability`` bounds an eigenvalue's real part; one does not set the other."""
-    adapter = PyRatesBifurcationAdapter(SimpleNamespace())
-    fields = ("bothside", "ds", "ds_min", "ds_max", "max_steps", "tol_stability", "newton_tol", "newton_max_iterations")
-    undeclared = SimpleNamespace(**dict.fromkeys(fields))
-    declared = SimpleNamespace(**{**vars(undeclared), "tol_stability": 1e-10})
-    assert adapter._cont_to_auto_kwargs(declared, "p", 0, 1, bothside=False)["EPSS"] == 1e-6
+    assert NumContAdapter.auto_constants(Continuation(name="c", tol_stability=1e-10))["EPSS"] == 1e-6
 
 
 # ── One meaning of newton_tol ─────────────────────────────────────────────
 
 
-def _auto_runs(monkeypatch, experiment) -> list[dict]:
-    """The keywords of every ``auto.run`` NumCont makes for *experiment*, against a stand-in AUTO whose equilibrium branch labels three Hopf points and two folds."""
-    import sys
-
-    from tvbo.adapters import numcont
-    from tvbo.analysis.bifurcation import BifurcationResult
-
-    class Bundle(list):
-        """An AUTO result: its labelled special points, a label lookup returning the label, and no periodic solutions."""
-
-        def __call__(self, label=None):
-            return [] if label is None else label
-
-    bundle = Bundle(
-        [SimpleNamespace(labels=SimpleNamespace(by_label={"HB": dict.fromkeys((1, 2, 3)), "LP": dict.fromkeys((4, 5))}))]
-    )
-    calls = []
-    fake = SimpleNamespace(
-        run=lambda **kw: calls.append(kw) or bundle,
-        sv=lambda *a: None,
-        merge=lambda r: bundle,
-        parseC=SimpleNamespace(parseC=dict),
-    )
-    monkeypatch.setitem(sys.modules, "auto", fake)
-    monkeypatch.setattr("tvbo.utils.auto.check_auto_dir", lambda: None)
-    monkeypatch.setattr(numcont, "_initial_state_dict", lambda model, cont: {1: 0.0})
-    monkeypatch.setattr(
-        BifurcationResult, "from_auto", classmethod(lambda cls, *a, **k: SimpleNamespace(periodic_orbits=[], codim2_curves=[]))
-    )
-    NumContAdapter(experiment).run()
-    return calls
-
-
-def test_newton_tol_sets_autos_convergence_criteria_on_every_auto_run(tmp_path, monkeypatch):
+@pytest.mark.parametrize("backend", AUTO_BACKENDS)
+def test_newton_tol_sets_autos_convergence_criteria_on_every_auto_run(tmp_path, backend):
     """AUTO-07p ignored `newton_tol`: every run took EPSL = EPSU = 1e-7. Each branch now takes its own, else its parent's, as BifurcationKit's `NewtonPar` does."""
-    calls = _auto_runs(monkeypatch, _variant(tmp_path, _hopf_curve_declares_newton_tol))
-    runs = [(kw.get("data", "eq"), kw["EPSL"], kw["EPSU"], kw["ITNW"], kw["ITMX"]) for kw in calls]
-    # Both directions of the equilibrium, the orbit from every Hopf point, and both directions of each curve.
-    assert runs == [
-        *[("eq", 1e-9, 1e-9, 5, 9)] * 2,
-        *[(f"HB{k}", 1e-7, 1e-7, 5, 9) for k in (1, 2, 3)],
-        *[("LP1", 1e-9, 1e-9, 5, 9)] * 2,
-        *[("HB1", 1e-8, 1e-8, 5, 9)] * 2,
-    ]
-    assert [kw.get("JAC") for kw in calls[:2]] == [-1, -1]
+    experiment = _variant(tmp_path, _hopf_curve_declares_newton_tol)
+    runs = {"equilibria": _plan(backend, experiment)["constants"], **_auto_branches(backend, experiment)}
+    tolerances = {"equilibria": 1e-9, "po_alpha_rhythm": 1e-7, "fold_p_C": 1e-9, "hopf_p_C": 1e-8}
+    assert {name: (run["EPSL"], run["EPSU"], run["ITNW"], run["ITMX"]) for name, run in runs.items()} == {
+        name: (tolerance, tolerance, 5, 9) for name, tolerance in tolerances.items()
+    }
 
 
-def test_every_backend_hands_a_branch_its_own_newton_tol_else_its_parents(tmp_path):
+def test_bifurcationkit_hands_a_branch_its_own_newton_tol_else_its_parents(tmp_path):
     experiment = _variant(tmp_path, _hopf_curve_declares_newton_tol)
     cont = experiment.continuations["eq_in_p"]
     orbit, fold, hopf = (cont.branches[name] for name in ("po_alpha_rhythm", "fold_p_C", "hopf_p_C"))
@@ -198,11 +161,6 @@ def test_every_backend_hands_a_branch_its_own_newton_tol_else_its_parents(tmp_pa
     for branch, tol in ((fold, "1e-09"), (hopf, "1e-08")):
         codim2 = BifurcationKitAdapter._prepare_codim2_branch(branch, cont, experiment.dynamics, (-50.0, 400.0))
         assert f"NewtonPar(tol = {tol})" in codim2["codim2_cp_str"]
-    pyrates = PyRatesBifurcationAdapter(experiment)
-    for branch, tol in ((orbit, 1e-7), (fold, 1e-9), (hopf, 1e-8)):
-        kwargs = pyrates._cont_to_auto_kwargs(branch.continuation, "p", 0, 1, parent=cont, bothside=False)
-        assert (kwargs["EPSL"], kwargs["EPSU"]) == (tol, tol)
-        assert ContinuationAdapter.auto_newton_constants(branch.continuation, cont)["EPSL"] == tol
 
 
 BRANCH_STEPS = {
@@ -213,7 +171,7 @@ BRANCH_STEPS = {
 """Each branch's steps: its nested continuation's where it declares them, else the parent's ``ds: 0.5``, ``ds_min: 1e-4``, ``ds_max: 1.0``."""
 
 
-def test_every_backend_hands_a_branch_its_parents_steps_where_it_declares_none(experiment, monkeypatch):
+def test_every_backend_hands_a_branch_its_parents_steps_where_it_declares_none(experiment):
     """The orbit branch declares only ``max_steps`` and each curve leaves ``ds_min`` unset. AUTO-07p ran the orbit at 0.01, 1e-6 and 0.1 and PyRates at 0.01, 1e-8 and 0.1, BifurcationKit ran the curves at its own ``dsmin``, and only BifurcationKit's orbit, built on the parent's `ContinuationPar`, took the parent's."""
     cont = experiment.continuations["eq_in_p"]
     branches = {name: cont.branches[name] for name in BRANCH_STEPS}
@@ -226,36 +184,30 @@ def test_every_backend_hands_a_branch_its_parents_steps_where_it_declares_none(e
             in curve["codim2_cp_str"]
         )
 
-    pyrates = PyRatesBifurcationAdapter(experiment)
     keys = {"ds": "DS", "ds_min": "DSMIN", "ds_max": "DSMAX", "max_steps": "NMX"}
-    for name, steps in BRANCH_STEPS.items():
-        kwargs = pyrates._cont_to_auto_kwargs(branches[name].continuation, "p", 0, 1, parent=cont, bothside=False)
-        assert {slot: kwargs[key] for slot, key in keys.items()} == steps
-
-    runs = _auto_runs(monkeypatch, experiment)
-    orbit = next(kw for kw in runs if kw["IPS"] == 2)
-    curve = next(kw for kw in runs if kw["ISW"] == 2 and kw["data"] == "LP1")
-    for run, name in ((orbit, "po_alpha_rhythm"), (curve, "fold_p_C")):
-        assert {slot: run[key] for slot, key in keys.items()} == BRANCH_STEPS[name]
+    for backend in AUTO_BACKENDS:
+        branches = _auto_branches(backend, experiment)
+        assert {name: {slot: run[key] for slot, key in keys.items()} for name, run in branches.items()} == BRANCH_STEPS
 
 
 # ── An analytic Jacobian where AUTO-07p would difference twice ────────────
 
 
-def test_numcont_carries_the_jacobian_where_a_two_parameter_curve_needs_it(experiment):
+def test_numcont_carries_the_jacobian_where_a_two_parameter_curve_needs_it(experiment, tmp_path):
     """AUTO-07p differences ``FUNC`` for its Jacobian, and a two-parameter curve differences that again: at ``newton_tol`` 1e-9 this spec's Hopf curve stopped within its first steps and its fold curve short of the Bogdanov-Takens point."""
-    model = experiment.dynamics
     entry = re.compile(r"^ +DFDU\(\d \+ \d\*NDIM\) = ", re.M)
-    source = NumContAdapter(experiment).render_continuation(model, experiment.continuations["eq_in_p"])
-    assert "IF (IJAC == 0) RETURN" in source and len(entry.findall(source)) == 13
-    assert "IJAC ==" not in NumContAdapter(experiment).render_continuation(model, None)
+    plan = _plan(NumContAdapter, experiment)
+    assert "IF (IJAC == 0) RETURN" in plan["source"] and len(entry.findall(plan["source"])) == 13
+    assert plan["constants"]["JAC"] == -1
+    plan = _plan(NumContAdapter, _variant(tmp_path, lambda spec: _eq_in_p(spec).pop("branches")))
+    assert "IJAC ==" not in plan["source"] and plan["constants"]["JAC"] == 0
 
 
 def test_the_numcont_jacobian_is_the_derivative_of_the_right_hand_side(experiment):
     import numpy as np
     import sympy as sp
 
-    from tvbo.adapters.numcont import _param_values, _state_jacobian
+    from tvbo.generate.backends.auto7p.adapter import _param_values, _state_jacobian
 
     model = experiment.dynamics
     entries = _state_jacobian(model, experiment.continuations["eq_in_p"])
@@ -281,14 +233,14 @@ def test_the_numcont_jacobian_is_the_derivative_of_the_right_hand_side(experimen
 
 
 def test_fortran_names_separate_case_twins_and_reserved_arguments():
-    names = ContinuationAdapter.fortran_names(["A", "a", "B", "b", "u", "C1", "a"], reserved=("U",))
+    names = fortran_names(["A", "a", "B", "b", "u", "C1", "a"], reserved=("U",))
     assert names == {"A": "A", "a": "alow", "B": "B", "b": "blow", "u": "u_par", "C1": "C1"}
 
 
 @pytest.mark.parametrize("names", [["AB", "Ab"], ["A", "a", "alow"]])
 def test_fortran_names_refuse_twins_no_rename_separates(names):
     with pytest.raises(ValueError, match="case-insensitive Fortran"):
-        ContinuationAdapter.fortran_names(names)
+        fortran_names(names)
 
 
 def test_pyrates_renames_the_case_twins_on_the_fortran_path_only(experiment):
@@ -307,19 +259,12 @@ def test_pyrates_renames_the_case_twins_on_the_fortran_path_only(experiment):
     fortran, plain = operator_template(model, fortran=True), operator_template(model)
     assert {"alow", "blow"} <= set(fortran["variables"]) and not {"a", "b"} & set(fortran["variables"])
     assert {"a", "b"} <= set(plain["variables"]) and not {"alow", "blow"} & set(plain["variables"])
-    assert "alow" in to_pyrates_yaml_string(model, fortran=True)
-    assert "alow" not in to_pyrates_yaml_string(model)
-
-
-def test_numcont_and_pyrates_rename_through_the_one_helper(experiment):
-    model, cont = experiment.dynamics, experiment.continuations["eq_in_p"]
-    replace = NumContAdapter._prepare_context(model, cont)["replace"]
-    assert replace["a"] == pyrates_names(model, fortran=True)["a"] == _pyrates_param_name(model, "a") == "alow"
-    assert _pyrates_param_name(model, "p") == "p"
+    assert "alow" in circuit_of({model.name: model}, fortran=True)
+    assert "alow" not in circuit_of({model.name: model})
 
 
 def test_the_numcont_template_declares_the_renamed_symbols(experiment):
-    code = NumContAdapter(experiment).render_code()
+    code = NumContAdapter(experiment).render()
     assert "DOUBLE PRECISION A, B, C, alow, blow, v0, e0, r, p" in code
 
 
@@ -381,11 +326,9 @@ REFUSALS = {
 def test_a_spec_no_backend_runs_is_refused_by_name_before_rendering(tmp_path, backend, case):
     edit, message = REFUSALS[case]
     adapter = backend(_variant(tmp_path, edit))
-    adapter.render_continuation = lambda *a, **k: pytest.fail("rendered a refused spec")
-    adapter.run_one = lambda *a, **k: pytest.fail("ran a refused spec")
-    for call in (adapter.render_code, adapter.run):
-        with pytest.raises(ValueError, match=f"continuation 'eq_in_p'(?s:.*){message}"):
-            call()
+    adapter.plan = lambda *a: pytest.fail("planned a refused spec")
+    with pytest.raises(ValueError, match=f"continuation 'eq_in_p'(?s:.*){message}"):
+        adapter.render()
 
 
 def _below_the_orbit(source_point):
@@ -409,7 +352,7 @@ def _below_the_orbit(source_point):
 def test_auto_refuses_a_branch_of_a_periodic_orbit_branch_it_cannot_start(tmp_path, source_point, message):
     adapter = NumContAdapter(_variant(tmp_path, _below_the_orbit(source_point)))
     with pytest.raises(ValueError, match=f"continuation 'eq_in_p'(?s:.*){message}"):
-        adapter.render_code()
+        adapter.render()
 
 
 @pytest.mark.parametrize("backend", [b for b in BACKENDS if b is not NumContAdapter], ids=lambda cls: cls.__name__)
@@ -419,78 +362,30 @@ def test_a_backend_that_runs_no_branch_of_a_periodic_orbit_branch_refuses_it_by_
         ValueError,
         match="declares the branches 'along_C', and .* runs no branch of a periodic-orbit branch; continue it on auto-07p",
     ):
-        adapter.render_code()
+        adapter.render()
 
 
-def test_auto_continues_the_folds_of_every_orbit_in_two_parameters(tmp_path, monkeypatch):
-    """A fold of limit cycles is restarted as the extended periodic problem, whose first run only builds its starting data."""
-    calls = _auto_runs(monkeypatch, _variant(tmp_path, _below_the_orbit("fold:all")))
-    folds = [kw for kw in calls if (kw.get("IPS"), kw.get("ISW")) == (2, 2)]
-    assert [kw["ICP"] for kw in folds] == [["p", "C", "PERIOD"]] * 12
-    assert [kw["data"] for kw in folds[:4:2]] == ["LP1", "LP2"]
-    assert all(not isinstance(kw["data"], str) for kw in folds[1::2])
-    assert [kw["JAC"] for kw in calls[:2]] == [-1, -1]
+def _below(tmp_path, source_point) -> tuple[dict, dict]:
+    """What AUTO-07p is told of the periodic-orbit branch and of the one below it that starts from *source_point*."""
+    branches = _plan(NumContAdapter, _variant(tmp_path, _below_the_orbit(source_point)))["branches"]
+    (orbit,) = (branch for branch in branches if branch["constants"]["IPS"] == 2)
+    (below,) = orbit["branches"]
+    return orbit, below
 
 
-def _fake_auto(run, labels, point):
-    """AUTO's interface with *run* in place of its solver, and a run whose bundle carries *labels*, each reading as ``point(label)``."""
-
-    class Bundle(list):
-        def __call__(self, label):
-            return point(label)
-
-    bundle = Bundle([SimpleNamespace(labels=SimpleNamespace(by_label=labels))])
-    return SimpleNamespace(run=run, sv=lambda *a: None, merge=lambda r: r), bundle
+def test_auto_continues_the_folds_of_every_orbit_in_two_parameters(tmp_path):
+    _, folds = _below(tmp_path, "fold:all")
+    assert (folds["start"], folds["source"], folds["second"]) == ({"kind": "LP", "index": None}, "cycle fold", "C")
+    assert [folds["constants"][key] for key in ("IPS", "ISW", "ICP")] == [2, 2, ["p", "C", PERIOD]]
 
 
-def _branch_in_C(name, source_point):
-    """A branch that continues in C from *source_point*, and the continuation in p it stands below."""
-    free = SimpleNamespace(name="C", domain=SimpleNamespace(lo=0.0, hi=1.0))
-    nested = SimpleNamespace(free_parameters=[free], bothside=None)
-    branch = SimpleNamespace(name=name, source_point=source_point, bothside=None, continuation=nested)
-    return branch, SimpleNamespace(free_parameters=[SimpleNamespace(name="p")])
-
-
-@pytest.mark.parametrize("source_point", ["fold:3", "fold:all"])
-def test_a_cycle_fold_auto_cannot_continue_leaves_the_rest_standing(source_point):
-    """An orbit may have fewer folds than the ordinal asks for, and AUTO may fail from one it has."""
-
-    def run(data, **_):
-        if data == "LP1":
-            raise RuntimeError("no convergence")
-        return data
-
-    auto, bundle = _fake_auto(run, {"LP": {1: None, 2: None}}, lambda label: label)
-    fold, cont = _branch_in_C("folds", source_point)
-    kwargs = {"ICP": ["p", "PERIOD"], "RL0": 0.0, "RL1": 1.0}
-    with pytest.warns(UserWarning, match="Continuation of branch 'folds' from .* failed"):
-        curves = NumContAdapter(SimpleNamespace())._run_cycle_folds(
-            auto, bundle, fold, cont, kwargs, SimpleNamespace(parameters={}), "po_HB1"
-        )
-    assert [name for name, *_ in curves] == ([] if source_point == "fold:3" else ["po_HB1_folds_LP2"])
-
-
-def test_auto_marks_the_orbits_at_the_value_a_branch_below_them_starts_from(tmp_path, monkeypatch):
-    calls = _auto_runs(monkeypatch, _variant(tmp_path, _below_the_orbit("at:120")))
-    orbits = [kw for kw in calls if (kw.get("IPS"), kw.get("ISW")) == (2, 1)]
-    assert [kw["UZR"] for kw in orbits] == [{"p": [120.0]}] * 3
-
-
-def test_auto_continues_a_cycle_in_its_second_parameter_from_each_cycle_at_the_declared_value():
-    values = {"UZ1": 120.0, "UZ2": 200.0, "UZ3": 120.0000001}
-    started = []
-    auto, bundle = _fake_auto(
-        lambda **kw: started.append(kw) or "R",
-        {"UZ": dict.fromkeys(values)},
-        lambda label: SimpleNamespace(PAR={"p": values[label]}, label=label),
-    )
-    branch, cont = _branch_in_C("along_C", "at:120")
-    runs = NumContAdapter(SimpleNamespace())._run_cycles_from(
-        auto, bundle, branch, cont, {"ICP": ["p", "PERIOD"]}, SimpleNamespace(parameters={}), {120.0, 200.0}
-    )
-    assert [(name, free) for name, free, _ in runs] == [("along_C_1", "C"), ("along_C_2", "C")]
-    assert [kw["data"].label for kw in started] == ["UZ1", "UZ3"]
-    assert all((kw["IPS"], kw["ISW"], kw["ICP"], kw["UZSTOP"]) == (2, 1, ["C", "PERIOD"], {"C": [0.0, 1.0]}) for kw in started)
+def test_auto_continues_a_cycle_in_its_second_parameter_from_each_cycle_at_the_declared_value(tmp_path):
+    orbit, along = _below(tmp_path, "at:120")
+    assert orbit["constants"]["UZR"] == {"p": [120.0]}
+    assert along["start"] == {"kind": "UZ", "parameter": "p", "at": 120.0, "among": [120.0]}
+    assert along["free"] == "C" and "second" not in along
+    told = {key: along["constants"][key] for key in ("IPS", "ISW", "ICP", "UZR", "UZSTOP")}
+    assert told == {"IPS": 2, "ISW": 1, "ICP": ["C", PERIOD], "UZR": {}, "UZSTOP": {"C": [0.0, 1.0]}}
 
 
 # ── Bounds, start value, alias ────────────────────────────────────────────
@@ -514,8 +409,7 @@ def test_a_bound_is_the_free_parameters_else_the_dynamics_and_zero_is_one(lo, hi
     fp = SimpleNamespace(name="p", domain=SimpleNamespace(lo=lo, hi=hi))
     assert ContinuationAdapter.parameter_bounds(fp, _dynamics_bounding_p(*own), "c") == bounds
     cont = SimpleNamespace(name="c", free_parameters=[fp])
-    found = PyRatesBifurcationAdapter(SimpleNamespace())._get_free_parameter(cont, _dynamics_bounding_p(*own))
-    assert (found["p_min"], found["p_max"]) == bounds
+    assert ContinuationAdapter.free_parameter(cont, _dynamics_bounding_p(*own)) == ("p", *bounds)
 
 
 def test_a_bound_neither_declares_is_refused_by_name():
@@ -527,40 +421,40 @@ def test_a_bound_neither_declares_is_refused_by_name():
 @pytest.mark.parametrize("backend", BACKENDS, ids=lambda cls: cls.__name__)
 def test_every_backend_starts_from_the_declared_value(experiment, backend):
     adapter = backend(experiment)
-    adapter.run_one = lambda model, cont, name, **kwargs: model
-    assert adapter.run().parameters["p"].value == 50.0
+    adapter.plan = lambda model, cont: model
+    (started,) = adapter.prepare_context()["continuations"].values()
+    assert started.parameters["p"].value == 50.0
     assert experiment.dynamics.parameters["p"].value == 220
 
 
 def test_the_rendered_source_starts_from_the_declared_value(experiment, tmp_path):
-    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render_code()
-    assert "    p: 50.0\n" in PyRatesBifurcationAdapter(experiment).render_code()
+    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render()
+    assert "    p: 50.0\n" in PyRatesBifurcationAdapter(experiment).render()
     undeclared = _variant(tmp_path, lambda spec: _eq_in_p(spec)["free_parameters"][0].pop("value"))
-    assert "p = merge(p, (p = 220.0, C = 135.0,))" in BifurcationKitAdapter(undeclared).render_code()
+    assert "p = merge(p, (p = 220.0, C = 135.0,))" in BifurcationKitAdapter(undeclared).render()
 
 
 def test_the_pyrates_script_carries_the_experiments_dynamics(tmp_path):
     overridden = _variant(tmp_path, lambda spec: spec["dynamics"].update(parameters={"C": {"value": 200.0}}))
-    code = PyRatesBifurcationAdapter(overridden).render_code()
+    code = PyRatesBifurcationAdapter(overridden).render()
     assert "    C: 200.0\n" in code
     assert "from_ontology" not in code
 
 
-def test_auto_renders_the_numcont_source_it_runs(experiment):
-    from tvbo.export import resolve
+def test_auto_renders_the_program_it_runs(experiment):
+    from tvbo.generate.formats import resolve
 
     assert {resolve(key).key for key in ("auto", "auto-07p", "auto07p", "numcont")} == {"numcont"}
     assert not {"auto", "auto-07p"} & set(resolve("pyrates-bifurcation").aliases)
-    code = experiment.render_code("auto-07p")
-    assert code == NumContAdapter(experiment).render_code()
-    assert code.lstrip().startswith("SUBROUTINE FUNC")
+    code = experiment.render("auto-07p")
+    assert "on_fortran(**plan)" in code and "SUBROUTINE FUNC" in code
 
 
 def test_the_formats_page_lists_every_built_in_format_with_its_aliases():
     """The page listed `auto` and `auto-07p` under PyRates after they moved to the `numcont` format."""
     import re
 
-    from tvbo.export.formats import _BUILTINS
+    from tvbo.generate.formats.builtin import _BUILTINS
 
     page = (Path(tvbo.__file__).parents[1] / "docs" / "CLI" / "formats.qmd").read_text()
     listed = {}
@@ -573,16 +467,9 @@ def test_the_formats_page_lists_every_built_in_format_with_its_aliases():
 
 
 def _labelled(params, row, label="bp"):
-    """The labels `_reclassify_folds` leaves on an equilibrium branch through *params* whose step *row* BifurcationKit labelled *label*."""
-    import xarray as xr
-
-    from tvbo.analysis.bifurcation import BifurcationResult
-
-    branch = xr.Dataset(
-        {"param": ("step", list(params)), "specialpoint": ("step", [label if i == row else "" for i in range(len(params))])}
-    )
-    result = BifurcationResult(branch=branch)
-    result._reclassify_folds()
+    """The special points of a branch of equilibria through *params* on whose step *row* BifurcationKit placed one of the type *label*."""
+    point = {"type": label, "step": row, "param": params[row]}
+    result = continuation_result({"free": "p", "branch": {"param": params}, "points": [point]})
     return [label for label in result.branch["specialpoint"].values if label]
 
 
@@ -634,10 +521,10 @@ def _needs_auto():
 
 def _curves(result) -> dict:
     """*result*'s codim-2 curves by source kind, each checked to carry the primary ``p`` in ``param`` and the second ``C`` in ``param2`` within its domain."""
-    curves = {curve._source_type: curve for curve in result.codim2_curves}
+    curves = {curve.source: curve for curve in result.codim2_curves}
     assert set(curves) == {"fold", "hopf"} and all(curve.n_steps > 10 for curve in curves.values())
     for curve in curves.values():
-        assert (curve._ics_name, curve._fp2_name) == ("p", "C")
+        assert (curve.ICS, curve.second) == ("p", "C")
         assert 10 - 1e-6 <= float(curve.branch["param2"].min()) and float(curve.branch["param2"].max()) <= 500 + 1e-6
     return curves
 
@@ -685,8 +572,8 @@ def test_auto07p_continues_the_cycles_and_their_folds_in_a_second_parameter(monk
     result = _variant(tmp_path, edit).run("auto-07p").continuations["eq_in_p"]
     along = [cycles for orbit in result.periodic_orbits for cycles in orbit.periodic_orbits]
     assert along and all(cycles.name.startswith("along_C_") and cycles.ICS == "C" for cycles in along)
-    folds = [curve for curve in result.codim2_curves if curve._source_type == "cycle fold"]
-    assert folds and all((curve._ics_name, curve._fp2_name) == ("p", "C") for curve in folds)
+    folds = [curve for curve in result.codim2_curves if curve.source == "cycle fold"]
+    assert folds and all((curve.ICS, curve.second) == ("p", "C") for curve in folds)
     for cycles in (*along, *folds):
         second = cycles.branch["param" if cycles in along else "param2"]
         assert 120 - 1e-6 <= float(second.min()) < 135 < float(second.max()) <= 150 + 1e-6
@@ -740,7 +627,7 @@ def test_bifurcationkit_finds_the_folds_the_hopf_points_and_the_orbit_between_tw
     flagged = [
         (p, c)
         for label, p, c in zip(hopf["specialpoint"].values, hopf["param"].values, hopf["param2"].values, strict=True)
-        if _label_tokens(label)
+        if label_tokens(label)
     ]
     # The point BifurcationKit flagged at p = 13.131, C = 138.003, with the frequency's sign flipped and no converged bisection, is not reported.
     assert not [(p, c) for p, c in flagged if abs(p - 13.131) < 0.05 and abs(c - 138.003) < 0.05], flagged

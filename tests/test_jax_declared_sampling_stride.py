@@ -47,7 +47,7 @@ DECLARED = "{value: 10}"
 
 
 def _values(exp, backend, observation_values):
-    return np.asarray(observation_values(exp.run(backend, quiet=True).observations.decimated))
+    return np.asarray(observation_values(exp.run(backend).observations.decimated))
 
 
 def test_a_declared_stride_is_applied_as_tvboptim_applies_it(observation_values):
@@ -59,12 +59,12 @@ def test_a_declared_stride_is_applied_as_tvboptim_applies_it(observation_values)
 
 
 def test_a_declared_stride_needs_no_period():
-    code = SimulationExperiment.from_string(_spec(DECLARED)).render_code("jax")
+    code = SimulationExperiment.from_string(_spec(DECLARED)).render("jax")
     assert "step=10" in code
 
 
 def test_an_undeclared_stride_is_resolved_from_the_period():
-    code = SimulationExperiment.from_string(_spec("{}", period="\n    period: 5.0")).render_code("jax")
+    code = SimulationExperiment.from_string(_spec("{}", period="\n    period: 5.0")).render("jax")
     assert "step=5" in code
 
 
@@ -72,7 +72,7 @@ def test_an_undeclared_stride_without_a_period_is_refused():
     with pytest.raises(
         ValueError, match=r"'subsample' needs a sampling stride, but the observation declares no output period"
     ):
-        SimulationExperiment.from_string(_spec("{}")).render_code("jax")
+        SimulationExperiment.from_string(_spec("{}")).render("jax")
 
 
 def test_a_step_reading_a_function_step_without_an_output_reads_that_step(observation_values):

@@ -63,7 +63,7 @@ edges: []
 Programmatic equivalent:
 
 ```python
-from tvbo.datamodel.tvbopydantic import StateVariable
+from tvbo.specify.datamodel import StateVariable
 exp.network.nodes[0].state = {
     'V': StateVariable(name='V', value=0.5),
     'W': StateVariable(name='W', value=-0.2),
@@ -95,13 +95,13 @@ RateML is outside this rule: it has no run path, and the `state_variable_range` 
 ### Programmatic
 
 ```python
-from tvbo.datamodel.tvbopydantic import Distribution, Domain, Exploration
+from tvbo.specify.datamodel import Distribution, Exploration, Range
 
 exp.dynamics.state_variables['V'].distribution = Distribution(
-    name='Uniform', domain=Domain(lo=-2.0, hi=2.0), seed=42
+    name='Uniform', domain=Range(lo=-2.0, hi=2.0), seed=42
 )
 exp.dynamics.state_variables['W'].distribution = Distribution(
-    name='Uniform', domain=Domain(lo=-6.0, hi=6.0), seed=42
+    name='Uniform', domain=Range(lo=-6.0, hi=6.0), seed=42
 )
 
 # Activate sampling: n_trials samples are drawn via jax.vmap

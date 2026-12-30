@@ -12,8 +12,17 @@ import pytest
 import xarray as xr
 import yaml
 
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis, AnalysisArgument, Argument
+from tvbo.run.analysis.arguments import _joined
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.declared import named_like_a_call
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.order import dependencies
+from tvbo.run.analysis.renderers import render
+from tvbo.run.analysis.sweeps import evaluate, evaluated_sweep, swept_axes
+from tvbo.specify.datamodel import Analysis, AnalysisArgument, Argument
+from tvbo.specify.elaboration.analyses import analysis_refs
+from tvbo.specify.sources.arguments import argument_value
+from tvbo.specify.sources.result_records import sidecar_path
 
 NODES = ["L.A", "L.B", "R.A", "R.B"]
 
@@ -59,21 +68,21 @@ def calls(monkeypatch):
 
     class Spread:
         def __call__(self, values, dim, statistic, ddof=None):
-            from tvbo.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics.reductions import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
     class StaticSpread:
         @staticmethod
         def __call__(values, dim, statistic, ddof=None):
-            from tvbo.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics.reductions import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
     class ClassSpread:
         @classmethod
         def __call__(cls, values, dim, statistic, ddof=None):
-            from tvbo.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics.reductions import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
@@ -123,14 +132,14 @@ def _explored(**axes):
 
 def _evaluated(analysis, kwargs, labelled=False):
     """*analysis* evaluated on *kwargs* as a run evaluates it, every cell of its sweep where it declares one; *labelled*, as its container holds it, with the coordinates it declares."""
-    axes = analysis_io.swept_axes(analysis)
+    axes = swept_axes(analysis)
     if axes:
-        return analysis_io._sweep(analysis, axes, lambda _: (kwargs, {}))
-    return analysis_io._evaluate(analysis, kwargs, {}) if labelled else analysis_io._render(analysis, kwargs)
+        return evaluated_sweep(analysis, axes, lambda _: (kwargs, {}))
+    return evaluate(analysis, kwargs, {}) if labelled else render(analysis, kwargs)
 
 
 def _seed_analysis(root, name, array):
-    path = analysis_io.container_path(name, root)
+    path = container_path(name, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     xr.Dataset({f"observation__{name}": array}).to_netcdf(path, engine="h5netcdf")
 
@@ -141,7 +150,7 @@ def _seed_run(root, exp, **outputs):
 
 
 def _stored(name, root):
-    with xr.open_dataset(analysis_io.container_path(name, root), engine="h5netcdf") as ds:
+    with xr.open_dataset(container_path(name, root), engine="h5netcdf") as ds:
         return ds.load()
 
 
@@ -155,9 +164,7 @@ def _stack(dims, items):
 
 def _read(declared, results_root):
     """One declared analysis argument, built as a recipe builds it and read as an analysis reads it."""
-    return analysis_io.argument_value(
-        AnalysisArgument(name="arg", **declared), "arg", results_root=results_root, reconcile=False
-    )
+    return argument_value(AnalysisArgument(name="arg", **declared), "arg", results_root=results_root, reconcile=False)
 
 
 # ------------------------------------------------------------------ C2 stacked references
@@ -200,9 +207,9 @@ def test_every_stacked_item_is_a_dependency_of_the_analysis(calls):
         "ks",
         {"y": _stack(["reading", "repetition"], FIT_ITEMS), "published": {"used": {"analysis": "sheet_4f", "output": "w"}}},
     )
-    deps = analysis_io.dependencies(analysis)
+    deps = dependencies(analysis)
     assert {"40", "41", "4010", "4011"} <= deps["experiments"] and deps["analyses"] == {"sheet_4f"}
-    assert [r.experiment for r in analysis_io.analysis_refs(analysis)][:4] == [40, 41, 4010, 4011]
+    assert [r.experiment for r in analysis_refs(analysis)][:4] == [40, 41, 4010, 4011]
 
 
 def test_benchmark_cells_with_unequal_evaluations_and_a_missing_cell_are_padded_with_nan(tmp_path):
@@ -333,7 +340,7 @@ def test_a_twin_set_is_scored_per_reading_from_one_stacked_argument(tmp_path, fi
         },
         apply_on_dimension="reading",
     )
-    path = analysis_io.run_analysis(twins, tmp_path)
+    path = run_analysis(twins, tmp_path)
 
     stored = _stored("twins_fig4f", tmp_path)
     published = _stored("sheet_4f", tmp_path)["observation__sheet_4f"]
@@ -341,7 +348,7 @@ def test_a_twin_set_is_scored_per_reading_from_one_stacked_argument(tmp_path, fi
         want = calls.ks(np.stack([fits[e].values for e in exps]), published.values)
         assert stored["observation__score"].sel(reading=reading).item() == pytest.approx(want["score"])
     assert stored["observation__n"].values.tolist() == [32, 32]
-    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["arguments"]["y"]["stack"]["entries"][0] == {
         "labels": {"reading": "notebook", "repetition": 0},
         "used": {"experiment": 40, "output": "wLRE"},
@@ -354,8 +361,8 @@ def test_a_twin_set_is_scored_per_reading_from_one_stacked_argument(tmp_path, fi
 def test_a_callable_mapped_inprocess_equals_the_equation_vmapped_by_tvboptim(calls):
     """One entry at a time on `inprocess` and one vmap on `tvboptim` give the same array on the same labelled axes."""
     x = xr.DataArray(np.arange(12.0).reshape(3, 4), dims=["seed", "node"], coords={"seed": [7, 8, 9], "node": NODES})
-    by_entry = analysis_io._render(_call("sq", "square", apply_on_dimension="seed"), {"x": x})
-    by_vmap = analysis_io._render(
+    by_entry = render(_call("sq", "square", apply_on_dimension="seed"), {"x": x})
+    by_vmap = render(
         Analysis(
             name="sq",
             equation={"rhs": "x**2"},
@@ -373,7 +380,7 @@ def test_a_mapped_callable_refuses_arguments_whose_labels_differ_along_the_axis(
     a = xr.DataArray([1.0, 2.0], dims=["node"], coords={"node": ["L.A", "L.B"]})
     b = xr.DataArray([1.0, 2.0], dims=["node"], coords={"node": ["L.B", "L.A"]})
     with pytest.raises(ValueError, match="with `join` first"):
-        analysis_io._render(_call("s", "scaled", apply_on_dimension="node"), {"x": a, "gain": b})
+        render(_call("s", "scaled", apply_on_dimension="node"), {"x": a, "gain": b})
 
 
 def test_a_join_lays_an_argument_out_on_the_other_arguments_labels(calls):
@@ -381,7 +388,7 @@ def test_a_join_lays_an_argument_out_on_the_other_arguments_labels(calls):
     ours = xr.DataArray([0.1, 0.2, 0.3], dims=["r"], coords={"r": [-0.5, 0.0, 0.5]})
     published = xr.DataArray([3.0, 1.0, 2.0], dims=["r"], coords={"r": [0.5, -0.5, 0.0]})
     analysis = _call("diff", "scaled", {"x": {"value": 0.0}, "gain": {"value": 0.0, "join": {"dim": "r", "to": "x"}}})
-    joined = analysis_io._joined(analysis, {"x": ours, "gain": published})
+    joined = _joined(analysis, {"x": ours, "gain": published})
     assert joined["gain"]["r"].values.tolist() == [-0.5, 0.0, 0.5] and joined["gain"].values.tolist() == [1.0, 2.0, 3.0]
 
 
@@ -393,7 +400,7 @@ def test_a_join_with_a_tolerance_matches_bin_midpoints_computed_two_ways(calls):
     analysis = _call(
         "diff", "scaled", {"x": {"value": 0.0}, "gain": {"value": 0.0, "join": {"dim": "r", "to": "x", "tolerance": 1e-9}}}
     )
-    joined = analysis_io._joined(analysis, {"x": ours, "gain": published})
+    joined = _joined(analysis, {"x": ours, "gain": published})
     np.testing.assert_array_equal(joined["gain"]["r"].values, ours["r"].values)
     np.testing.assert_array_equal(joined["gain"].values, np.arange(5.0))
 
@@ -413,7 +420,7 @@ def test_a_join_that_cannot_pair_every_label_is_refused(calls, theirs, join, mes
     other = xr.DataArray(np.ones(len(theirs)), dims=["r"], coords={"r": theirs})
     analysis = _call("diff", "scaled", {"x": {"value": 0.0}, "gain": {"value": 0.0, "join": join}})
     with pytest.raises(ValueError, match=message):
-        analysis_io._joined(analysis, {"x": ours, "gain": other})
+        _joined(analysis, {"x": ours, "gain": other})
 
 
 @pytest.fixture
@@ -454,7 +461,7 @@ def test_a_procedure_stores_one_named_output_per_equation(fig5):
             },
         },
     )
-    path = analysis_io.run_analysis(panels, fig5)
+    path = run_analysis(panels, fig5)
 
     stored = _stored("panels_fig5", fig5)
     assert set(stored.data_vars) == {
@@ -467,7 +474,7 @@ def test_a_procedure_stores_one_named_output_per_equation(fig5):
     xr.testing.assert_allclose(stored["observation__squared_error"], (fitted - target) ** 2)
     assert stored["observation__rho_p"].item() == pytest.approx(np.corrcoef(fitted, target)[0, 1])
     assert stored["observation__highlighted_spectrogram"].dims == ("frequency", "segment_time")
-    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["procedure"] == {
         "steps": {"error": "fitted - target"},
         "output": {"highlighted_spectrogram": "spectrogram", "rho_p": "pearson(fitted, target)", "squared_error": "error**2"},
@@ -490,7 +497,7 @@ def test_a_procedure_stores_one_named_output_per_equation(fig5):
 def test_a_procedure_that_is_not_a_plain_sequence_of_equations_is_refused(extra, procedure, message):
     analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure, **extra)
     with pytest.raises(ValueError, match=message):
-        analysis_io._render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["node"])})
+        render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["node"])})
 
 
 @pytest.mark.parametrize(
@@ -525,19 +532,19 @@ def test_a_name_a_procedure_expression_calls_as_a_function_is_refused_as_an_argu
     """`max(each, seed)` calls the function `max`, so an output, a step or an argument named `max` would be read where the call is meant; each is refused by name, as one named like an argument or an earlier step is."""
     analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure)
     with pytest.raises(ValueError, match=message):
-        analysis_io._render(analysis, {n: xr.DataArray([1.0, -2.0], dims=["node"]) for n in operands})
+        render(analysis, {n: xr.DataArray([1.0, -2.0], dims=["node"]) for n in operands})
 
 
 def test_an_argument_named_like_a_method_an_expression_calls_is_no_clash():
     """`x.mean(axis=0)` calls a method of `x`, not a function `mean`, so an argument `mean` beside it names nothing the procedure calls."""
     analysis = Analysis(name="p", procedure={"output": {"y": {"equation": {"rhs": "x.mean(axis=0) * mean"}}}})
-    assert analysis_io._named_like_a_call(analysis, ["x", "mean"]) == []
+    assert named_like_a_call(analysis, ["x", "mean"]) == []
 
 
 def test_a_procedure_is_refused_by_the_inprocess_renderer():
     analysis = Analysis(name="p", procedure={"output": {"y": {"equation": {"rhs": "x"}}}})
     with pytest.raises(ValueError, match="only `procedure:`"):
-        analysis_io._render(analysis, {"x": 1.0})
+        render(analysis, {"x": 1.0})
 
 
 # ------------------------------------------------------------------ C5 sweeps over arguments
@@ -552,12 +559,12 @@ def test_a_sweep_evaluates_the_analysis_per_cell_on_one_dimension_per_axis(tmp_p
         {"x": {"used": {"analysis": "signal", "output": "signal"}}, "gain": {"value": 1.0}, "offset": {"value": 0.0}},
         explorations=_explored(gain=[1.0, 2.0, 3.0], offset=[0.0, 10.0]),
     )
-    path = analysis_io.run_analysis(sweep, tmp_path)
+    path = run_analysis(sweep, tmp_path)
 
     y = _stored("gains", tmp_path)["observation__y"]
     assert y.dims == ("gain", "offset", "time") and y["offset"].values.tolist() == [0.0, 10.0]
     np.testing.assert_array_equal(y.sel(gain=2.0, offset=10.0).values, [12.0, 6.0, 16.0])
-    assert yaml.safe_load(dataref.sidecar_path(path).read_text())["explorations"] == {
+    assert yaml.safe_load(sidecar_path(path).read_text())["explorations"] == {
         "arguments.gain": [1.0, 2.0, 3.0],
         "arguments.offset": [0.0, 10.0],
     }
@@ -600,13 +607,13 @@ def test_a_sweep_over_curated_functions_invokes_each_in_its_cell():
 def test_an_iri_axis_on_an_analysis_with_its_own_invocation_is_refused(calls):
     analysis = _call("g", "scaled", explorations=_explored(iri=["tvbo:functions/CDFDistance"]))
     with pytest.raises(ValueError, match="sweeps 'iri' and declares `callable`"):
-        analysis_io.swept_axes(analysis)
+        swept_axes(analysis)
 
 
 def test_an_analysis_without_the_new_slots_renders_as_before(tmp_path, calls):
     """No stack, join, procedure, sweep or mapping: the container is the direct call's, keyed as it always was."""
     _seed_analysis(tmp_path, "signal", xr.DataArray([1.0, 2.0], dims=["time"]))
-    analysis_io.run_analysis(
+    run_analysis(
         _call("plain", "scaled", {"x": {"used": {"analysis": "signal", "output": "signal"}}, "gain": {"value": 3.0}}), tmp_path
     )
     np.testing.assert_array_equal(_stored("plain", tmp_path)["observation__y"].values, [3.0, 6.0])
@@ -626,7 +633,7 @@ def test_a_procedure_beside_another_invocation_is_refused_on_the_default_rendere
     """The clash is refused before dispatch, so the inprocess renderer cannot run the callable and drop the procedure."""
     analysis = Analysis(name="both", procedure={"output": {"z": {"equation": {"rhs": "x + 100"}}}}, **form)
     with pytest.raises(ValueError, match="declares `procedure:` beside"):
-        analysis_io._render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["i"])})
+        render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["i"])})
 
 
 def test_an_iri_axis_beside_a_procedure_is_refused(calls):
@@ -637,7 +644,7 @@ def test_an_iri_axis_beside_a_procedure_is_refused(calls):
         execution={"backend": "tvboptim"},
     )
     with pytest.raises(ValueError, match="declares `procedure`"):
-        analysis_io.swept_axes(analysis)
+        swept_axes(analysis)
 
 
 def test_stack_and_join_are_refused_on_an_argument_outside_a_study_analysis():
@@ -655,7 +662,7 @@ def test_stack_and_join_are_refused_on_an_argument_outside_a_study_analysis():
 def test_a_class_call_mapped_over_an_axis_builds_one_instance_per_entry(calls):
     """Entries are independent calls: an instance that keeps state between calls must not carry it from one entry to the next."""
     x = xr.DataArray(np.ones((3, 2)), dims=["seed", "node"], coords={"seed": [0, 1, 2]})
-    out = analysis_io._render(
+    out = render(
         Analysis(name="r", class_call={"name": "Running", "module": "_test_grammar_calls"}, apply_on_dimension="seed"),
         {"x": x},
     )
@@ -701,7 +708,7 @@ def test_an_equation_argument_its_expression_never_reads_is_refused(declared, sw
 @pytest.fixture
 def grid_distance(monkeypatch):
     """A curated function that reads a grid spacing the other distances do not, as `tvbo:functions/Wasserstein1D` does."""
-    from tvbo.datamodel import dialect
+    from tvbo.specify.datamodel import dialect
 
     iri, expand = "tvbo:functions/TestGridDistance", dialect.expand_iri
     record = {
@@ -743,7 +750,7 @@ BAND = {
 BAND["fitted_b"] = 2 * BAND["fitted_a"]
 
 
-SPREAD_BAND = {"module": "tvbo.analysis.statistics", "name": "spread_band"}
+SPREAD_BAND = {"module": "tvbo.run.analysis.statistics.reductions", "name": "spread_band"}
 IRI_OR_OWN = pytest.mark.parametrize(
     "form", [{"iri": "tvbo:functions/SpreadBand"}, {"callable": SPREAD_BAND}], ids=["iri", "own"]
 )
@@ -873,7 +880,7 @@ def test_a_spread_over_stacked_fits_mapped_per_parameter_is_labelled_by_the_mean
         coords={p: {"dim": "node", "equation": {"rhs": f"mean(fitted_{p}, repetition)"}} for p in "ab"},
         **form,
     )
-    analysis_io.run_analysis(analysis, tmp_path)
+    run_analysis(analysis, tmp_path)
     out = _stored("spread", tmp_path)
     for p in "ab":
         mean = fitted[p].sel(start=0).mean("repetition")
@@ -909,4 +916,4 @@ def test_a_callable_of_the_analysiss_own_beside_a_curated_iri_takes_its_own_argu
 def test_a_procedure_argument_or_step_nothing_reads_is_refused(procedure, message):
     analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure)
     with pytest.raises(ValueError, match=message):
-        analysis_io._render(analysis, {"a": 1.0, "b": 2.0})
+        render(analysis, {"a": 1.0, "b": 2.0})

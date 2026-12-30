@@ -22,7 +22,7 @@ Both documents live outside the repo. Point `TVBO_CROSSWALK_DIR` at the director
 
 Boundary-matrix classification rules (mirroring the file's own §"Decision rules")
 - `LinkML+OWL` is the default surface for every schema class.
-- `Required for run` is `yes` if removing the class from the schema would break parsing or rendering of an existing `tvbo/database/` record (i.e. it appears as a top-level YAML key, or as the range of a required slot on Dynamics / SimulationExperiment / SimulationStudy /
+- `Required for run` is `yes` if removing the class from the schema would break parsing or rendering of an existing `tvbo/explore/database/` record (i.e. it appears as a top-level YAML key, or as the range of a required slot on Dynamics / SimulationExperiment / SimulationStudy /
   Network / BrainAtlas), `conditional` if it is required only for a particular workflow (optimisation, continuation, PDE, stimulation), and `no` for purely structural data containers.
 - External mappings are seeded from `class_uri:` declarations in the schema where the LinkML author already chose a CURIE; otherwise `TODO`.
 
@@ -83,7 +83,7 @@ YAML_TOP = {
     "SimulationTool": "`software/`",
     "Continuation": "`continuations/`",
 }
-"""LinkML class -> top-level YAML key in ``tvbo/database/<sub>/``, where one exists. Source: ``TARGETS`` in ``tests/test_database_validation.py``."""
+"""LinkML class -> top-level YAML key in ``tvbo/explore/database/<sub>/``, where one exists. Source: ``TARGETS`` in ``tests/test_database_validation.py``."""
 
 # Conditional-only classes: required for a specific workflow rather than every simulation. Used by the boundary matrix.
 CONDITIONAL = {

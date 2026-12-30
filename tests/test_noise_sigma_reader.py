@@ -1,4 +1,4 @@
-"""One reader for the noise amplitude (``tvbo.utils.noise_sigma``).
+"""One reader for the noise amplitude (``tvbo.specify.elaboration.noise.noise_sigma``).
 
 ``Noise`` admits two spellings of the same physical quantity — ``parameters.sigma`` (σ) and ``parameters.nsig`` (dispersion D = σ²/2) — and they used to be read by five separate implementations that disagreed, two of them about what the since-removed ``intensity`` slot even meant. These tests pin the shared reader's single contract and assert every backend goes through it, so one recipe cannot mean different amplitudes on different backends.
 """
@@ -6,11 +6,11 @@
 import pytest
 
 from tvbo import Dynamics
-from tvbo.utils import noise_sigma
+from tvbo.specify.elaboration.noise import noise_sigma, state_noise_sigmas
 
 
 def _noise(**kw):
-    from tvbo.datamodel import Noise
+    from tvbo.specify.datamodel import Noise
 
     return Noise(**kw)
 
@@ -76,7 +76,7 @@ def _dyn(noise_yaml):
 def test_tvboptim_adapter_reads_the_declared_amplitude(noise_yaml, expected):
     """The declared σ reaches tvboptim — it used to be replaced by a hard-coded 0.01."""
     pytest.importorskip("tvboptim")
-    from tvbo.adapters.tvboptim import _extract_noise
+    from tvbo.generate.backends.tvboptim.adapter import _extract_noise
 
     assert float(_extract_noise(_dyn(noise_yaml)).params.sigma) == pytest.approx(expected)
 
@@ -84,7 +84,7 @@ def test_tvboptim_adapter_reads_the_declared_amplitude(noise_yaml, expected):
 def test_tvboptim_adapter_agrees_with_the_codegen_template():
     """The in-process adapter and the experiment template must read one recipe alike."""
     pytest.importorskip("tvboptim")
-    from tvbo.adapters.tvboptim import _extract_noise
+    from tvbo.generate.backends.tvboptim.adapter import _extract_noise
 
     for noise_yaml in (
         "{additive: true, parameters: {sigma: {value: 0.00283}}}",
@@ -100,27 +100,27 @@ def test_tvboptim_adapter_agrees_with_the_codegen_template():
 def test_noise_block_without_an_amplitude_is_not_a_noise_target():
     """No fabricated default: an amplitude nobody wrote is an amplitude nobody meant."""
     pytest.importorskip("tvboptim")
-    from tvbo.adapters.tvboptim import _extract_noise
+    from tvbo.generate.backends.tvboptim.adapter import _extract_noise
 
     assert _extract_noise(_dyn("{additive: true}")) is None
 
 
 def test_base_adapter_reads_the_declared_sigma():
     """`parameters: {sigma: ...}` is σ — the one spelling the schema now states."""
-    from tvbo.adapters.base import BaseAdapter
+    from tvbo.generate.backends.base import BaseAdapter
 
     dyn = _dyn("{parameters: {sigma: {value: 1.0, unit: mV}}}")
-    assert BaseAdapter.get_noise_sigmas(dyn) == [1.0]
+    assert state_noise_sigmas(dyn) == [1.0]
     assert BaseAdapter.is_stochastic_dynamics({"N": dyn}) is True
     assert BaseAdapter.is_stochastic_dynamics({"N": _dyn("{additive: true}")}) is False
 
 
 def test_brian2_membrane_noise_keeps_sigma_with_its_unit():
-    from tvbo.adapters.brian2 import _membrane_noise_sigma
+    from tvbo.generate.backends.brian2.cells import _membrane_noise_sigma
 
     dyn = _dyn("{parameters: {sigma: {value: 1.0, unit: mV}}}")
-    assert _membrane_noise_sigma(dyn.state_variables["x"]) == (1.0, "mV")
-    assert _membrane_noise_sigma(_dyn("{additive: true}").state_variables["x"]) is None
+    assert _membrane_noise_sigma(dyn.state_variables["x"].noise) == (1.0, "mV")
+    assert _membrane_noise_sigma(_dyn("{additive: true}").state_variables["x"].noise) is None
 
 
 def test_julia_agrees_on_the_amplitude_and_on_being_stochastic():

@@ -32,6 +32,7 @@ parameters:
     name: I
     value: 2.0
     description: External applied current I.
+time_unit: dimensionless
 description: 'The Hindmarsh-Rose model reproduces the bursting behavior of a neuron''s
   membrane
 

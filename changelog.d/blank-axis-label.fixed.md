@@ -1,0 +1,1 @@
+- An axis label a figure leaves blank stays blank instead of showing the unit alone.

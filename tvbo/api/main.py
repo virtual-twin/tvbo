@@ -1,6 +1,6 @@
 """FastAPI application exposing the TVBO ontology and simulation experiment endpoints.
 
-Defines the top-level `app`, wires in the network, dynamics, and experiment sub-routers, and provides ontology search/query endpoints plus routes to configure and run [`SimulationExperiment`](/api/classes/experiment.qmd) instances.
+Defines the top-level `app`, wires in the network, dynamics, and experiment sub-routers, and provides ontology search/query endpoints plus routes to configure and run [`SimulationExperiment`](/api/specify/methods/experiment/index.qmd) instances.
 """
 
 from fastapi import Body, FastAPI, Path, Query
@@ -29,7 +29,7 @@ class RunExperimentRequest(BaseModel):
     experiment: dict = Field(..., description="Experiment configuration dictionary")
     duration: float | None = Field(None, description="Simulation duration in ms; the experiment's own when omitted")
     step_size: float | None = Field(None, description="Integration step size in ms; the experiment's own when omitted")
-    backend: str | None = Field("jax", description="Simulation backend: 'jax' or 'tvb'")
+    backend: str | None = Field(None, description="Simulation backend; the experiment's own when omitted, else tvboptim")
 
 
 class RunExperimentResponse(BaseModel):
@@ -163,7 +163,7 @@ def run_experiment(request: RunExperimentRequest = Body(...)):
     """
     import logging
 
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     logger = logging.getLogger(__name__)
     try:
@@ -171,7 +171,7 @@ def run_experiment(request: RunExperimentRequest = Body(...)):
         if request.step_size is not None:
             experiment.integration.step_size = request.step_size
         run_options = {} if request.duration is None else {"duration": request.duration}
-        ts = experiment.run(request.backend or "jax", **run_options).integration.to_timeseries()
+        ts = experiment.run(request.backend, **run_options).integration.to_timeseries()
         return RunExperimentResponse(
             success=True,
             data=ts.data.tolist(),

@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.12 or later
+- Python 3.11 or later
 - pip (Python package manager)
 
 ## Install via pip
@@ -12,6 +12,8 @@ Install the latest release from PyPI:
 ```bash
 pip install tvbo
 ```
+
+Code written for 0.11 or earlier may need new import paths, see [Upgrading to 0.12](upgrading.md).
 
 ## Install from GitHub
 
@@ -89,14 +91,6 @@ echo "$AUTO_DIR/python" \
 
 For continuation *runs* (not just imports), also `export AUTO_DIR=/path/to/auto-07p` in your shell profile so pycobi can find AUTO's command-line tools.
 
-### Knowledge-graph extensions (`knowledge`)
-
-The `knowledge` extra reads the NeuroMMSig knowledge base, which is not on PyPI. Install it from GitHub first:
-
-```bash
-pip install git+https://github.com/neurommsig/neurommsig-knowledge.git
-```
-
 ### Intel Macs
 
 On Intel Macs (x86_64), the `[tvb]` and `[audio]` extras pin `numba<0.60` and `llvmlite<0.44`, because newer `llvmlite` has no `macosx_x86_64` wheels for Python 3.12+, and JAX is capped below `0.5`, since `jaxlib` 0.4.38 is the last release with a `macosx_x86_64` wheel. Apple Silicon gets the latest compatible JAX automatically.
@@ -124,6 +118,16 @@ docker run -p 8888:8888 -e MODE=jupyter tvbo:latest
 ```
 
 Access Jupyter Lab at `http://localhost:8888`
+
+### Run a study
+
+An explicit command runs in the container as it does in an installation. The current directory is mounted, so the results appear beside the study file:
+
+```bash
+docker run --rm -v "$PWD:/study" -w /study ghcr.io/virtual-twin/tvbo:latest tvbo run study.yaml
+```
+
+The study can also be a web address. The file is then saved in the current directory first. A study file can bring code of its own, so run only files you trust.
 
 ### Build from Dockerfile
 

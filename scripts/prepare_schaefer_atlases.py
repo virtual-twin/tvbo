@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare original Schaefer2018 files as BIDS-style atlas files for tvbo.
 
-This script maps files downloaded from ThomasYeoLab/CBIG (`schaefer2018_original_mni/`) to atlas files in `tvbo/data/tvbo_data/atlas/` with BIDS-style entity names.
+This script maps files downloaded from ThomasYeoLab/CBIG (`schaefer2018_original_mni/`) to atlas files in `tvbo/explore/database/atlases/` with BIDS-style entity names.
 
 Usage:
     python scripts/prepare_schaefer_atlases.py
@@ -15,10 +15,10 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Atlases are consolidated under tvbo/database/atlases (the runtime SoT).
-ATLAS_DIR = ROOT / "tvbo" / "database" / "atlases"
+# Atlases are consolidated under tvbo/explore/database/atlases (the runtime SoT).
+ATLAS_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases"
 # Non-BIDS Schaefer download staging stays out of the BIDS database (gitignored).
-SOURCE_DIR = ROOT / "tvbo" / "data" / "tvbo_data" / "atlas" / "schaefer2018_original_mni"
+SOURCE_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases" / "schaefer2018_original_mni"
 
 FILE_RE = re.compile(
     r"^Schaefer2018_(?P<scale>\d+)Parcels_(?P<nets>7|17)Networks_"
@@ -38,7 +38,7 @@ def parse_args() -> argparse.Namespace:
         "--atlas-dir",
         type=Path,
         default=ATLAS_DIR,
-        help="Target atlas directory (tvbo/data/tvbo_data/atlas).",
+        help="Target atlas directory (tvbo/explore/database/atlases).",
     )
     parser.add_argument(
         "--scales",

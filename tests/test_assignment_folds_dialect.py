@@ -1,8 +1,8 @@
-"""A slot assigned after construction holds what the same value gives at construction (`tvbo.datamodel.dialect.fold_slot`)."""
+"""A slot assigned after construction holds what the same value gives at construction (`tvbo.specify.datamodel.dialect.fold_slot`)."""
 
 import pytest
 
-from tvbo import datamodel as dm
+from tvbo.specify import datamodel as dm
 
 SPELLINGS = {
     "keyed bare scalars": {"V": 0.1, "W": 0.2},

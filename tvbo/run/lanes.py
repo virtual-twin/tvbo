@@ -13,8 +13,10 @@ from typing import Any
 import numpy as np
 import xarray as xr
 
-from tvbo.codegen.dims import NODE_AXES
-from tvbo.utils import keyed_items
+from tvbo.run.inputs import handed
+from tvbo.specify.elaboration.pipeline import observations_by_name
+from tvbo.specify.elaboration.shapes import NODE_AXES
+from tvbo.specify.records import keyed_items
 
 NODE_DIMS = ("node", "nodes", "region", "regions")
 """Observation dims that name the network's node axis."""
@@ -46,7 +48,7 @@ def _node_labels(experiment) -> list[str]:
 
 
 def _event_parameters(experiment):
-    """Every `(event key in state.external, parameter name, parameter)` of the experiment's events, the key being the event's `target_variable` where it declares one and its name otherwise, the rule `SimulationExperiment._resolve_events` applies before the emitted module spells it."""
+    """Every `(event key in state.external, parameter name, parameter)` of the experiment's events, the key being the event's `target_variable` where it declares one and its name otherwise, the rule `tvbo.specify.elaboration.events.resolve_events` applies before the emitted module spells it."""
     for key, event in keyed_items(getattr(experiment, "events", None), "events"):
         event_key = str(getattr(event, "target_variable", None) or getattr(event, "name", None) or key)
         for name, param in keyed_items(getattr(event, "parameters", None), "parameters"):
@@ -68,9 +70,10 @@ def _as_lane_parameter(event: str, name: str, values: xr.DataArray, labels: list
 def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root=None) -> list[LaneParameter]:
     """The experiment's lane-varying event parameters, every one on the same lane axis.
 
-    Without `lanes`, each event parameter whose `used:` DataRef names a container (an `iri`, an `experiment` or an `analysis`) is resolved through `tvbo.data.dataref.resolve_dataref`, laid out on the network's nodes by name (:func:`tvbo.data.dataref.on_node_order`); the `data` parameter of a data-driven stimulus is a recording, not a lane parameter, and is left to the stimulus. With `lanes`, its `<event>.<parameter>` variables are the values instead, which is how a caller that holds the arrays in memory runs the same sweep without writing them first. Raises when nothing varies per lane or the parameters disagree on the lane axis.
+    Without `lanes`, each event parameter whose `used:` DataRef names a container (an `iri`, an `experiment` or an `analysis`) is resolved through `tvbo.specify.sources.dataref.resolve_dataref`, laid out on the network's nodes by name (:func:`tvbo.specify.sources.node_order.on_node_order`); the `data` parameter of a data-driven stimulus is a recording, not a lane parameter, and is left to the stimulus. With `lanes`, its `<event>.<parameter>` variables are the values instead, which is how a caller that holds the arrays in memory runs the same sweep without writing them first. Raises when nothing varies per lane or the parameters disagree on the lane axis.
     """
-    from tvbo.data import dataref
+    from tvbo.specify.sources import dataref
+    from tvbo.specify.sources.references import is_local_ref
 
     labels = _node_labels(experiment)
     found: list[LaneParameter] = []
@@ -87,7 +90,7 @@ def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root
     else:
         for event, name, param in _event_parameters(experiment):
             ref = getattr(param, "used", None)
-            if ref is None or name == "data" or dataref.is_local_ref(ref):
+            if ref is None or name == "data" or is_local_ref(ref):
                 continue
             values = dataref.resolve_dataref(ref, results_root=results_root, node_order=experiment.network.node_order)
             found.append(_as_lane_parameter(event, name, values, labels))
@@ -113,22 +116,8 @@ def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root
 
 
 def build_network(experiment, namespace):
-    """The emitted module's network as `SimulationExperiment.run` builds it: the raw weights, whose declared transforms `create_network` applies itself, the tract lengths as the network gives them (`Network.lengths_matrix`, transforms applied) where `create_network` takes them, the delays (`SimulationExperiment.network_delays`) where it takes those, and the experiment's network where a weight transform reads it (`tvbo.adapters.tvboptim.handed_network`)."""
-    import inspect
-
-    import jax.numpy as jnp
-
-    from tvbo.adapters.tvboptim import handed_network
-
-    weights = jnp.asarray(np.asarray(experiment.network.matrix("weight", format="dense", apply_transforms=False), dtype=float))
-    takes = inspect.signature(namespace.create_network).parameters
-    kwargs = handed_network(namespace, experiment.network)
-    lengths = experiment.network.matrix("length", format="dense") if "distances" in takes else None
-    if lengths is not None:
-        kwargs["distances"] = jnp.asarray(np.asarray(lengths, dtype=float))
-    if "delays" in takes:
-        kwargs["delays"] = jnp.asarray(np.asarray(experiment.network_delays(), dtype=float))
-    return namespace.create_network(weights, **kwargs)
+    """The emitted module's network, from the inputs its `create_network` names (`tvbo.run.inputs.handed`)."""
+    return namespace.create_network(**handed(namespace.create_network, experiment))
 
 
 def settle(experiment, namespace, network):
@@ -136,7 +125,7 @@ def settle(experiment, namespace, network):
     import jax
     import jax.numpy as jnp
 
-    from tvbo.adapters.base import run_seed
+    from tvbo.specify.elaboration.values import run_seed
 
     sim = namespace.run_simulation(network, run_main=False)
     state = sim.state
@@ -148,7 +137,7 @@ def settle(experiment, namespace, network):
 def _observation_dims(declared: dict, name: str, shape: tuple[int, ...], n_nodes: int) -> tuple[str, ...]:
     """The dims observation `name` declares, checked against one lane's value of `shape`, with any node-axis spelling as `node`.
 
-    *declared* is the generated module's `_OBSERVATION_DIMS`, the table the base run's container binds: an observation's own `dims:`, else the axes tvbo follows for it. A value whose rank contradicts it, a declaration with more than one node-axis spelling, or a node axis or an edge axis (:data:`tvbo.codegen.dims.NODE_AXES`) that is not the network's length raises. An observation that declares nothing keeps the positional fallback, `node` for a value of the network's length.
+    *declared* is the generated module's `_OBSERVATION_DIMS`, the table the base run's container binds: an observation's own `dims:`, else the axes tvbo follows for it. A value whose rank contradicts it, a declaration with more than one node-axis spelling, or a node axis or an edge axis (:data:`tvbo.specify.elaboration.shapes.NODE_AXES`) that is not the network's length raises. An observation that declares nothing keeps the positional fallback, `node` for a value of the network's length.
     """
     dims = tuple(str(d) for d in (declared.get(name) or ()))
     if not dims:
@@ -183,14 +172,16 @@ def run_lanes(
 ) -> xr.Dataset:
     """Every lane of the experiment's lane parameters run once from the settled state, every observation recorded.
 
-    `lanes` and `results_root` are as in `lane_parameters`. `observations` restricts the recorded observations (default: every declared one). `batch_size` lanes are vectorised together on each of `n_devices` devices; neither changes a lane's value. `namespace` is the experiment's rendered tvboptim module when the caller already holds it. The lanes are computed at the experiment's `execution.precision` whatever 64-bit setting JAX has where they are run, which is left as found (:func:`tvbo.utils.jax_precision.computing_at`), and their observations come back as float64.
+    `lanes` and `results_root` are as in `lane_parameters`. `observations` restricts the recorded observations (default: every declared one). `batch_size` lanes are vectorised together on each of `n_devices` devices; neither changes a lane's value. `namespace` is the experiment's rendered tvboptim module when the caller already holds it. The lanes are computed at the experiment's `execution.precision` whatever 64-bit setting JAX has where they are run, which is left as found (:func:`tvbo.common.precision.computing_at`), and their observations come back as float64.
     """
     import jax
     import jax.numpy as jnp
     from tvboptim.execution import ParallelExecution
     from tvboptim.types import DataAxis, Space
 
-    from tvbo.utils.jax_precision import computing_at
+    from tvbo.common.precision import computing_at
+    from tvbo.generate.backends.tvboptim.analyses import linear_responses, refuse_unread_by_linear_response
+    from tvbo.specify.elaboration.observations import is_derived
 
     params = lane_parameters(experiment, lanes, results_root=results_root)
     labels = _node_labels(experiment)
@@ -204,11 +195,21 @@ def run_lanes(
     if not names:
         raise ValueError("the experiment declares no observation to record per lane")
 
-    with computing_at(experiment._declares_x64()):
+    observed = observations_by_name(experiment)
+    refuse_unread_by_linear_response(
+        "a lane run",
+        {param.key: f"external.{param.event}.{param.name}" for param in params},
+        linear_responses(experiment, [name for name in names if name in observed and is_derived(observed[name], experiment)]),
+    )
+
+    with computing_at(experiment.declares_x64()):
         ns = experiment.execute("tvboptim") if namespace is None else namespace
-        model_fn, state = settle(experiment, ns, build_network(experiment, ns))
+        network = build_network(experiment, ns)
+        model_fn, state = settle(experiment, ns, network)
         obs_fn = jax.jit(
-            lambda st: tuple(ns._obs_data(getattr(ns.compute_all_observations(model_fn(st), st), name)) for name in names)
+            lambda st: tuple(
+                ns._obs_data(getattr(ns.compute_all_observations(model_fn(st), st, network=network), name)) for name in names
+            )
         )
 
         def sweep(values: dict[str, np.ndarray]) -> list[np.ndarray]:

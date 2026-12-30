@@ -47,7 +47,7 @@ def _host_draw(experiment):
 
 def _emitted_draw(experiment):
     """The family and parameters of the draw the tvboptim module emits for ``x``, read across whitespace since black lays the module out."""
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     uniform = re.search(r"jax\.random\.uniform\(\s*_k0,\s*\(n_nodes,\),\s*minval=([-\d.e]+),\s*maxval=([-\d.e]+)\s*\)", code)
     if uniform:
         return "uniform", float(uniform[1]), float(uniform[2])

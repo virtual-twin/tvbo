@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 
-from . import _common
+from tvbo.cli import _common
 
 app = typer.Typer(
     name="network",
@@ -64,13 +64,15 @@ def build(
         None, "--mrtrix-arg", help="Extra raw argument forwarded to both tck2connectome calls (repeatable)."
     ),
     overwrite: bool = typer.Option(False, "--overwrite", help="Overwrite existing output."),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Print the tck2connectome commands and exit without running them."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", "-n", help="Print the tck2connectome commands and exit without running them."
+    ),
 ) -> None:
     """Build a structural connectome (SC) from a tractogram + parcellation.
 
     A thin wrapper around MRtrix3 ``tck2connectome``: it counts streamlines between parcellation nodes (edge weights) and their mean lengths, then writes a tvbo network (``…_desc-SC_relmat.h5`` + YAML sidecar) you can load with ``tvbo.Network(...)``. The tractogram and parcellation must already be in the same space — this command does not register them.
     """
-    from tvbo.data.connectome_build import (
+    from tvbo.specify.sources.mrtrix import (
         connectome_from_tractogram,
         ensure_mrtrix,
         tck2connectome_commands,
@@ -106,7 +108,7 @@ def build(
     if not space:
         _common.info("No --space given; assuming the tractogram and parcellation are already co-registered in the same space.")
 
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     bids = {
         k: v

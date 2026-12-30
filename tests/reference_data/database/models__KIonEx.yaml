@@ -429,6 +429,7 @@ parameters:
       log_scale: false
     description: extracellular volume
     unit: um3
+time_unit: ms
 description: "It describes the mean-field activity of a population of Hodgkin-Huxley-type\
   \ neurons (Depannemaker et al 2022) linking the slow fluctuations of intra- and\
   \ extra-cellular potassium ion concentrations to the mean membrane potential, and\
@@ -594,7 +595,6 @@ derived_variables:
 coupling_inputs:
   c_glob:
     name: c_glob
-    dimension: 1
     local: false
 state_variables:
   DKi:

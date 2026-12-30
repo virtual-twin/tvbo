@@ -21,10 +21,10 @@ import numpy as np
 from scipy import sparse
 from scipy.stats import spearmanr
 
-from tvbo.data.connectome_build import connectome_from_tractogram, ensure_mrtrix
-from tvbo.data.matrix_io import read_matrix, write_matrix
+from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
+from tvbo.specify.sources.mrtrix import connectome_from_tractogram, ensure_mrtrix
 
-NETWORKS = Path(__file__).resolve().parent.parent / "tvbo" / "database" / "networks"
+NETWORKS = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "networks"
 ARCHIVE = Path.home() / "projects" / "TVB-O" / "_archive"
 TEMPLATEFLOW = Path(os.environ.get("TEMPLATEFLOW_HOME", Path.home() / "Library" / "Caches" / "templateflow"))
 HCPYTHON = Path.home() / "projects" / "ImageProcessing" / "hcpython"
@@ -41,8 +41,6 @@ VOLUMES = {
     / "tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-02_atlas-HOCPA_desc-th0_dseg.nii.gz",
     "tpl-MNI152NLin6Asym_{c}_atlas-Yeo17": ARCHIVE
     / "tvbo_old/tvbo/data/tvbo_data/atlas/space-MNI152_atlas-Yeo17_res-1_dseg.nii.gz",
-    "tpl-MNI152NLin2009bAsym_{c}_atlas-vDBS1": ARCHIVE
-    / "tvbo-data/tvbo_data/atlas/tpl-MNI152NLin2009c_atlas-virtualdbs_res-07_dseg.nii.gz",
 }
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Map every sidebar page to the phase or chapter it sits under.
 
-Reads the spine declared in ``_static/phases.yml``, each phase's look from the lifecycle stages in ``tvbo/plot/lifecycle.yaml``, and the sidebar in ``_toc.yml``, and writes ``_static/phase_map.lua`` — a Lua table the phase-badge filter loads directly, so the filter needs no JSON decoder and no Python at render time.
+Reads the spine declared in ``_static/phases.yml``, each phase's look from the lifecycle stages in ``tvbo/report/plot/lifecycle.yaml``, and the sidebar in ``_toc.yml``, and writes ``_static/phase_map.lua`` — a Lua table the phase-badge filter loads directly, so the filter needs no JSON decoder and no Python at render time.
 
 A page's phase comes from the PART header it sits beneath, and the directory tree mirrors that: each part declares the directories it owns, and a page filed outside them is reported so the layout cannot drift away from the sidebar unnoticed. The generated ``api/`` and ``datamodel/`` trees live in their own sidebars rather than in ``_toc.yml``, so they are mapped to the REFERENCE chapter by directory instead; every other page outside the curated sidebar carries a ``phase:`` key in its own frontmatter, which the filter prefers over anything written here.
 
@@ -24,7 +24,7 @@ GENERATED = {"api": "API reference", "datamodel": "Data model"}
 
 def spine() -> dict[str, dict]:
     """Every phase and chapter, keyed by the PART header text that introduces it, with its colour resolved to a hex; a phase's number, name, colour and icon are its lifecycle stage's."""
-    from tvbo.plot.lifecycle import stages
+    from tvbo.report.plot.lifecycle import stages
 
     decl = yaml.safe_load((DOCS / "_static" / "phases.yml").read_text())
     lifecycle = stages()
@@ -53,9 +53,9 @@ def spine() -> dict[str, dict]:
 def colour(slot: str) -> str:
     """The hex a `color:` slot names in the palette TVB-O ships: `palette.N` for a categorical hue, or a role such as `base`.
 
-    Resolved by :mod:`tvbo.plot.palette`, the same reader the figures use, so the docs and the manuscript cannot disagree about what a role is; an out-of-range hue is refused here rather than cycled, because a sidebar that quietly reuses a colour reads as two phases sharing one. A hex written directly is passed through, so a one-off stays possible and stays visible.
+    Resolved by :mod:`tvbo.report.plot.palette`, the same reader the figures use, so the docs and the manuscript cannot disagree about what a role is; an out-of-range hue is refused here rather than cycled, because a sidebar that quietly reuses a colour reads as two phases sharing one. A hex written directly is passed through, so a one-off stays possible and stays visible.
     """
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     if str(slot).startswith("#"):
         return slot
@@ -170,7 +170,7 @@ def owned(href: str, dirs: list[str]) -> bool:
 def write_css(by_part: dict[str, dict], index_pages: dict[str, str], first_href: str | None) -> None:
     """Emit the phase palette as custom properties plus the sidebar rules for the linked PART headers.
 
-    A chapter heading is a text-only row that ``styles.css`` styles as a bare ``<span class="menu-text">``. The six phases sit one tier below the spine's own heading, so they are styled here instead: smaller, wearing their phase colour and their stage's icon (its Font Awesome glyph from ``tvbo/plot/lifecycle.yaml``, drawn as a mask in the text colour), and without the rule that separates one chapter from the next. Selectors match by href suffix, because Quarto writes the sidebar's paths relative to each page's depth.
+    A chapter heading is a text-only row that ``styles.css`` styles as a bare ``<span class="menu-text">``. The six phases sit one tier below the spine's own heading, so they are styled here instead: smaller, wearing their phase colour and their stage's icon (its Font Awesome glyph from ``tvbo/report/plot/lifecycle.yaml``, drawn as a mask in the text colour), and without the rule that separates one chapter from the next. Selectors match by href suffix, because Quarto writes the sidebar's paths relative to each page's depth.
 
     ``first_href`` is the href of the sidebar's topmost PART header, or ``None`` when that header is text-only; only a linked one needs its rule and gap suppressed here, because ``styles.css`` already does it positionally for the bare-span form.
     """
@@ -228,7 +228,7 @@ def write_css(by_part: dict[str, dict], index_pages: dict[str, str], first_href:
 
 
 def glyph_url(glyph: dict) -> str:
-    """A stage's Font Awesome glyph from ``tvbo/plot/lifecycle.yaml`` as an SVG data URL, for a CSS mask that paints it in the text colour."""
+    """A stage's Font Awesome glyph from ``tvbo/report/plot/lifecycle.yaml`` as an SVG data URL, for a CSS mask that paints it in the text colour."""
     from urllib.parse import quote
 
     svg = f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{glyph['viewbox']}'><path d='{glyph['path']}'/></svg>"

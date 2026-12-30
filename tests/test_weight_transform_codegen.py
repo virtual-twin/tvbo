@@ -9,9 +9,9 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
-from tvbo.templates.tvboptim.utils import weight_transform_codegen
-from tvbo.utils.jax_precision import enable_x64
+from tvbo.common.precision import enable_x64
+from tvbo.generate.backends.tvboptim.graph import weight_transform_codegen
+from tvbo.specify.datamodel import Network
 
 RHS = "log(weight + 1) / max(log(weight + 1))"
 
@@ -92,7 +92,7 @@ def test_rendered_tvboptim_source_inlines_the_transform():
     net, _ = _net_with_transform()
     exp.network = net
 
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     builder = code.split("def create_network", 1)[-1].split("\ndef ", 1)[0]
     assert "jnp.log(1 + weight)" in builder  # transform inlined in the builder
     assert "weights_matrix" not in builder  # not delegated to tvbo runtime
@@ -107,18 +107,21 @@ def test_a_callable_transform_reaches_the_kit():
 
     Hopf_Pareto_ParallelOpt declares `normalized_graph_laplacian` this way. The codegen used to skip any transform without an `equation:`, so with `experiment.py` handing over raw weights the kit integrated the un-normalised SC — wrong numbers, no error.
     """
-    from tvbo.datamodel import Callable as CallableRef
-    from tvbo.datamodel import Function
+    from tvbo.specify.datamodel import Callable as CallableRef
+    from tvbo.specify.datamodel import Function
 
     W = np.array([[0, 2.0, 1.0], [4.0, 0, 3.0], [1.0, 5.0, 0]])
     net = Network.from_matrix(weights=W, lengths=np.zeros_like(W))
     net.transforms = [
-        Function(name="weight", callable=CallableRef(module="tvbo.classes.network", name="normalized_graph_laplacian"))
+        Function(
+            name="weight",
+            callable=CallableRef(module="tvbo.specify.elaboration.weight_transforms", name="normalized_graph_laplacian"),
+        )
     ]
 
     transforms, const_env, _, _ = weight_transform_codegen(net)
     assert len(transforms) == 1
-    assert any(line.startswith("from tvbo.classes.network import") for line in const_env)
+    assert any(line.startswith("from tvbo.specify.elaboration.weight_transforms import") for line in const_env)
     assert np.allclose(_apply_emitted(net, W), np.asarray(net.weights_matrix))
 
 
@@ -127,7 +130,7 @@ def test_equation_parameters_are_substituted_like_the_runtime():
 
     Reading only `Function.arguments` emitted the bare name into the kit, where it is undefined.
     """
-    from tvbo.datamodel import Equation, Function
+    from tvbo.specify.datamodel import Equation, Function
 
     W = np.array([[0, 2.0], [4.0, 0]])
     net = Network.from_matrix(weights=W, lengths=np.zeros_like(W))
@@ -148,7 +151,7 @@ def test_an_undeclared_symbol_fails_at_render_time():
 
 def test_transforms_for_matches_the_length_alias():
     """One selector owns the `length`/`lengths` spelling for runtime and codegen alike."""
-    from tvbo.datamodel import Equation, Function
+    from tvbo.specify.datamodel import Equation, Function
 
     net = Network.from_matrix(weights=np.zeros((2, 2)), lengths=np.zeros((2, 2)))
     net.transforms = [
@@ -216,7 +219,7 @@ def test_a_per_node_vector_is_guarded_by_node_count():
 
     A cohort kit is rendered once from one subject, so an unguarded vector reaches every other subject's connectome at the wrong length.
     """
-    from tvbo.datamodel import Node
+    from tvbo.specify.datamodel import Node
 
     net = Network.from_matrix(weights=np.zeros((3, 3)), lengths=np.zeros((3, 3)))
     net.nodes = [Node(id=i, label=f"n{i}", parameters={"roi_size": {"value": float(i + 1)}}) for i in range(2)]

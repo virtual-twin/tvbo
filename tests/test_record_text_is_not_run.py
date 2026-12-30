@@ -11,11 +11,14 @@ import yaml
 from pydantic import BaseModel
 
 from tvbo import Dynamics, Function, LossFunction, Network, SimulationExperiment, SimulationStudy
-from tvbo.export import registry
-from tvbo.ontology import owl
-from tvbo.parse.text import NotMathematicsError, require_inert, require_writable
-from tvbo.run.study import apply_axis_pins
-from tvbo.templates.tvboptim.utils import kernel_sample_count, resolve_step_expression
+from tvbo.explore.ontology import owl
+from tvbo.generate import formats as registry
+from tvbo.generate.backends.tvboptim.equations import resolve_step_expression
+from tvbo.generate.backends.tvboptim.kernels import kernel_sample_count
+from tvbo.generate.formats import code_in_record
+from tvbo.run.study.pins import apply_axis_pins
+from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
+from tvbo.specify.sources.ontology_text import get_range, read_number
 
 
 @pytest.fixture
@@ -38,18 +41,18 @@ def _variable(state_range):
 
 @pytest.mark.parametrize(("text", "number"), [("3", 3), ("-1.", -1.0), ("pi * 2.0", 2 * np.pi), ("1/4", 0.25)])
 def test_a_number_is_read_as_written_or_from_constant_arithmetic(text, number):
-    read = owl.read_number(text)
+    read = read_number(text)
     assert read == pytest.approx(number) and type(read) is type(number)
 
 
 def test_a_state_range_is_read_as_numbers():
-    assert owl.get_range(_variable("lo=0.0, hi=pi * 2.0")) == pytest.approx((0.0, 2 * np.pi))
+    assert get_range(_variable("lo=0.0, hi=pi * 2.0")) == pytest.approx((0.0, 2 * np.pi))
 
 
 def test_a_state_range_is_never_run(acting):
     text, trace = acting
     with pytest.raises(ValueError, match="not a mathematical expression"):
-        owl.get_range(_variable(text))
+        get_range(_variable(text))
     assert not trace.exists()
 
 
@@ -72,7 +75,7 @@ def _lems_model(value):
 
 def test_a_lems_constant_is_read_and_never_run(acting):
     pytest.importorskip("lems")
-    from tvbo.parse.lems_loader import lems_model_info
+    from tvbo.generate.backends.neuroml.lems_loader import lems_model_info
 
     text, trace = acting
     assert lems_model_info(_lems_model("3.25"))["parameters"]["a"]["value"] == 3.25
@@ -299,7 +302,7 @@ def _experiment(**planted):
     return SimulationExperiment.from_dict({"label": "p", **declared, **collections})
 
 
-CODE_FORMATS = [f.key for f in registry.list_formats() if f.renderer and f.parameter_starts is not None]
+CODE_FORMATS = [f.key for f in registry.list_formats() if f.renderer and f.integrates]
 
 
 @pytest.mark.parametrize("place", ["value", "bound", "state_bound", "coupling", "name", "method"])
@@ -314,8 +317,8 @@ def test_the_check_stands_before_every_way_to_code():
     for write in (
         lambda: registry.render(planted, "tvb"),
         lambda: planted.run("python"),
-        lambda: planted.dynamics.render_code("tvb"),
-        lambda: _experiment(coupling="run(`ls`)").network.coupling["c"].render_code("tvb"),
+        lambda: planted.dynamics.render("tvb"),
+        lambda: _experiment(coupling="run(`ls`)").network.coupling["c"].render("tvb"),
     ):
         with pytest.raises(ValueError, match="not a mathematical expression"):
             write()
@@ -337,13 +340,13 @@ def _function_record(**planted):
 @pytest.mark.parametrize("place", ["argument", "argument_name", "input"])
 def test_a_functions_arguments_and_input_never_act_in_its_code(place):
     with pytest.raises(ValueError, match="is not a mathematical expression"):
-        _function_record(**{place: HOSTILE}).render_code("jax")
+        _function_record(**{place: HOSTILE}).render("jax")
     with pytest.raises(ValueError, match="is not a mathematical expression"):
         _function_record(**{place: HOSTILE}).to_callable("numpy")
 
 
 def test_an_argument_that_is_a_word_is_quoted():
-    assert "mode='same'" in _function_record().render_code("jax")
+    assert 'mode="same"' in _function_record().render("jax")
 
 
 @pytest.mark.parametrize("name", ["nodes", "edges"])
@@ -394,7 +397,7 @@ CITES = {"iri", "bids_dir", "data_file", "path", "unit", "units", "output_variab
 def _with_prose(node, text):
     """*node*, a record, with *text* in every slot that may hold any."""
     if isinstance(node, BaseModel):
-        for slot, quoted in registry._slots(type(node)):
+        for slot, quoted in code_in_record._slots(type(node)):
             value = getattr(node, slot)
             if quoted and slot not in CITES and not isinstance(value, BaseModel) and slot not in SOURCE:
                 setattr(node, slot, [text] if "list[" in str(type(node).model_fields[slot].annotation) else text)
@@ -458,8 +461,8 @@ def test_an_equation_a_parser_reads_computes_with_a_variable_named_like_a_comman
 
 def test_every_function_of_the_array_vocabulary_can_be_called():
     """One named like a Python builtin, such as `any`, is refused unless `MATHEMATICAL_FUNCTIONS` lists it."""
-    for name in registry._equation_functions():
-        require_inert(f"{name}(x)", {"x"}, registry._equation_functions())
+    for name in code_in_record._equation_functions():
+        require_inert(f"{name}(x)", {"x"}, code_in_record._equation_functions())
 
 
 @pytest.mark.parametrize("comparison", ["<=", ">=", "==", "!="])
@@ -647,6 +650,13 @@ def test_an_atlas_and_a_dataset_describe_and_are_not_checked():
     registry.refuse_code_in_record(SimulationExperiment.from_dict({"label": "p", **declared}), "tvb")
 
 
+def test_a_session_names_its_condition_in_words():
+    """The `condition` of a session is no equation, unlike that of an event or a case."""
+    subjects = {"01": {"sessions": {"pre": {"condition": "rest, eyes closed (10 min)"}, "post": {"condition": "rest"}}}}
+    declared = {"dataset": {"dataset_id": "D", "subjects": subjects}}
+    registry.refuse_code_in_record(SimulationExperiment.from_dict({"label": "p", **declared}), "tvboptim")
+
+
 def test_a_function_calls_its_arguments_what_its_caller_defines_and_a_field_equations_operators():
     shaped = Function.from_string("name: shaped\nequation: {rhs: 'kernel(x) + laplacian(x)'}\narguments: {kernel: {}, x: {}}")
     registry.refuse_code_in_record(shaped, "tvboptim")
@@ -676,7 +686,7 @@ def test_an_equation_beside_authored_python_is_checked_where_the_code_is_not_pyt
         registry.refuse_code_in_record(stepped, format)
 
 
-@pytest.mark.parametrize("format", ["tvb", "tvboptim", "julia"])
+@pytest.mark.parametrize("format", ["tvb", "tvboptim", "networkdynamics"])
 def test_the_left_side_of_an_equation_is_notation_and_stands_in_no_code(format):
     noted = _experiment()
     noted.dynamics.state_variables["x"].equation.lhs = r"\dot{x}"
@@ -685,14 +695,14 @@ def test_the_left_side_of_an_equation_is_notation_and_stands_in_no_code(format):
 
 def test_a_loss_calls_the_functions_its_caller_names_and_no_other():
     loss = LossFunction.from_string("{name: loss, equation: {rhs: '1 - fit(x, y)'}}")
-    code = loss.render_code(inner_func_names=["fit"])
+    code = loss.render("jax", inner_func_names=["fit"])
     assert "def loss(x, y):" in code and "1 - fit(x, y)" in code, "a loss that declares no argument takes the names it reads"
     greek = LossFunction.from_string("{name: loss, equation: {rhs: 'fit(σ, x)'}}")
-    assert "def loss(x, σ):" in greek.render_code(inner_func_names=["fit"])
+    assert "def loss(x, σ):" in greek.render("jax", inner_func_names=["fit"])
     with pytest.raises(ValueError, match="calls 'fit'"):
-        loss.render_code()
+        loss.render("jax")
     with pytest.raises(ValueError, match="has no equation.rhs"):
-        LossFunction.from_string("{name: loss}").render_code()
+        LossFunction.from_string("{name: loss}").render("jax")
 
 
 def test_the_type_an_array_is_stored_as_is_not_checked():

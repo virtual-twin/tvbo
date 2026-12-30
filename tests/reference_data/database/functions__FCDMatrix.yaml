@@ -36,4 +36,4 @@ arguments:
     value: 0
 callable:
   name: fcd_matrix
-  module: tvbo.analysis.connectivity_dynamics
+  module: tvbo.run.analysis.connectivity_dynamics

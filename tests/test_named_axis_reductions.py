@@ -10,7 +10,7 @@ import xarray as xr
 pytest.importorskip("jax")
 
 from tests.test_analysis_broadcast_by_name import _evaluated
-from tvbo.codegen import render_expression
+from tvbo.generate.printing.code import render_expression
 
 RUNS = xr.DataArray(
     np.array([[3.0, 1.0, 2.0], [6.0, 5.0, 4.0]]),
@@ -71,7 +71,7 @@ def test_a_name_that_is_no_axis_of_the_operand_is_printed_as_a_variable(fmt, mod
 
 def test_a_misspelt_axis_is_reported_as_an_unbound_name():
     """The name is no axis of the operand, so it is a variable, and one nothing binds is refused by name before code is emitted."""
-    from tvbo.templates.tvboptim.utils import refuse_unbound_equation_names, stage_expression
+    from tvbo.generate.backends.tvboptim.equations import refuse_unbound_equation_names, stage_expression
 
     with pytest.raises(ValueError, match=r"\['nod'\] left unresolved in 'mean\(x, nod\)'"):
         refuse_unbound_equation_names(stage_expression("mean(x, nod)", {"x"}), {"x"}, dims={"x": ("time", "node")})
@@ -82,8 +82,8 @@ def test_a_misspelt_axis_is_reported_as_an_unbound_name():
 
 def test_a_scalar_argument_given_as_the_axis_leaves_the_axes_unknown():
     """A scalar variable is read as the axis only when the code runs, so the axes the reduction leaves cannot be named beforehand."""
-    from tvbo.codegen.dims import expression_dims
-    from tvbo.parse.expression import parse_eq
+    from tvbo.specify.elaboration.axis_rules import expression_dims
+    from tvbo.specify.equations.expression import parse_eq
 
     assert expression_dims(parse_eq("mean(x, k)", parameters=["x", "k"]), {"x": ("time", "node"), "k": ()}) is None
     assert expression_dims(parse_eq("mean(x, node)", parameters=["x"]), {"x": ("time", "node")}) == ("time",)

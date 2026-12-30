@@ -1,8 +1,8 @@
-"""Heterogeneous-network tvboptim adapter (``tvbo.adapters.tvboptim``).
+"""Heterogeneous-network tvboptim adapter (``tvbo.generate.backends.tvboptim.adapter``).
 
 Covers the P1 interoperability path: a network with different dynamics per node is lowered to a tvboptim ``HeterogeneousNetwork`` (nodes partitioned into ``NodeGroup``s, edges collapsed into a ``SignalRoute``) and run in process via ``exp.run("tvboptim")``.
 
-The module runs only where the installed tvboptim ships the engine it exercises; :func:`tests.tvboptim_capabilities.require_heterogeneous_engine` owns that judgement and names in the skip reason whatever is missing, and the names it checks are exactly the ones ``tvbo.adapters.tvboptim`` imports.
+The module runs only where the installed tvboptim ships the engine it exercises; :func:`tests.tvboptim_capabilities.require_heterogeneous_engine` owns that judgement and names in the skip reason whatever is missing, and the names it checks are exactly the ones ``tvbo.generate.backends.tvboptim.adapter`` imports.
 """
 
 import numpy as np
@@ -16,8 +16,8 @@ pytest.importorskip("tvboptim")
 require_heterogeneous_engine()
 
 from tvbo import Dynamics, Network, SimulationExperiment  # noqa: E402
-from tvbo.adapters.tvboptim import (  # noqa: E402
-    is_heterogeneous,
+from tvbo.generate.backends.base import BaseAdapter  # noqa: E402
+from tvbo.generate.backends.tvboptim.adapter import (  # noqa: E402
     to_heterogeneous_network,
     to_tvboptim,
 )
@@ -52,7 +52,7 @@ def test_single_group_equivalence():
         )
     )
     network.dynamics["Decay"] = model
-    assert not is_heterogeneous(SimulationExperiment(network=network))  # one dynamics -> homogeneous
+    assert not BaseAdapter(SimulationExperiment(network=network)).is_heterogeneous()  # one dynamics -> homogeneous
 
     solver = Heun(block_size=100)
     kw = dict(t0=0.0, t1=50.0, dt=0.1)
@@ -126,7 +126,7 @@ def _hetero_experiment():
 def test_adapter_partitions_and_routes():
     """to_heterogeneous_network builds one group per dynamics and one route."""
     exp = _hetero_experiment()
-    assert is_heterogeneous(exp)
+    assert BaseAdapter(exp).is_heterogeneous()
     het = to_heterogeneous_network(exp.network)
     assert set(het.group_names) == {"SlowDriver", "Excitable", "Relaxation"}
     assert het.group_nodes["SlowDriver"] == (0,)
@@ -165,6 +165,15 @@ def test_heterogeneous_run_cuts_the_declared_settle():
     np.testing.assert_allclose(sim.full.values, reference.values, rtol=1e-6, equal_nan=True)
 
 
+@pytest.mark.parametrize("owner", ["explorations", "optimizations", "algorithms", "inferences"])
+def test_heterogeneous_run_refuses_what_it_would_leave_out(owner):
+    exp = _hetero_experiment()
+    member = {"space": [{"parameter": "Relaxation.mu", "explored_values": [1.0, 2.0]}]} if owner == "explorations" else {}
+    setattr(exp, owner, {"rates": member})
+    with pytest.raises(NotImplementedError, match=f"runs no {owner} in-process, and .* declares rates"):
+        exp.run("tvboptim")
+
+
 @pytest.mark.parametrize("method", ["Dopri5", "Tsit5"])
 def test_heterogeneous_run_integrates_by_an_adaptive_method(method):
     """A network of several models integrates by an adaptive method as by a fourth-order one, group by group, on the declared step grid."""
@@ -195,7 +204,7 @@ def test_heterogeneous_run_honours_the_coupling_evaluation(method):
 
 def _two_groups(sigmas=None, noise=None):
     """Two nodes on two models that share the state variables ``x`` and ``y``, coupled through ``x`` alone, so a noise on ``y`` never reaches ``x``; *sigmas* sets each state variable's own amplitude on the first model, *noise* the integration's."""
-    from tvbo.classes.noise import Noise
+    from tvbo.specify.datamodel import Noise
 
     fast, slow = (
         Dynamics.from_string(
@@ -231,7 +240,7 @@ def _two_groups(sigmas=None, noise=None):
 @pytest.mark.parametrize("targets", [["y"], None], ids=["targets-y", "no-targets"])
 def test_an_integration_noise_drives_the_targeted_state_variables_of_every_group(targets):
     """The integration's noise drives in each group the state variables it targets: with ``targets: [y]`` both groups' ``x`` integrates exactly as without noise and ``y`` departs from it; naming no target, both depart."""
-    from tvbo.classes.noise import Noise
+    from tvbo.specify.datamodel import Noise
 
     def run(noise):
         data = _two_groups(noise=noise).run("tvboptim").integration.data
@@ -245,5 +254,5 @@ def test_an_integration_noise_drives_the_targeted_state_variables_of_every_group
 
 def test_a_group_driven_at_different_amplitudes_is_refused():
     """The `AdditiveNoise` of a tvboptim group takes one sigma, so a group whose state variables declare different amplitudes is refused, as the codegen templates refuse it, rather than drive both at one of them."""
-    with pytest.raises(ValueError, match=r"different amplitudes"):
+    with pytest.raises(NotImplementedError, match="NoisePerState, needed by the noise 0.01 on x, 0.02 on y"):
         _two_groups(sigmas={"x": 0.01, "y": 0.02}).run("tvboptim")

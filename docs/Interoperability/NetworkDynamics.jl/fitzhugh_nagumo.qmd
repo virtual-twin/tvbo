@@ -20,13 +20,13 @@ Code(filename="yaml/fitzhugh_nagumo.yaml", language="yaml")
 #| output: asis
 from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/fitzhugh_nagumo.yaml")
-Markdown(exp.generate_report())
+Markdown(exp.report())
 ```
 
 ## Generated Julia Code
 
 ```{python}
-Code(exp.render_code("networkdynamics"), language='julia')
+Code(exp.render("networkdynamics"), language='julia')
 ```
 
 ## Run & Plot

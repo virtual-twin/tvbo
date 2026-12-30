@@ -128,6 +128,8 @@ website:
                         href: 2-specify/Integrators/CrossBackendParity.qmd
                   - text: "Linked experiments in a SimulationStudy"
                     href: 2-specify/SimulationStudies.qmd
+                  - text: "The argument of a study"
+                    href: 2-specify/Arguments.qmd
                   - text: "Fan-out over subjects and phenotypes"
                     href: 2-specify/FanOut.qmd
                   - text: "Writing TVB-O YAML"
@@ -823,75 +825,6 @@ website:
               - section: "API Documentation"
                 href: api/index.qmd
                 contents:
-                  - text: "Log"
-                    href: api/log.qmd
-                  - text: "Multiscale"
-                    href: api/multiscale.qmd
-                  - text: "Platform"
-                    href: api/platform.qmd
-                  - section: "Adapters"
-                    href: api/adapters/index.qmd
-                    contents:
-                      - text: "Base"
-                        href: api/adapters/base.qmd
-                      - text: "BEP034"
-                        href: api/adapters/bep034.qmd
-                      - text: "BIDS"
-                        href: api/adapters/bids.qmd
-                      - text: "BifurcationKit"
-                        href: api/adapters/bifurcationkit.qmd
-                      - text: "Brian2"
-                        href: api/adapters/brian2.qmd
-                      - text: "Bsplot"
-                        href: api/adapters/bsplot.qmd
-                      - text: "Colormaps"
-                        href: api/adapters/colormaps.qmd
-                      - text: "DiffEq"
-                        href: api/adapters/diffeq.qmd
-                      - text: "Figure Workflow"
-                        href: api/adapters/figure_workflow.qmd
-                      - text: "Gillespie"
-                        href: api/adapters/gillespie.qmd
-                      - text: "Julia"
-                        href: api/adapters/julia.qmd
-                      - text: "Julia Model"
-                        href: api/adapters/julia_model.qmd
-                      - text: "ModelingToolkit"
-                        href: api/adapters/modelingtoolkit.qmd
-                      - text: "NetworkDynamics"
-                        href: api/adapters/networkdynamics.qmd
-                      - text: "NeuroML"
-                        href: api/adapters/neuroml.qmd
-                      - text: "NumCont"
-                        href: api/adapters/numcont.qmd
-                      - text: "Observation Sampling"
-                        href: api/adapters/observation_sampling.qmd
-                      - text: "openMINDS"
-                        href: api/adapters/openminds.qmd
-                      - text: "PyRates"
-                        href: api/adapters/pyrates.qmd
-                      - text: "PyRates (Bifurcation)"
-                        href: api/adapters/pyrates_bifurcation.qmd
-                      - text: "TVB"
-                        href: api/adapters/tvb.qmd
-                      - text: "tvboptim"
-                        href: api/adapters/tvboptim.qmd
-                      - section: "Shared small-scale network-lowering core."
-                        href: api/adapters/smallscale/index.qmd
-                        contents:
-                          - text: "Lowering"
-                            href: api/adapters/smallscale/lowering.qmd
-                  - section: "Analysis"
-                    href: api/analysis/index.qmd
-                    contents:
-                      - text: "Bifurcation"
-                        href: api/analysis/bifurcation.qmd
-                      - text: "Linear Response"
-                        href: api/analysis/linear_response.qmd
-                      - text: "Replication"
-                        href: api/analysis/replication.qmd
-                      - text: "Units"
-                        href: api/analysis/units.qmd
                   - section: "API"
                     href: api/api/index.qmd
                     contents:
@@ -903,76 +836,14 @@ website:
                         href: api/api/experiment_api.qmd
                       - text: "Main"
                         href: api/api/main.qmd
+                      - text: "Mcp Server"
+                        href: api/api/mcp_server.qmd
                       - text: "Network Api"
                         href: api/api/network_api.qmd
                       - text: "Ontology Api"
                         href: api/api/ontology_api.qmd
-                  - section: "Hand-written behaviour attached to the generated model classes."
-                    href: api/behaviour/index.qmd
-                    contents:
-                      - text: "Atlas"
-                        href: api/behaviour/atlas.qmd
-                      - text: "Continuation"
-                        href: api/behaviour/continuation.qmd
-                      - text: "Coupling"
-                        href: api/behaviour/coupling.qmd
-                      - text: "Dynamics"
-                        href: api/behaviour/dynamics.qmd
-                      - text: "Dynamics Runtime"
-                        href: api/behaviour/dynamics_runtime.qmd
-                      - text: "Event"
-                        href: api/behaviour/event.qmd
-                      - text: "Function"
-                        href: api/behaviour/function.qmd
-                      - text: "Integrator"
-                        href: api/behaviour/integrator.qmd
-                      - text: "Noise"
-                        href: api/behaviour/noise.qmd
-                      - text: "Observation"
-                        href: api/behaviour/observation.qmd
-                      - text: "Perturbation"
-                        href: api/behaviour/perturbation.qmd
-                      - text: "Phenotype"
-                        href: api/behaviour/phenotype.qmd
-                      - text: "Software"
-                        href: api/behaviour/software.qmd
-                      - text: "Study"
-                        href: api/behaviour/study.qmd
-                  - section: "Classes"
-                    href: api/classes/index.qmd
-                    contents:
-                      - text: "Atlas"
-                        href: api/classes/atlas.qmd
-                      - text: "Continuation"
-                        href: api/classes/continuation.qmd
-                      - text: "Correlated Noise"
-                        href: api/classes/correlated_noise.qmd
-                      - text: "Coupling"
-                        href: api/classes/coupling.qmd
-                      - text: "Dynamics"
-                        href: api/classes/dynamics.qmd
-                      - text: "Equation"
-                        href: api/classes/equation.qmd
-                      - text: "Experiment"
-                        href: api/classes/experiment.qmd
-                      - text: "Function"
-                        href: api/classes/function.qmd
-                      - text: "Network"
-                        href: api/classes/network.qmd
-                      - text: "Noise"
-                        href: api/classes/noise.qmd
-                      - text: "Observation"
-                        href: api/classes/observation.qmd
-                      - text: "Parcellation"
-                        href: api/classes/parcellation.qmd
-                      - text: "Perturbation"
-                        href: api/classes/perturbation.qmd
-                      - text: "Phenotype"
-                        href: api/classes/phenotype.qmd
-                      - text: "Software"
-                        href: api/classes/software.qmd
-                      - text: "Study"
-                        href: api/classes/study.qmd
+                      - text: "Records"
+                        href: api/api/records.qmd
                   - section: "CLI"
                     href: api/cli/index.qmd
                     contents:
@@ -982,6 +853,8 @@ website:
                         href: api/cli/cache.qmd
                       - text: "Config"
                         href: api/cli/config.qmd
+                      - text: "Doctor"
+                        href: api/cli/doctor.qmd
                       - text: "Export"
                         href: api/cli/export.qmd
                       - text: "Figures"
@@ -994,6 +867,10 @@ website:
                         href: api/cli/info.qmd
                       - text: "Install"
                         href: api/cli/install.qmd
+                      - text: "Mcp "
+                        href: api/cli/mcp_.qmd
+                      - text: "Migrate Iris"
+                        href: api/cli/migrate_iris.qmd
                       - text: "Network"
                         href: api/cli/network.qmd
                       - text: "Run"
@@ -1014,214 +891,945 @@ website:
                         href: api/cli/version.qmd
                       - text: "Workflow"
                         href: api/cli/workflow.qmd
-                  - section: "TVB-O Code Generation"
-                    href: api/codegen/index.qmd
+                  - section: "Shared helpers"
+                    href: api/common/index.qmd
                     contents:
-                      - text: "Code"
-                        href: api/codegen/code.qmd
-                      - text: "CUDA"
-                        href: api/codegen/cuda.qmd
-                      - text: "Functions"
-                        href: api/codegen/functions.qmd
-                      - text: "LEMS"
-                        href: api/codegen/lems.qmd
-                      - text: "Prune"
-                        href: api/codegen/prune.qmd
-                      - text: "PyRates"
-                        href: api/codegen/pyrates.qmd
-                      - text: "Reducers"
-                        href: api/codegen/reducers.qmd
-                      - text: "Streaming Reducers"
-                        href: api/codegen/streaming_reducers.qmd
-                      - text: "Style"
-                        href: api/codegen/style.qmd
-                      - text: "Templater"
-                        href: api/codegen/templater.qmd
-                      - text: "Transforms"
-                        href: api/codegen/transforms.qmd
-                  - section: "Data"
-                    href: api/data/index.qmd
+                      - text: "Log"
+                        href: api/common/log.qmd
+                      - text: "Machine"
+                        href: api/common/machine.qmd
+                      - text: "Ordering"
+                        href: api/common/ordering.qmd
+                      - text: "Precision"
+                        href: api/common/precision.qmd
+                      - text: "Templates"
+                        href: api/common/templates.qmd
+                  - section: "Explore"
+                    href: api/explore/index.qmd
                     contents:
-                      - text: "Analysis Io"
-                        href: api/data/analysis_io.qmd
-                      - text: "Connectome Build"
-                        href: api/data/connectome_build.qmd
-                      - text: "Converters"
-                        href: api/data/converters.qmd
-                      - text: "Dataref"
-                        href: api/data/dataref.qmd
-                      - text: "Experiment Result Io"
-                        href: api/data/experiment_result_io.qmd
-                      - text: "Matrix Io"
-                        href: api/data/matrix_io.qmd
-                      - text: "Mesh Fem"
-                        href: api/data/mesh_fem.qmd
-                      - text: "Mesh Io"
-                        href: api/data/mesh_io.qmd
-                      - text: "Network Io"
-                        href: api/data/network_io.qmd
-                      - text: "Param Io"
-                        href: api/data/param_io.qmd
-                      - text: "Provenance"
-                        href: api/data/provenance.qmd
-                      - text: "Registry"
-                        href: api/data/registry.qmd
-                      - text: "Study Manifest"
-                        href: api/data/study_manifest.qmd
-                      - text: "Types"
-                        href: api/data/types.qmd
-                  - section: "Data Model"
-                    href: api/datamodel/index.qmd
-                    contents:
-                      - text: "Dialect"
-                        href: api/datamodel/dialect.qmd
-                      - text: "Dialect Tables"
-                        href: api/datamodel/dialect_tables.qmd
-                      - text: "Pydantic"
-                        href: api/datamodel/pydantic.qmd
-                  - section: "Export"
-                    href: api/export/index.qmd
-                    contents:
-                      - text: "Formats"
-                        href: api/export/formats.qmd
-                      - text: "Registry"
-                        href: api/export/registry.qmd
-                  - section: "Graph Generators"
-                    href: api/graph_generators/index.qmd
-                    contents:
-                      - text: "Catalog"
-                        href: api/graph_generators/catalog.qmd
-                      - text: "Procedural"
-                        href: api/graph_generators/procedural.qmd
-                  - section: "JAX"
-                    href: api/jax/index.qmd
-                    contents:
-                      - text: "Xarray Pytrees"
-                        href: api/jax/xarray_pytrees.qmd
-                  - section: "TVB-O Ontology"
-                    href: api/ontology/index.qmd
-                    contents:
-                      - text: "Config"
-                        href: api/ontology/config.qmd
-                      - text: "Constants"
-                        href: api/ontology/constants.qmd
-                      - text: "DB"
-                        href: api/ontology/db.qmd
-                      - text: "Graph"
-                        href: api/ontology/graph.qmd
-                      - text: "OWL"
-                        href: api/ontology/owl.qmd
-                      - text: "Query"
-                        href: api/ontology/query.qmd
-                      - section: "Atlas"
-                        href: api/ontology/atlas/index.qmd
+                      - text: "Bibliography"
+                        href: api/explore/bibliography.qmd
+                      - text: "Platform"
+                        href: api/explore/platform.qmd
+                      - section: "Database"
+                        href: api/explore/database/index.qmd
                         contents:
-                          - text: "Freesurfer"
-                            href: api/ontology/atlas/freesurfer.qmd
-                      - section: "Semantic Web"
-                        href: api/ontology/semanticweb/index.qmd
+                          - text: "Networks"
+                            href: api/explore/database/networks.qmd
+                      - section: "Ontology"
+                        href: api/explore/ontology/index.qmd
                         contents:
-                          - text: "TVB-GO"
-                            href: api/ontology/semanticweb/tvbgo.qmd
-                  - section: "Parse"
-                    href: api/parse/index.qmd
+                          - text: "Clinical"
+                            href: api/explore/ontology/clinical.qmd
+                          - text: "Graph"
+                            href: api/explore/ontology/graph.qmd
+                          - text: "Grounding"
+                            href: api/explore/ontology/grounding.qmd
+                          - text: "Loading"
+                            href: api/explore/ontology/loading.qmd
+                          - text: "Model Parts"
+                            href: api/explore/ontology/model_parts.qmd
+                          - text: "OWL"
+                            href: api/explore/ontology/owl.qmd
+                          - text: "Query"
+                            href: api/explore/ontology/query.qmd
+                  - section: "Generate"
+                    href: api/generate/index.qmd
                     contents:
-                      - text: "Expression"
-                        href: api/parse/expression.qmd
-                      - text: "Lems Loader"
-                        href: api/parse/lems_loader.qmd
-                      - text: "Symbols"
-                        href: api/parse/symbols.qmd
-                      - text: "System"
-                        href: api/parse/system.qmd
-                  - section: "Plot"
-                    href: api/plot/index.qmd
+                      - text: "Backend Check"
+                        href: api/generate/backend_check.qmd
+                      - text: "Inventory"
+                        href: api/generate/inventory.qmd
+                      - text: "Parts"
+                        href: api/generate/parts.qmd
+                      - section: "Backends"
+                        href: api/generate/backends/index.qmd
+                        contents:
+                          - text: "Base"
+                            href: api/generate/backends/base.qmd
+                          - text: "Continuation"
+                            href: api/generate/backends/continuation.qmd
+                          - section: "AUTO-07p"
+                            href: api/generate/backends/auto7p/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/auto7p/adapter.qmd
+                          - section: "BifurcationKit"
+                            href: api/generate/backends/bifurcationkit/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/bifurcationkit/adapter.qmd
+                          - section: "Brian2"
+                            href: api/generate/backends/brian2/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/brian2/adapter.qmd
+                              - text: "Cells"
+                                href: api/generate/backends/brian2/cells.qmd
+                              - text: "Synapses"
+                                href: api/generate/backends/brian2/synapses.qmd
+                              - text: "Units"
+                                href: api/generate/backends/brian2/units.qmd
+                          - section: "Gillespie"
+                            href: api/generate/backends/gillespie/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/gillespie/adapter.qmd
+                          - section: "JAX"
+                            href: api/generate/backends/jax/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/jax/adapter.qmd
+                          - section: "DifferentialEquations.jl"
+                            href: api/generate/backends/julia/index.qmd
+                            contents:
+                              - text: "DiffEq"
+                                href: api/generate/backends/julia/diffeq.qmd
+                              - text: "Model"
+                                href: api/generate/backends/julia/model.qmd
+                          - section: "ModelingToolkit"
+                            href: api/generate/backends/modelingtoolkit/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/modelingtoolkit/adapter.qmd
+                          - section: "NetworkDynamics"
+                            href: api/generate/backends/networkdynamics/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/networkdynamics/adapter.qmd
+                          - section: "NeuroML and LEMS"
+                            href: api/generate/backends/neuroml/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/neuroml/adapter.qmd
+                              - text: "Cells"
+                                href: api/generate/backends/neuroml/cells.qmd
+                              - text: "Clock"
+                                href: api/generate/backends/neuroml/clock.qmd
+                              - text: "Component Type"
+                                href: api/generate/backends/neuroml/component_type.qmd
+                              - text: "Contracts"
+                                href: api/generate/backends/neuroml/contracts.qmd
+                              - text: "Document"
+                                href: api/generate/backends/neuroml/document.qmd
+                              - text: "Expressions"
+                                href: api/generate/backends/neuroml/expressions.qmd
+                              - text: "Lems Loader"
+                                href: api/generate/backends/neuroml/lems_loader.qmd
+                              - text: "Network"
+                                href: api/generate/backends/neuroml/network.qmd
+                              - text: "Types"
+                                href: api/generate/backends/neuroml/types.qmd
+                          - section: "PDE"
+                            href: api/generate/backends/pde/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/pde/adapter.qmd
+                              - text: "Utils"
+                                href: api/generate/backends/pde/utils.qmd
+                          - section: "PyRates"
+                            href: api/generate/backends/pyrates/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/pyrates/adapter.qmd
+                              - text: "Bifurcation"
+                                href: api/generate/backends/pyrates/bifurcation.qmd
+                              - text: "Circuit"
+                                href: api/generate/backends/pyrates/circuit.qmd
+                              - text: "Reader"
+                                href: api/generate/backends/pyrates/reader.qmd
+                          - section: "RateML"
+                            href: api/generate/backends/rateml/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/rateml/adapter.qmd
+                              - text: "CUDA"
+                                href: api/generate/backends/rateml/cuda.qmd
+                              - text: "Utils"
+                                href: api/generate/backends/rateml/utils.qmd
+                          - section: "TVB"
+                            href: api/generate/backends/tvb/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/tvb/adapter.qmd
+                              - text: "Connectivity"
+                                href: api/generate/backends/tvb/connectivity.qmd
+                              - text: "Monitors"
+                                href: api/generate/backends/tvb/monitors.qmd
+                              - text: "Ranges"
+                                href: api/generate/backends/tvb/ranges.qmd
+                              - text: "Simulator"
+                                href: api/generate/backends/tvb/simulator.qmd
+                          - section: "tvboptim"
+                            href: api/generate/backends/tvboptim/index.qmd
+                            contents:
+                              - text: "Adapter"
+                                href: api/generate/backends/tvboptim/adapter.qmd
+                              - text: "Analyses"
+                                href: api/generate/backends/tvboptim/analyses.qmd
+                              - text: "Axes"
+                                href: api/generate/backends/tvboptim/axes.qmd
+                              - text: "Callbacks"
+                                href: api/generate/backends/tvboptim/callbacks.qmd
+                              - text: "Correlated Noise"
+                                href: api/generate/backends/tvboptim/correlated_noise.qmd
+                              - text: "Couplings"
+                                href: api/generate/backends/tvboptim/couplings.qmd
+                              - text: "Device"
+                                href: api/generate/backends/tvboptim/device.qmd
+                              - text: "Equations"
+                                href: api/generate/backends/tvboptim/equations.qmd
+                              - text: "Explorations"
+                                href: api/generate/backends/tvboptim/explorations.qmd
+                              - text: "Fitting"
+                                href: api/generate/backends/tvboptim/fitting.qmd
+                              - text: "Graph"
+                                href: api/generate/backends/tvboptim/graph.qmd
+                              - text: "Kernels"
+                                href: api/generate/backends/tvboptim/kernels.qmd
+                              - text: "Keypaths"
+                                href: api/generate/backends/tvboptim/keypaths.qmd
+                              - text: "Literals"
+                                href: api/generate/backends/tvboptim/literals.qmd
+                              - text: "Losses"
+                                href: api/generate/backends/tvboptim/losses.qmd
+                              - text: "Monitors"
+                                href: api/generate/backends/tvboptim/monitors.qmd
+                              - text: "Noise"
+                                href: api/generate/backends/tvboptim/noise.qmd
+                              - text: "Observations"
+                                href: api/generate/backends/tvboptim/observations.qmd
+                              - text: "Observer"
+                                href: api/generate/backends/tvboptim/observer.qmd
+                              - text: "Reductions"
+                                href: api/generate/backends/tvboptim/reductions.qmd
+                              - text: "Solver Wrappers"
+                                href: api/generate/backends/tvboptim/solver_wrappers.qmd
+                              - text: "Stages"
+                                href: api/generate/backends/tvboptim/stages.qmd
+                              - text: "Starts"
+                                href: api/generate/backends/tvboptim/starts.qmd
+                              - text: "Stream Bold"
+                                href: api/generate/backends/tvboptim/stream_bold.qmd
+                              - text: "Stream Periods"
+                                href: api/generate/backends/tvboptim/stream_periods.qmd
+                              - text: "Stream Statistics"
+                                href: api/generate/backends/tvboptim/stream_statistics.qmd
+                              - text: "Streaming Reducers"
+                                href: api/generate/backends/tvboptim/streaming_reducers.qmd
+                      - section: "Formats"
+                        href: api/generate/formats/index.qmd
+                        contents:
+                          - text: "Builtin"
+                            href: api/generate/formats/builtin.qmd
+                          - text: "Code In Record"
+                            href: api/generate/formats/code_in_record.qmd
+                          - text: "Registry"
+                            href: api/generate/formats/registry.qmd
+                      - section: "Printing"
+                        href: api/generate/printing/index.qmd
+                        contents:
+                          - text: "Array Calls"
+                            href: api/generate/printing/array_calls.qmd
+                          - text: "Array Names"
+                            href: api/generate/printing/array_names.qmd
+                          - text: "Arrays"
+                            href: api/generate/printing/arrays.qmd
+                          - text: "Code"
+                            href: api/generate/printing/code.qmd
+                          - text: "Expressions"
+                            href: api/generate/printing/expressions.qmd
+                          - text: "Fortran"
+                            href: api/generate/printing/fortran.qmd
+                          - text: "Functions"
+                            href: api/generate/printing/functions.qmd
+                          - text: "Julia"
+                            href: api/generate/printing/julia.qmd
+                          - text: "LEMS"
+                            href: api/generate/printing/lems.qmd
+                          - text: "Prune"
+                            href: api/generate/printing/prune.qmd
+                          - text: "Python"
+                            href: api/generate/printing/python.qmd
+                          - text: "Python Source"
+                            href: api/generate/printing/python_source.qmd
+                          - text: "Reducers"
+                            href: api/generate/printing/reducers.qmd
+                          - text: "Reserved"
+                            href: api/generate/printing/reserved.qmd
+                          - text: "Style"
+                            href: api/generate/printing/style.qmd
+                          - text: "Template Helpers"
+                            href: api/generate/printing/template_helpers.qmd
+                          - text: "Verbatim"
+                            href: api/generate/printing/verbatim.qmd
+                      - section: "Readers"
+                        href: api/generate/readers/index.qmd
+                        contents:
+                          - text: "Expressions"
+                            href: api/generate/readers/expressions.qmd
+                          - text: "Julia"
+                            href: api/generate/readers/julia.qmd
+                          - text: "LEMS"
+                            href: api/generate/readers/lems.qmd
+                          - text: "Python"
+                            href: api/generate/readers/python.qmd
+                  - section: "Report"
                     contents:
-                      - text: "Analysis"
-                        href: api/plot/analysis.qmd
-                      - text: "Animate"
-                        href: api/plot/animate.qmd
-                      - text: "Capture"
-                        href: api/plot/capture.qmd
-                      - text: "Dynamics"
-                        href: api/plot/dynamics.qmd
-                      - text: "Dynamics Layout"
-                        href: api/plot/dynamics_layout.qmd
-                      - text: "Experiment Layout"
-                        href: api/plot/experiment_layout.qmd
-                      - text: "Layout Mosaic"
-                        href: api/plot/layout_mosaic.qmd
-                      - text: "Network"
-                        href: api/plot/network.qmd
-                      - text: "Network Graph"
-                        href: api/plot/network_graph.qmd
-                      - text: "Ontology"
-                        href: api/plot/ontology.qmd
-                      - text: "Palette"
-                        href: api/plot/palette.qmd
-                      - text: "Phase"
-                        href: api/plot/phase.qmd
-                      - text: "Schematic"
-                        href: api/plot/schematic.qmd
-                      - text: "Timeseries"
-                        href: api/plot/timeseries.qmd
-                      - text: "Utils"
-                        href: api/plot/utils.qmd
+                      - section: "Checks"
+                        href: api/report/checks/index.qmd
+                        contents:
+                          - text: "Figures"
+                            href: api/report/checks/figures.qmd
+                          - text: "Study"
+                            href: api/report/checks/study.qmd
+                      - section: "Study report"
+                        href: api/report/document/index.qmd
+                        contents:
+                          - text: "Equations"
+                            href: api/report/document/equations.qmd
+                          - text: "Experiments"
+                            href: api/report/document/experiments.qmd
+                          - text: "Figures"
+                            href: api/report/document/figures.qmd
+                          - text: "Models"
+                            href: api/report/document/models.qmd
+                          - text: "Recorded"
+                            href: api/report/document/recorded.qmd
+                          - text: "Records"
+                            href: api/report/document/records.qmd
+                          - text: "Study Document"
+                            href: api/report/document/study_document.qmd
+                          - text: "Tables"
+                            href: api/report/document/tables.qmd
+                          - text: "Values"
+                            href: api/report/document/values.qmd
+                      - section: "Figures"
+                        href: api/report/figures/index.qmd
+                        contents:
+                          - text: "Blocks"
+                            href: api/report/figures/blocks.qmd
+                          - text: "Captions"
+                            href: api/report/figures/captions.qmd
+                          - text: "Colormaps"
+                            href: api/report/figures/colormaps.qmd
+                          - text: "Containers"
+                            href: api/report/figures/containers.qmd
+                          - text: "Distributions"
+                            href: api/report/figures/distributions.qmd
+                          - text: "Drawers"
+                            href: api/report/figures/drawers.qmd
+                          - text: "Graphs"
+                            href: api/report/figures/graphs.qmd
+                          - text: "Keys"
+                            href: api/report/figures/keys.qmd
+                          - text: "Layers"
+                            href: api/report/figures/layers.qmd
+                          - text: "Limits"
+                            href: api/report/figures/limits.qmd
+                          - text: "Marks"
+                            href: api/report/figures/marks.qmd
+                          - text: "Origins"
+                            href: api/report/figures/origins.qmd
+                          - text: "Panels"
+                            href: api/report/figures/panels.qmd
+                          - text: "Plain"
+                            href: api/report/figures/plain.qmd
+                          - text: "Registry"
+                            href: api/report/figures/registry.qmd
+                          - text: "Render"
+                            href: api/report/figures/render.qmd
+                          - text: "Rows"
+                            href: api/report/figures/rows.qmd
+                          - text: "Script"
+                            href: api/report/figures/script.qmd
+                          - text: "Slots"
+                            href: api/report/figures/slots.qmd
+                          - text: "Surfaces"
+                            href: api/report/figures/surfaces.qmd
+                          - text: "Theme"
+                            href: api/report/figures/theme.qmd
+                      - section: "Plot"
+                        href: api/report/plot/index.qmd
+                        contents:
+                          - text: "Animate"
+                            href: api/report/plot/animate.qmd
+                          - text: "Axis Rule"
+                            href: api/report/plot/axis_rule.qmd
+                          - text: "Backends"
+                            href: api/report/plot/backends.qmd
+                          - text: "Bifurcation"
+                            href: api/report/plot/bifurcation.qmd
+                          - text: "Capture"
+                            href: api/report/plot/capture.qmd
+                          - text: "Dynamics"
+                            href: api/report/plot/dynamics.qmd
+                          - text: "Dynamics Layout"
+                            href: api/report/plot/dynamics_layout.qmd
+                          - text: "Equation Graph"
+                            href: api/report/plot/equation_graph.qmd
+                          - text: "Experiment Layout"
+                            href: api/report/plot/experiment_layout.qmd
+                          - text: "Field"
+                            href: api/report/plot/field.qmd
+                          - text: "Layout Mosaic"
+                            href: api/report/plot/layout_mosaic.qmd
+                          - text: "LEMS"
+                            href: api/report/plot/lems.qmd
+                          - text: "Lifecycle"
+                            href: api/report/plot/lifecycle.qmd
+                          - text: "Network"
+                            href: api/report/plot/network.qmd
+                          - text: "Network Overview"
+                            href: api/report/plot/network_overview.qmd
+                          - text: "Ontology"
+                            href: api/report/plot/ontology.qmd
+                          - text: "Ontology Marks"
+                            href: api/report/plot/ontology_marks.qmd
+                          - text: "Palette"
+                            href: api/report/plot/palette.qmd
+                          - text: "Phase"
+                            href: api/report/plot/phase.qmd
+                          - text: "Portrait"
+                            href: api/report/plot/portrait.qmd
+                          - text: "Portrait Assets"
+                            href: api/report/plot/portrait_assets.qmd
+                          - text: "Schematic"
+                            href: api/report/plot/schematic.qmd
+                          - text: "Timeseries"
+                            href: api/report/plot/timeseries.qmd
+                          - text: "Utils"
+                            href: api/report/plot/utils.qmd
                   - section: "Run"
                     href: api/run/index.qmd
                     contents:
-                      - text: "Backends"
-                        href: api/run/backends.qmd
-                      - text: "Compgraph"
-                        href: api/run/compgraph.qmd
-                      - text: "Graph"
-                        href: api/run/graph.qmd
-                      - text: "Julia"
-                        href: api/run/julia.qmd
-                      - text: "Study"
-                        href: api/run/study.qmd
-                      - text: "Workflow"
-                        href: api/run/workflow.qmd
-                  - section: "Templates"
-                    contents:
-                      - section: "PDE/FEM code-generation templates for TVBO field models."
-                        href: api/templates/pde/index.qmd
+                      - text: "Axes"
+                        href: api/run/axes.qmd
+                      - text: "Cells"
+                        href: api/run/cells.qmd
+                      - text: "Experiment"
+                        href: api/run/experiment.qmd
+                      - text: "Inputs"
+                        href: api/run/inputs.qmd
+                      - text: "Integrate"
+                        href: api/run/integrate.qmd
+                      - text: "Lanes"
+                        href: api/run/lanes.qmd
+                      - text: "Provenance"
+                        href: api/run/provenance.qmd
+                      - text: "Requirements"
+                        href: api/run/requirements.qmd
+                      - text: "Timing"
+                        href: api/run/timing.qmd
+                      - section: "Analysis"
+                        href: api/run/analysis/index.qmd
                         contents:
-                          - text: "Utils"
-                            href: api/templates/pde/utils.qmd
-                      - section: "RateML"
-                        href: api/templates/rateml/index.qmd
+                          - text: "Arguments"
+                            href: api/run/analysis/arguments.qmd
+                          - text: "Connectivity Dynamics"
+                            href: api/run/analysis/connectivity_dynamics.qmd
+                          - text: "Connectome"
+                            href: api/run/analysis/connectome.qmd
+                          - text: "Container"
+                            href: api/run/analysis/container.qmd
+                          - text: "Curves"
+                            href: api/run/analysis/curves.qmd
+                          - text: "Declared"
+                            href: api/run/analysis/declared.qmd
+                          - text: "Digests"
+                            href: api/run/analysis/digests.qmd
+                          - text: "Equations"
+                            href: api/run/analysis/equations.qmd
+                          - text: "Execute"
+                            href: api/run/analysis/execute.qmd
+                          - text: "First Order"
+                            href: api/run/analysis/first_order.qmd
+                          - text: "Lattice"
+                            href: api/run/analysis/lattice.qmd
+                          - text: "Mapping"
+                            href: api/run/analysis/mapping.qmd
+                          - text: "Mesh"
+                            href: api/run/analysis/mesh.qmd
+                          - text: "Order"
+                            href: api/run/analysis/order.qmd
+                          - text: "Procedures"
+                            href: api/run/analysis/procedures.qmd
+                          - text: "Record"
+                            href: api/run/analysis/record.qmd
+                          - text: "Renderers"
+                            href: api/run/analysis/renderers.qmd
+                          - text: "Replication"
+                            href: api/run/analysis/replication.qmd
+                          - text: "Sweeps"
+                            href: api/run/analysis/sweeps.qmd
+                          - text: "Table Import"
+                            href: api/run/analysis/table_import.qmd
+                          - text: "Targets"
+                            href: api/run/analysis/targets.qmd
+                          - section: "Statistics"
+                            href: api/run/analysis/statistics/index.qmd
+                            contents:
+                              - text: "Axes"
+                                href: api/run/analysis/statistics/axes.qmd
+                              - text: "Clusters"
+                                href: api/run/analysis/statistics/clusters.qmd
+                              - text: "Correlations"
+                                href: api/run/analysis/statistics/correlations.qmd
+                              - text: "Discovery"
+                                href: api/run/analysis/statistics/discovery.qmd
+                              - text: "Distributions"
+                                href: api/run/analysis/statistics/distributions.qmd
+                              - text: "Grids"
+                                href: api/run/analysis/statistics/grids.qmd
+                              - text: "Phases"
+                                href: api/run/analysis/statistics/phases.qmd
+                              - text: "Reductions"
+                                href: api/run/analysis/statistics/reductions.qmd
+                      - section: "Results"
+                        href: api/run/results/index.qmd
                         contents:
-                          - text: "Utils"
-                            href: api/templates/rateml/utils.qmd
-                      - section: "tvboptim"
-                        href: api/templates/tvboptim/index.qmd
-                        contents:
-                          - text: "Callbacks"
-                            href: api/templates/tvboptim/callbacks.qmd
+                          - text: "Build"
+                            href: api/run/results/build.qmd
+                          - text: "Container"
+                            href: api/run/results/container.qmd
+                          - text: "Continuation"
+                            href: api/run/results/continuation.qmd
+                          - text: "Experiment"
+                            href: api/run/results/experiment.qmd
+                          - text: "Exploration"
+                            href: api/run/results/exploration.qmd
+                          - text: "Extras"
+                            href: api/run/results/extras.qmd
+                          - text: "Grid"
+                            href: api/run/results/grid.qmd
+                          - text: "I/O"
+                            href: api/run/results/io.qmd
+                          - text: "Labels"
+                            href: api/run/results/labels.qmd
                           - text: "Observations"
-                            href: api/templates/tvboptim/observations.qmd
-                          - text: "Utils"
-                            href: api/templates/tvboptim/utils.qmd
-                  - section: "Utilities"
-                    href: api/utils/index.qmd
+                            href: api/run/results/observations.qmd
+                          - text: "Optimization"
+                            href: api/run/results/optimization.qmd
+                          - text: "Padding"
+                            href: api/run/results/padding.qmd
+                          - text: "Shards"
+                            href: api/run/results/shards.qmd
+                          - text: "Simulation"
+                            href: api/run/results/simulation.qmd
+                          - text: "Spiking"
+                            href: api/run/results/spiking.qmd
+                          - text: "State"
+                            href: api/run/results/state.qmd
+                          - text: "Stimuli"
+                            href: api/run/results/stimuli.qmd
+                          - text: "Study"
+                            href: api/run/results/study.qmd
+                          - text: "Timeseries"
+                            href: api/run/results/timeseries.qmd
+                          - text: "Tuning"
+                            href: api/run/results/tuning.qmd
+                          - text: "TVB"
+                            href: api/run/results/tvb.qmd
+                          - text: "Units"
+                            href: api/run/results/units.qmd
+                          - text: "Xarray Pytrees"
+                            href: api/run/results/xarray_pytrees.qmd
+                      - section: "Runtimes"
+                        href: api/run/runtimes/index.qmd
+                        contents:
+                          - text: "Auto"
+                            href: api/run/runtimes/auto.qmd
+                          - text: "Command"
+                            href: api/run/runtimes/command.qmd
+                          - text: "Driver"
+                            href: api/run/runtimes/driver.qmd
+                          - text: "Environment"
+                            href: api/run/runtimes/environment.qmd
+                          - text: "Julia"
+                            href: api/run/runtimes/julia.qmd
+                          - text: "Juliacall"
+                            href: api/run/runtimes/juliacall.qmd
+                          - text: "LEMS"
+                            href: api/run/runtimes/lems.qmd
+                          - text: "Lems Examples"
+                            href: api/run/runtimes/lems_examples.qmd
+                          - text: "PyRates"
+                            href: api/run/runtimes/pyrates.qmd
+                          - text: "Python"
+                            href: api/run/runtimes/python.qmd
+                      - section: "Study run"
+                        href: api/run/study/index.qmd
+                        contents:
+                          - text: "Analyses"
+                            href: api/run/study/analyses.qmd
+                          - text: "Errors"
+                            href: api/run/study/errors.qmd
+                          - text: "Experiment"
+                            href: api/run/study/experiment.qmd
+                          - text: "Manifest"
+                            href: api/run/study/manifest.qmd
+                          - text: "Options"
+                            href: api/run/study/options.qmd
+                          - text: "Overrides"
+                            href: api/run/study/overrides.qmd
+                          - text: "Pins"
+                            href: api/run/study/pins.qmd
+                          - text: "Recording"
+                            href: api/run/study/recording.qmd
+                          - text: "Run"
+                            href: api/run/study/run.qmd
+                          - text: "Selection"
+                            href: api/run/study/selection.qmd
+                      - section: "Workflow"
+                        href: api/run/workflow/index.qmd
+                        contents:
+                          - text: "Config"
+                            href: api/run/workflow/config.qmd
+                          - text: "Containers"
+                            href: api/run/workflow/containers.qmd
+                          - text: "Engines"
+                            href: api/run/workflow/engines.qmd
+                          - text: "Outputs"
+                            href: api/run/workflow/outputs.qmd
+                          - text: "Placement"
+                            href: api/run/workflow/placement.qmd
+                          - text: "Planner"
+                            href: api/run/workflow/planner.qmd
+                          - text: "Resources"
+                            href: api/run/workflow/resources.qmd
+                          - section: "Kit"
+                            href: api/run/workflow/kit/index.qmd
+                            contents:
+                              - text: "Analyses"
+                                href: api/run/workflow/kit/analyses.qmd
+                              - text: "Code"
+                                href: api/run/workflow/kit/code.qmd
+                              - text: "Figures"
+                                href: api/run/workflow/kit/figures.qmd
+                              - text: "Files"
+                                href: api/run/workflow/kit/files.qmd
+                              - text: "Frozen"
+                                href: api/run/workflow/kit/frozen.qmd
+                              - text: "Launch"
+                                href: api/run/workflow/kit/launch.qmd
+                              - text: "Names"
+                                href: api/run/workflow/kit/names.qmd
+                              - text: "Nextflow"
+                                href: api/run/workflow/kit/nextflow.qmd
+                              - text: "Processes"
+                                href: api/run/workflow/kit/processes.qmd
+                              - text: "Refusals"
+                                href: api/run/workflow/kit/refusals.qmd
+                              - text: "Slurm"
+                                href: api/run/workflow/kit/slurm.qmd
+                              - text: "Snakemake"
+                                href: api/run/workflow/kit/snakemake.qmd
+                              - text: "Study"
+                                href: api/run/workflow/kit/study.qmd
+                              - text: "Written"
+                                href: api/run/workflow/kit/written.qmd
+                  - section: "Share"
+                    href: api/share/index.qmd
                     contents:
-                      - text: "Auto"
-                        href: api/utils/auto.qmd
-                      - text: "Figure Compare"
-                        href: api/utils/figure_compare.qmd
+                      - text: "BEP034"
+                        href: api/share/bep034.qmd
+                      - text: "FHIR"
+                        href: api/share/fhir.qmd
+                      - text: "openMINDS"
+                        href: api/share/openminds.qmd
+                  - section: "Specify"
+                    href: api/specify/index.qmd
+                    contents:
                       - text: "Pytree"
-                        href: api/utils/pytree.qmd
-                      - text: "Report"
-                        href: api/utils/report.qmd
-                      - text: "Source"
-                        href: api/utils/source.qmd
-                      - text: "Study Layout"
-                        href: api/utils/study_layout.qmd
-                      - text: "Units"
-                        href: api/utils/units.qmd
-                      - text: "Yaml Loader"
-                        href: api/utils/yaml_loader.qmd
+                        href: api/specify/pytree.qmd
+                      - text: "Records"
+                        href: api/specify/records.qmd
+                      - section: "Data Model"
+                        href: api/specify/datamodel/index.qmd
+                        contents:
+                          - text: "Dialect"
+                            href: api/specify/datamodel/dialect.qmd
+                          - text: "Dialect Tables"
+                            href: api/specify/datamodel/dialect_tables.qmd
+                          - text: "Pydantic"
+                            href: api/specify/datamodel/pydantic.qmd
+                      - section: "Elaboration"
+                        href: api/specify/elaboration/index.qmd
+                        contents:
+                          - text: "Analyses"
+                            href: api/specify/elaboration/analyses.qmd
+                          - text: "Axis Calls"
+                            href: api/specify/elaboration/axis_calls.qmd
+                          - text: "Axis Labels"
+                            href: api/specify/elaboration/axis_labels.qmd
+                          - text: "Axis Pairing"
+                            href: api/specify/elaboration/axis_pairing.qmd
+                          - text: "Axis Rules"
+                            href: api/specify/elaboration/axis_rules.qmd
+                          - text: "Connections"
+                            href: api/specify/elaboration/connections.qmd
+                          - text: "Continuations"
+                            href: api/specify/elaboration/continuations.qmd
+                          - text: "Coupling"
+                            href: api/specify/elaboration/coupling.qmd
+                          - text: "Distributions"
+                            href: api/specify/elaboration/distributions.qmd
+                          - text: "Elaborate"
+                            href: api/specify/elaboration/elaborate.qmd
+                          - text: "Events"
+                            href: api/specify/elaboration/events.qmd
+                          - text: "Exploration"
+                            href: api/specify/elaboration/exploration.qmd
+                          - text: "Features"
+                            href: api/specify/elaboration/features.qmd
+                          - text: "Integration"
+                            href: api/specify/elaboration/integration.qmd
+                          - text: "Linear Response"
+                            href: api/specify/elaboration/linear_response.qmd
+                          - text: "Multiscale"
+                            href: api/specify/elaboration/multiscale.qmd
+                          - text: "Names"
+                            href: api/specify/elaboration/names.qmd
+                          - text: "Nodes"
+                            href: api/specify/elaboration/nodes.qmd
+                          - text: "Noise"
+                            href: api/specify/elaboration/noise.qmd
+                          - text: "Observation Axes"
+                            href: api/specify/elaboration/observation_axes.qmd
+                          - text: "Observations"
+                            href: api/specify/elaboration/observations.qmd
+                          - text: "Optimization"
+                            href: api/specify/elaboration/optimization.qmd
+                          - text: "Outputs"
+                            href: api/specify/elaboration/outputs.qmd
+                          - text: "Pipeline"
+                            href: api/specify/elaboration/pipeline.qmd
+                          - text: "Populations"
+                            href: api/specify/elaboration/populations.qmd
+                          - text: "References"
+                            href: api/specify/elaboration/references.qmd
+                          - text: "Shapes"
+                            href: api/specify/elaboration/shapes.qmd
+                          - text: "Starts"
+                            href: api/specify/elaboration/starts.qmd
+                          - text: "Stimuli"
+                            href: api/specify/elaboration/stimuli.qmd
+                          - text: "Transforms"
+                            href: api/specify/elaboration/transforms.qmd
+                          - text: "Trials"
+                            href: api/specify/elaboration/trials.qmd
+                          - text: "Values"
+                            href: api/specify/elaboration/values.qmd
+                          - text: "Weight Transforms"
+                            href: api/specify/elaboration/weight_transforms.qmd
+                          - section: "Graph Generators"
+                            href: api/specify/elaboration/generators/index.qmd
+                            contents:
+                              - text: "Catalog"
+                                href: api/specify/elaboration/generators/catalog.qmd
+                              - text: "Procedural"
+                                href: api/specify/elaboration/generators/procedural.qmd
+                      - section: "Equations"
+                        href: api/specify/equations/index.qmd
+                        contents:
+                          - text: "Array Functions"
+                            href: api/specify/equations/array_functions.qmd
+                          - text: "Dependencies"
+                            href: api/specify/equations/dependencies.qmd
+                          - text: "Expression"
+                            href: api/specify/equations/expression.qmd
+                          - text: "Inlining"
+                            href: api/specify/equations/inlining.qmd
+                          - text: "Latex"
+                            href: api/specify/equations/latex.qmd
+                          - text: "Python Syntax"
+                            href: api/specify/equations/python_syntax.qmd
+                          - text: "Symbols"
+                            href: api/specify/equations/symbols.qmd
+                          - text: "System"
+                            href: api/specify/equations/system.qmd
+                          - text: "Text"
+                            href: api/specify/equations/text.qmd
+                      - section: "Methods"
+                        href: api/specify/methods/index.qmd
+                        contents:
+                          - text: "Atlas"
+                            href: api/specify/methods/atlas.qmd
+                          - text: "Continuation"
+                            href: api/specify/methods/continuation.qmd
+                          - text: "Coupling"
+                            href: api/specify/methods/coupling.qmd
+                          - text: "Event"
+                            href: api/specify/methods/event.qmd
+                          - text: "Exploration"
+                            href: api/specify/methods/exploration.qmd
+                          - text: "Figure"
+                            href: api/specify/methods/figure.qmd
+                          - text: "Function"
+                            href: api/specify/methods/function.qmd
+                          - text: "Integrator"
+                            href: api/specify/methods/integrator.qmd
+                          - text: "Noise"
+                            href: api/specify/methods/noise.qmd
+                          - text: "Observation"
+                            href: api/specify/methods/observation.qmd
+                          - text: "Perturbation"
+                            href: api/specify/methods/perturbation.qmd
+                          - text: "Phenotype"
+                            href: api/specify/methods/phenotype.qmd
+                          - text: "Software"
+                            href: api/specify/methods/software.qmd
+                          - text: "Study"
+                            href: api/specify/methods/study.qmd
+                          - section: "Dynamics"
+                            href: api/specify/methods/dynamics/index.qmd
+                            contents:
+                              - text: "Building"
+                                href: api/specify/methods/dynamics/building.qmd
+                              - text: "Symbolic"
+                                href: api/specify/methods/dynamics/symbolic.qmd
+                          - section: "Experiment"
+                            href: api/specify/methods/experiment/index.qmd
+                            contents:
+                              - text: "Dataset"
+                                href: api/specify/methods/experiment/dataset.qmd
+                              - text: "Events"
+                                href: api/specify/methods/experiment/events.qmd
+                              - text: "Observations"
+                                href: api/specify/methods/experiment/observations.qmd
+                              - text: "Opening"
+                                href: api/specify/methods/experiment/opening.qmd
+                              - text: "References"
+                                href: api/specify/methods/experiment/references.qmd
+                          - section: "Network"
+                            href: api/specify/methods/network/index.qmd
+                            contents:
+                              - text: "Atlases"
+                                href: api/specify/methods/network/atlases.qmd
+                              - text: "BIDS"
+                                href: api/specify/methods/network/bids.qmd
+                              - text: "Catalogue"
+                                href: api/specify/methods/network/catalogue.qmd
+                              - text: "Delays"
+                                href: api/specify/methods/network/delays.qmd
+                              - text: "Edges"
+                                href: api/specify/methods/network/edges.qmd
+                              - text: "Generated"
+                                href: api/specify/methods/network/generated.qmd
+                              - text: "Graph"
+                                href: api/specify/methods/network/graph.qmd
+                              - text: "Layers"
+                                href: api/specify/methods/network/layers.qmd
+                              - text: "Nodes"
+                                href: api/specify/methods/network/nodes.qmd
+                              - text: "References"
+                                href: api/specify/methods/network/references.qmd
+                              - text: "Selection"
+                                href: api/specify/methods/network/selection.qmd
+                              - text: "Sources"
+                                href: api/specify/methods/network/sources.qmd
+                              - text: "Transforms"
+                                href: api/specify/methods/network/transforms.qmd
+                              - text: "Trials"
+                                href: api/specify/methods/network/trials.qmd
+                      - section: "Sources"
+                        href: api/specify/sources/index.qmd
+                        contents:
+                          - text: "Arguments"
+                            href: api/specify/sources/arguments.qmd
+                          - text: "Array Formats"
+                            href: api/specify/sources/array_formats.qmd
+                          - text: "Array Stores"
+                            href: api/specify/sources/array_stores.qmd
+                          - text: "Array Transforms"
+                            href: api/specify/sources/array_transforms.qmd
+                          - text: "Audio"
+                            href: api/specify/sources/audio.qmd
+                          - text: "BIDS"
+                            href: api/specify/sources/bids.qmd
+                          - text: "Cells"
+                            href: api/specify/sources/cells.qmd
+                          - text: "Cifti Arrays"
+                            href: api/specify/sources/cifti_arrays.qmd
+                          - text: "Code Source"
+                            href: api/specify/sources/code_source.qmd
+                          - text: "Cohort"
+                            href: api/specify/sources/cohort.qmd
+                          - text: "Companion Store"
+                            href: api/specify/sources/companion_store.qmd
+                          - text: "Containers"
+                            href: api/specify/sources/containers.qmd
+                          - text: "Converters"
+                            href: api/specify/sources/converters.qmd
+                          - text: "Csv Arrays"
+                            href: api/specify/sources/csv_arrays.qmd
+                          - text: "Dataref"
+                            href: api/specify/sources/dataref.qmd
+                          - text: "Files"
+                            href: api/specify/sources/files.qmd
+                          - text: "Iri Migration"
+                            href: api/specify/sources/iri_migration.qmd
+                          - text: "Labelled"
+                            href: api/specify/sources/labelled.qmd
+                          - text: "Machines"
+                            href: api/specify/sources/machines.qmd
+                          - text: "Matrix Io"
+                            href: api/specify/sources/matrix_io.qmd
+                          - text: "Mesh Fem"
+                            href: api/specify/sources/mesh_fem.qmd
+                          - text: "Mesh Io"
+                            href: api/specify/sources/mesh_io.qmd
+                          - text: "MRtrix"
+                            href: api/specify/sources/mrtrix.qmd
+                          - text: "Network Arrays"
+                            href: api/specify/sources/network_arrays.qmd
+                          - text: "Network Io"
+                            href: api/specify/sources/network_io.qmd
+                          - text: "Network Sidecar"
+                            href: api/specify/sources/network_sidecar.qmd
+                          - text: "Node Order"
+                            href: api/specify/sources/node_order.qmd
+                          - text: "Ontology"
+                            href: api/specify/sources/ontology.qmd
+                          - text: "Ontology Curation"
+                            href: api/specify/sources/ontology_curation.qmd
+                          - text: "Ontology Text"
+                            href: api/specify/sources/ontology_text.qmd
+                          - text: "Origin"
+                            href: api/specify/sources/origin.qmd
+                          - text: "Param Io"
+                            href: api/specify/sources/param_io.qmd
+                          - text: "Participants Table"
+                            href: api/specify/sources/participants_table.qmd
+                          - text: "Phenotype Io"
+                            href: api/specify/sources/phenotype_io.qmd
+                          - text: "Quantities"
+                            href: api/specify/sources/quantities.qmd
+                          - text: "References"
+                            href: api/specify/sources/references.qmd
+                          - text: "Result Records"
+                            href: api/specify/sources/result_records.qmd
+                          - text: "Selection"
+                            href: api/specify/sources/selection.qmd
+                          - text: "Staged Saving"
+                            href: api/specify/sources/staged_saving.qmd
+                          - text: "Study Layout"
+                            href: api/specify/sources/study_layout.qmd
+                          - text: "Table Files"
+                            href: api/specify/sources/table_files.qmd
+                          - text: "Yaml Loader"
+                            href: api/specify/sources/yaml_loader.qmd
+                      - section: "Units"
+                        href: api/specify/units/index.qmd
+                        contents:
+                          - text: "Check"
+                            href: api/specify/units/check.qmd
+                          - text: "Declared"
+                            href: api/specify/units/declared.qmd
+                          - text: "Names"
+                            href: api/specify/units/names.qmd
+                          - text: "Spellings"
+                            href: api/specify/units/spellings.qmd
 # END:api-autogen
               - text: "DEVELOPER"
               - text: "Contributing"

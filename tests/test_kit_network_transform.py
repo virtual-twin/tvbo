@@ -1,6 +1,6 @@
 """A weight transform whose callable takes `network` runs in a rendered tvboptim script, in a kit and in a lanes run, as it runs in process.
 
-The runtime calls such a callable with the network it transforms (`Network._apply_transform`). The generated `create_network` takes that network as `transform_network`, and every caller of the module hands it over (`tvbo.adapters.tvboptim.handed_network`, read by `SimulationExperiment.run` and `tvbo.run.lanes.build_network`), so a frozen script calls the callable with the network the runtime would: the same nodes, labels and layers. The callable here reads all three. Run on its own, the script has no network to hand over and says which run does. A renamed copy of the callable keys the tests on nothing by name.
+The runtime calls such a callable with the network it transforms (`Network._apply_transform`). The generated `create_network` takes that network as `transform_network`, and every caller of the module hands it over (`tvbo.run.inputs.handed`), so a frozen script calls the callable with the network the runtime would: the same nodes, labels and layers. The callable here reads all three. Run on its own, the script has no network to hand over and says which run does. A renamed copy of the callable keys the tests on nothing by name.
 """
 
 import re
@@ -93,7 +93,7 @@ def experiment(request, tmp_path, monkeypatch):
 
 def _script_weights(experiment) -> np.ndarray:
     """The weights the network of the rendered script integrates, the script run as `tvbo run --rendered` runs a frozen one."""
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     result = experiment.run(format="tvboptim", rendered_code=code)
     return np.asarray(result.network.graph.weights)
 
@@ -122,7 +122,7 @@ def test_a_lanes_run_hands_the_callable_the_network_of_its_experiment(experiment
 
 
 def test_the_script_run_on_its_own_names_the_run_that_hands_it_the_network(experiment, tmp_path):
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     said = re.escape(
         "this script's weight transform reads the network; run it through `tvbo run`, which hands it the frozen network"
     )

@@ -4,6 +4,7 @@ parameters:
     name: k
     value: 0.971635
     description: Nonlinearity parameter controlling torus breakup.
+time_unit: dimensionless
 description: 'Chirikov standard map (area-preserving map on the 2-torus). At k≈0.971635
   the golden
 

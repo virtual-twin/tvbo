@@ -18,7 +18,7 @@ from tvbo import SimulationExperiment
 from .test_initial_state_distribution import ONE_VARIABLE
 
 NOISE = {"parameters": {"sigma": {"value": 0.01}}}
-RECIPE = "tvbo/database/experiments/RateML_ReducedWongWang.yaml"
+RECIPE = "tvbo/explore/database/experiments/RateML_ReducedWongWang.yaml"
 
 
 def _noisy_kernel(seed):
@@ -27,7 +27,7 @@ def _noisy_kernel(seed):
     del spec["network"]
     spec["execution"] = {"random_seed": seed}
     spec["integration"]["noise"] = NOISE
-    return SimulationExperiment(**spec).render_code("cuda")
+    return SimulationExperiment(**spec).render("cuda")
 
 
 def test_every_work_item_draws_from_the_run_seed():
@@ -54,7 +54,7 @@ def _gpu():
 
 def _noisy_run(seed):
     """The time average the curated RateML recipe's kernel returns with additive noise, on *seed*."""
-    from tvbo.codegen.cuda import run_cuda
+    from tvbo.generate.backends.rateml.cuda import run_cuda
 
     spec = yaml.safe_load(Path(RECIPE).read_text())
     spec["integration"]["noise"] = NOISE

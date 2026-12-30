@@ -1,0 +1,5 @@
+- The Methods section of a study report describes each recorded quantity once, with the experiments that record it, and no longer repeats a description that several experiments share.
+- The Methods section says how long a run is measured and how much at its start is left out, gives times of a second or more in seconds, and states the noise a run integrates, the parameters of its coupling and its delays or conduction speed.
+- A study report prints a coupling as its full equation only; the split into its parts stays in the report of a single coupling.
+- A small number in a report keeps at least three significant digits.
+- A sweep over a parameter of an external input is described by the parameter's description, once where several inputs share it, and a distribution is given with its parameters.

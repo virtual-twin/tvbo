@@ -7,14 +7,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
 import tvbo
 from tests.test_provenance_records import STUDY
-from tvbo.data import provenance
-from tvbo.run import study as study_run
-from tvbo.utils.study_layout import study_path
+from tvbo.run import provenance
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.options import RunOptions, results_root
+from tvbo.run.study.run import run_study
+from tvbo.specify.sources.study_layout import study_path
 
 
 def _write_demo(root: Path) -> Path:
@@ -104,8 +107,8 @@ def test_a_refusal_is_an_exception_not_an_exit(tmp_path):
     """The library never exits the process; `tvbo run` turns this exception into its error line and exit code."""
     spec = _write_demo(tmp_path / "demo")
     study = tvbo.SimulationStudy.from_file(str(spec))
-    with pytest.raises(study_run.StudyRunError, match="No experiment"):
-        study_run.run_study(study, str(spec), experiment="99")
+    with pytest.raises(StudyRunError, match="no experiment named '99'. Known: 3"):
+        run_study(study, str(spec), experiment="99")
 
 
 @pytest.mark.parametrize(
@@ -114,12 +117,12 @@ def test_a_refusal_is_an_exception_not_an_exit(tmp_path):
 def test_a_run_without_analyses_runs_only_what_its_experiments_read(tmp_path, monkeypatch, analyses, stages):
     """`analyses=False` (`tvbo run --no-analyses`) runs the experiments with the analyses they read, skips the after-stage and the figures, and names what it left stale, as a run narrowed by `--experiment` does."""
     ran = []
-    monkeypatch.setattr(study_run, "run_experiment", lambda *args, **kwargs: ran.append("experiment"))
-    monkeypatch.setattr(study_run, "_run_study_analyses", lambda *args, stage, **kwargs: ran.append(stage) or True)
-    monkeypatch.setattr(study_run, "render_study_figures", lambda *args, **kwargs: ran.append("figures"))
-    monkeypatch.setattr(study_run, "warn_stale_analyses", lambda *args, **kwargs: ran.append("stale"))
+    monkeypatch.setattr("tvbo.run.study.run.run_experiment", lambda *args, **kwargs: ran.append("experiment"))
+    monkeypatch.setattr("tvbo.run.study.run.run_study_analyses", lambda *args, stage, **kwargs: ran.append(stage) or True)
+    monkeypatch.setattr("tvbo.report.figures.render.render_study_figures", lambda *args, **kwargs: ran.append("figures"))
+    monkeypatch.setattr("tvbo.run.study.run.warn_stale_analyses", lambda *args, **kwargs: ran.append("stale"))
     spec = _write_demo(tmp_path / "demo")
-    study_run.run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), analyses=analyses)
+    run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), analyses=analyses)
     assert ran == stages
 
 
@@ -131,31 +134,49 @@ def test_a_limited_study_run_keeps_its_analyses_and_figures_in_the_sample(tmp_pa
         seen[stage] = root
         return True
 
-    monkeypatch.setattr(study_run, "run_experiment", lambda *args, **kwargs: None)
-    monkeypatch.setattr(study_run, "_run_study_analyses", analyses)
-    monkeypatch.setattr(study_run, "render_study_figures", lambda *args, sample=None, **kwargs: seen.update(figures=sample))
+    monkeypatch.setattr("tvbo.run.study.run.run_experiment", lambda *args, **kwargs: None)
+    monkeypatch.setattr("tvbo.run.study.run.run_study_analyses", analyses)
+    monkeypatch.setattr(
+        "tvbo.report.figures.render.render_study_figures", lambda *args, sample=None, **kwargs: seen.update(figures=sample)
+    )
     spec = _write_demo(tmp_path / "demo")
-    study_run.run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), options=study_run.RunOptions(limit=2))
-    sample = study_run.results_root(str(spec), None, sample=2)
+    run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), options=RunOptions(limit=2))
+    sample = results_root(str(spec), None, sample=2)
     assert seen == {"before": sample, "after": sample, "figures": sample}
 
 
 @pytest.mark.parametrize(("results_from", "reads"), [(None, True), ("elsewhere", False)])
 def test_a_limited_study_run_declares_what_its_sample_produces(tmp_path, monkeypatch, results_from, reads):
     """A `--limit` run of one experiment reads that experiment from its sample and everything else from the whole run; `--results-root` names where to read instead."""
-    from tvbo.data import dataref
+    from tvbo.specify.sources.containers import _SAMPLE
 
     seen = []
-    monkeypatch.setattr(study_run, "run_experiment", lambda *args, **kwargs: seen.append(dataref._SAMPLE.get()))
+    monkeypatch.setattr("tvbo.run.study.run.run_experiment", lambda *args, **kwargs: seen.append(_SAMPLE.get()))
     spec = _write_demo(tmp_path / "demo")
-    options = study_run.RunOptions(limit=2, results_root=results_from and tmp_path / results_from)
-    study_run.run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), options=options, experiment="3")
+    options = RunOptions(limit=2, results_root=results_from and tmp_path / results_from)
+    run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), options=options, experiment="3")
     (sample,) = seen
     if not reads:
         assert sample is None
         return
     assert sample.experiments == {"3"} and sample.analyses == frozenset()
     assert (sample.own, sample.whole) == (
-        study_run.results_root(str(spec), None, sample=2),
-        study_run.results_root(str(spec), None),
+        results_root(str(spec), None, sample=2),
+        results_root(str(spec), None),
     )
+
+
+def test_an_experiment_taken_from_a_study_runs_as_the_study_runs_it(tmp_path):
+    """`study.experiments` holds each experiment with what it runs from: its curated model, its source file and its study."""
+    spec = _write_demo(tmp_path / "demo")
+    curated = "    dynamics: {iri: tvbo:Generic2dOscillator}\n"
+    text = spec.read_text(encoding="utf-8")
+    model = text[text.index("    dynamics:\n") : text.index("    network:\n")]
+    spec.write_text(text.replace(model, curated).replace("theta", "V"), encoding="utf-8")
+    study = tvbo.SimulationStudy.from_file(str(spec))
+    (record,), whole = study.experiments, study.get_experiment(3)
+    assert Path(record._source_file) == spec.resolve()
+    stated = record.model_dump()
+    np.testing.assert_array_equal(np.asarray(record.run().integration.data), np.asarray(whole.run().integration.data))
+    record.elaborate()
+    assert record.model_dump() == stated, "using an experiment changed the study"

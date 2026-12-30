@@ -8,6 +8,7 @@ Sub-tree of validators for TVB-O YAML and adjacent standards (BIDS, SED-ML, COMB
 
 ```text
 tvbo validate schema PATH [--class TARGET_CLASS]
+tvbo validate argument PATH
 tvbo validate bids   PATH
 tvbo validate sedml  PATH
 tvbo validate omex   PATH
@@ -28,6 +29,14 @@ tvbo validate schema ./model.yaml --class Dynamics
 ```
 
 Exit code `0` = valid. Non-zero with one line per issue otherwise.
+
+## `validate argument` — argument of a publication
+
+Checks a `ScientificArgument`: that every identifier it names exists, that nothing follows from itself, that a premise has its source and a claim its evidence, that every objection has ended, and that its formulas use declared symbols. [The argument of a study](../2-specify/Arguments.qmd) describes the file.
+
+```bash
+tvbo validate argument ./spec/desc-main_argument.yaml
+```
 
 ## `validate bids` — BIDS dataset
 

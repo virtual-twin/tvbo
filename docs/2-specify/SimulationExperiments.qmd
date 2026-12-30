@@ -108,7 +108,7 @@ A key repeated twice in the same mapping is an error, not a last-one-wins overri
 
 | Method | Source |
 |---|---|
-| `SimulationExperiment.from_db(name)` | built-in `tvbo/database/studies/*.yaml` |
+| `SimulationExperiment.from_db(name)` | built-in `tvbo/explore/database/studies/*.yaml` |
 | `SimulationExperiment.from_file(path)` | local YAML file |
 | `SimulationExperiment.from_string(yaml)` | inline YAML string |
 | `SimulationExperiment.from_pyrates(path)` | PyRates YAML |
@@ -166,13 +166,13 @@ CLI invocation, and how sweeps are placed — is on **[Run on a backend](../4-ru
 
 ## Configuration & Lifecycle
 
-Most users never need to call `configure()` directly, because `run()` does it. It performs auto-fixes such as disabling delay logic when the connectome has no path lengths or conduction speed is infinite.
+Most users never need to call `elaborate()` directly, because every render, run, report and save reads the elaborated experiment. `exp` holds what the recipe says, as written; `elaborate()` returns a new experiment with what it leaves implicit stated: the expressions the ontology gives the coupling function a coupling names, its default post-expression and the states it reads, the helper functions a curated observation model ships, the integrator's update step, and the delay flags switched off when the connectome has no path lengths or the conduction speed is infinite. `exp` itself is left as it was, so a field filled this way is read from `exp.elaborate()`.
 
 ```python
-exp.configure()         # idempotent, called by run()
+exp.elaborate()         # a new record; every render and run reads it
 exp.collect_initial_conditions()   # build a TimeSeries of initial states
 exp.collect_state()                 # snapshot of dynamics + parameters
-exp.add_stimulus(stim)              # attach a Stimulus or ontology term
+exp.add_stimulus(stim)              # attach a Stimulus or ontology term, which TVB runs; every other backend runs stimulus events
 ```
 
 
@@ -181,7 +181,7 @@ exp.add_stimulus(stim)              # attach a Stimulus or ontology term
 You can render the simulator code without executing it (useful for debugging or for using the kernel outside TVBO):
 
 ```{python}
-print(exp.render_code("jax")[:600])
+print(exp.render("jax")[:600])
 ```
 
 See [Code Generation & Export](../3-generate/CodeGeneration.qmd) for the full list of supported targets.
@@ -193,8 +193,8 @@ See [Code Generation & Export](../3-generate/CodeGeneration.qmd) for the full li
 |---|---|
 | Round-trippable YAML | `exp.to_yaml("path.yaml")` |
 | openMINDS graph of its recorded runs | `exp.to_openminds("experiment.jsonld")` |
-| LEMS / NeuroML | `NeuroMLAdapter(exp).render_code()` |
-| Standalone code file | `exp.save_code("out/", file_name="kernel.py")` |
+| The program of a tool, or its file | `exp.render("tvboptim")`, `exp.render("lems")` |
+| That program as a file | `exp.save("kernel.py", format="tvboptim")` |
 | Markdown / HTML report | `exp.report(format="markdown")` |
 
 For exporting **simulation results** (time series, observations, metadata) in BIDS layout, see [Working with Results → BIDS Export](../4-run/Results.qmd#exporting-results).

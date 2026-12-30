@@ -150,6 +150,7 @@ parameters:
       log_scale: false
     description: A time-scale hierarchy can be introduced for the state         variables
       :math:`V` and :math:`W`
+time_unit: ms
 description: The Generic 2-Dimensional Oscillator (G2D) is a phenomenological, coupled,
   nonlinear two-dimensional (i.e., two state-variables ('V', 'W')) oscillatory, neural
   mass model. The G2D is a generalization of the well-known FitzHugh-Nagumo model
@@ -162,11 +163,9 @@ references:
 coupling_inputs:
   c_glob:
     name: c_glob
-    dimension: 1
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   V:

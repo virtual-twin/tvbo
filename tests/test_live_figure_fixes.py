@@ -18,8 +18,12 @@ bsplot = pytest.importorskip("bsplot")
 
 from tests.test_figure_codegen import TAHER_BASE, _cartesian_figure, _three_node_network
 from tests.test_surface_missing_color import _drawn
-from tvbo.adapters import bsplot as adapter
-from tvbo.data.dataref import CELLS_WITHOUT, HOLDS, select_labeled
+from tvbo.report.figures import surfaces
+from tvbo.report.figures.graphs import network_panel
+from tvbo.report.figures.script import render_code
+from tvbo.report.figures.surfaces import _surface_atlas, _surface_parcellation
+from tvbo.specify.sources.labelled import CELLS_WITHOUT, HOLDS
+from tvbo.specify.sources.selection import select_labeled
 
 
 def test_a_surface_panel_draws_at_its_declared_opacity(monkeypatch):
@@ -31,9 +35,9 @@ def test_a_surface_panel_draws_at_its_declared_opacity(monkeypatch):
 def _parcellation(monkeypatch, keys, hemi):
     """`_surface_parcellation` over a surface atlas carrying `unknown`, `x` and `y` on each side, joined to atlas entities keyed by *keys*."""
     monkeypatch.setattr(bsplot, "load_atlas_labels", lambda **kw: (np.array([0, 1, 1, 2]), ["unknown", "x", "y"]))
-    monkeypatch.setattr(adapter, "_atlas_crosswalk", lambda atlas, base_dir: ({key: key for key in keys}, {}))
-    monkeypatch.setattr(adapter, "_surface_atlas", inspect.unwrap(adapter._surface_atlas))
-    return adapter._surface_parcellation.__wrapped__("tvbo:atlases/Test", ".", "Desikan2006", "fsaverage", "164k", hemi)
+    monkeypatch.setattr(surfaces, "_atlas_crosswalk", lambda atlas, base_dir: ({key: key for key in keys}, {}))
+    monkeypatch.setattr(surfaces, "_surface_atlas", inspect.unwrap(_surface_atlas))
+    return _surface_parcellation.__wrapped__("tvbo:atlases/Test", ".", "Desikan2006", "fsaverage", "164k", hemi)
 
 
 def test_a_parcel_answers_to_each_spelling_of_its_name(monkeypatch):
@@ -60,7 +64,7 @@ def test_edge_color_weight_shades_each_connection_by_its_weight(tmp_path, monkey
     monkeypatch.setattr(surface_graph, "plot_network_on_surface", lambda G, **kw: drawn.update(G=G, **kw))
     opts = {"network": str(_three_node_network(tmp_path / "net.yaml")), "edge_percentile": 0.0, "edge_color": "weight"}
     fig, ax = plt.subplots()
-    adapter.network_panel(fig, ax, {"opts": opts, "layers": [], "base_dir": str(tmp_path)})
+    network_panel(fig, ax, {"opts": opts, "layers": [], "base_dir": str(tmp_path)})
     plt.close(fig)
     assert drawn["edge_color"] == "auto" and drawn["edge_data_key"] == "weight"
     assert isinstance(drawn["edge_cmap"], Colormap) and drawn["edge_vmin"] == 0.0
@@ -71,7 +75,7 @@ def test_edge_color_weight_shades_each_connection_by_its_weight(tmp_path, monkey
 def emitted():
     """The namespace of a rendered figure script, executed."""
     ns: dict = {}
-    exec(compile(adapter.render_code(_cartesian_figure(), TAHER_BASE, "out.png"), "<figure>", "exec"), ns)
+    exec(compile(render_code(_cartesian_figure(), TAHER_BASE, "out.png"), "<figure>", "exec"), ns)
     return ns
 
 

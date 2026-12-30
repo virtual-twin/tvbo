@@ -1,7 +1,8 @@
-"""Test importing a minimal Dynamics into the ontology via ontology.import_model."""
+"""Test importing a minimal Dynamics into the ontology via `import_model`."""
 
-from tvbo.datamodel import tvbo_datamodel as dm
-from tvbo.ontology import owl as ontology
+from tvbo.explore.ontology.loading import onto
+from tvbo.specify import datamodel as dm
+from tvbo.specify.sources.ontology_curation import import_model
 
 
 def test_import_minimal_dynamics_into_ontology():
@@ -19,8 +20,8 @@ def test_import_minimal_dynamics_into_ontology():
         parameters={"a": param_a},
     )
 
-    oc = ontology.import_model(dyn, model_name="ToyModel")
+    oc = import_model(dyn, model_name="ToyModel")
     assert oc is not None
 
-    oc2 = ontology.onto.search_one(label="ToyModel")
+    oc2 = onto.search_one(label="ToyModel")
     assert oc2 is not None, "Imported class should be found in ontology by label"

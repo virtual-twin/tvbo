@@ -1,0 +1,115 @@
+title: Replication report
+sections:
+- title: Summary
+  level: 1
+  blocks:
+  - kind: prose
+    anchor: original
+    prompt: 'What did the original study ask, and how did it go about it? A reader
+      who does not know the paper or its field has to follow: say what each term means,
+      and cite the earlier work the question, the model or a finding comes from.'
+    length: four or five sentences
+  - kind: replication
+    shows: procedure
+  - kind: replication
+    shows: verdicts
+  - kind: replication
+    shows: difficulties
+  - kind: prose
+    anchor: conclusion
+    prompt: 'What does the reader take away: what of the paper holds, what does not,
+      and what has to be known to rebuild it?'
+    length: three or four sentences
+- title: Introduction
+  level: 1
+  blocks:
+  - kind: replication
+    shows: framework
+  - kind: prose
+    anchor: background
+    prompt: What was known before the original study, and why does its question matter?
+      Cite what is stated.
+    length: one or two paragraphs
+- title: The claims of the original
+  level: 2
+  blocks:
+  - kind: replication
+    shows: claims
+- title: Methods
+  level: 1
+- title: Data
+  level: 2
+  blocks:
+  - kind: replication
+    shows: data
+- title: Model
+  level: 2
+  blocks:
+  - kind: replication
+    shows: models
+- title: Experiments
+  level: 2
+  blocks:
+  - kind: replication
+    shows: experiments
+- title: Tests and verdicts
+  level: 2
+  blocks:
+  - kind: replication
+    shows: terms
+  - kind: replication
+    shows: assessment
+- title: Specification and software
+  level: 2
+  blocks:
+  - kind: replication
+    shows: software
+- title: Results
+  level: 1
+- title: Overview
+  level: 2
+  blocks:
+  - kind: replication
+    shows: overview
+- title: Divergences
+  level: 2
+  blocks:
+  - kind: replication
+    shows: divergences
+  - kind: replication
+    shows: chapters
+- title: Discussion
+  level: 1
+  blocks:
+  - kind: prose
+    anchor: synthesis
+    prompt: 'What does the replication show as a whole: what holds, for what reason,
+      and what does not?'
+    length: two or three paragraphs
+- title: Limits
+  level: 2
+  blocks:
+  - kind: replication
+    shows: limits
+- title: Findings about the original
+  level: 2
+  blocks:
+  - kind: replication
+    shows: findings
+- title: Supplement
+  level: 1
+- title: All divergences
+  level: 2
+  blocks:
+  - kind: replication
+    shows: register
+- title: Further experiments
+  level: 2
+  blocks:
+  - kind: replication
+    shows: further_experiments
+- title: Further figures
+  level: 2
+  blocks:
+  - kind: replication
+    shows: further_figures

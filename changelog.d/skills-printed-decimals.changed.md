@@ -1,0 +1,1 @@
+- **The writing-reports and replicating-studies skills compare with a paper at the decimals it prints.** A result of 0.413 where the paper prints 0.41 is reported as the printed value, in the report, in criteria and in messages to the user; a difference or an allowance is named only where the rounded numbers differ.

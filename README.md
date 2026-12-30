@@ -20,12 +20,12 @@ Each step is one chapter of the [documentation](https://virtual-twin.github.io/t
 <details>
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/virtual-twin/tvbo/main/docs/0-SimulationStudyLifecycle/assets/stage-explore-dark.svg"><img src="https://raw.githubusercontent.com/virtual-twin/tvbo/main/docs/0-SimulationStudyLifecycle/assets/stage-explore-light.svg" alt="" width="20" height="20" align="top"></picture> <b>Explore: find what is curated</b></summary>
 
-Models, connectomes, coupling functions and published studies ship with the package, each under an IRI a specification can point at. Browse them at [tvbo.charite.de](https://tvbo.charite.de), in the [model browser](https://virtual-twin.github.io/tvbo/browser), or from Python with `Dynamics.from_db(...)`. [More on exploring](https://virtual-twin.github.io/tvbo/1-explore/).
+Models, connectomes, coupling functions and published studies ship with the package, each under an IRI a specification can point at. Browse them in the [model browser](https://tvbo.charite.de/tvbo/kg) of the platform, or from Python with `Dynamics.from_db(...)`. [More on exploring](https://virtual-twin.github.io/tvbo/1-explore/).
 
 | Class | Curated records |
 |---|--:|
 | `Dynamics` | 112 |
-| `Network` | 56 |
+| `Network` | 53 |
 | `Coupling` | 9 |
 | `SimulationStudy` | 135 |
 
@@ -79,7 +79,7 @@ study = SimulationStudy.from_file("docs/examples/first-simulation/study.yaml")
 The specification compiles to readable code for each backend. [More on generating](https://virtual-twin.github.io/tvbo/3-generate/).
 
 ```python
-print(study.get_experiment(1).render_code("tvboptim"))
+print(study.get_experiment(1).render("tvboptim"))
 ```
 
 The model's right-hand side, as the tvboptim backend receives it:
@@ -108,7 +108,6 @@ def dynamics(
 
     V = state[0]
     W = state[1]
-
     c_glob = (
         jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
     )
@@ -133,9 +132,7 @@ def dynamics(
     )
     dW_dt = d * (V**2 * c + V * b - W * beta + a) / tau
 
-    # Determine per-node shape from the first state variable; broadcast
-    # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-    # rank-1 arrays.
+    # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
     _per_node_shape = jnp.atleast_1d(dV_dt).shape
 
     derivatives = jnp.stack(
@@ -210,13 +207,19 @@ result.report("pdf", outputfile="report.pdf")
 
 The Generic 2-Dimensional Oscillator (G2D) is a phenomenological, coupled, nonlinear two-dimensional (i.e., two state-variables ('V', 'W')) oscillatory, neural mass model. The G2D is a generalization of the well-known FitzHugh-Nagumo model (FitzHugh, 1961; Nagumo et. al, 1962), adapted here for reproducing a wilder class of dynamical configurations of physiological phenomena as observed in neuronal population using phase-portrait method.
 
-$$\dot{V} = d \tau \left(I \gamma - V^{3} f + V^{2} e + V g + V \mathcal{lo}_{coupling} + W \alpha + c_{glob} \gamma\right) \tag{1}$$
+$$\dot{V} = d \tau \left(I \gamma - V^{3} f + V^{2} e + V g + V c_{local} + W \alpha + c_{glob} \gamma\right) \tag{1}$$
 $$\dot{W} = \frac{d}{\tau} \left(V^{2} c + V b - W \beta + a\right) \tag{2}$$
 
+| State | Meaning | Initial value | Role |
+|:--------|:-------------------------------------------|------------:|:-----------------|
+| $V$ | V_G2D is the first state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with membrane potentials and sodium activation (FitzHugh, 1961) | 0.1 | coupling, recorded |
+| $W$ | W_G2D is the second state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with accommodation and refractoriness and considered to represent potassium activation, sodium inactivation, or both (FitzHugh, 1961) | 0.1 | recorded |
+
+**Table.** States. Generic2dOscillator.
+
+
 | Symbol | Kind | Meaning | Value |
-|:--------|:-------------------------|:-------------------------------------------|--------:|
-| $V$ | state (coupling, recorded) | V_G2D is the first state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with membrane potentials and sodium activation (FitzHugh, 1961) | 0.1 |
-| $W$ | state (recorded) | W_G2D is the second state-variable of the Generic 2-Dimensional Oscillator model, that can be associated with accommodation and refractoriness and considered to represent potassium activation, sodium inactivation, or both (FitzHugh, 1961) | 0.1 |
+|:--------|:---------|:-------------------------------------------|--------:|
 | $I$ | parameter | Baseline shift of the cubic nullcline | 0 |
 | $a$ | parameter | Vertical shift of the configurable nullcline | 2 |
 | $\alpha$ | parameter | Constant parameter to scale the rate of feedback from the slow variable to the fast variable. | 1 |
@@ -232,25 +235,15 @@ $$\dot{W} = \frac{d}{\tau} \left(V^{2} c + V b - W \beta + a\right) \tag{2}$$
 | $b$ | coupling | Shifts the base of the connection strength while maintaining the absolute difference between different values. | 0 |
 | $a$ | coupling | Linear scaling factor of the coupled (delayed) input. | 0.05 |
 
-**Table.** Symbols of the Generic2dOscillator, including those its coupling introduces.
-
+**Table.** Parameters, including those of the coupling. Generic2dOscillator.
 
 **Coupling: c\_glob**
 
 $$c_{glob} = a \sum_{j=0}^{n_{nodes} - 1} {w}_{i,j} V_{j}{\left(t - {\tau}_{i,j} \right)} + b \tag{3}$$
 
-Each source node contributes its own state unmodified; there is no pre-synaptic transformation.
-
-**Post-synaptic:**
-
-$$c_{\text{post}} = a gx + b \tag{4}$$
-
-Incoming states: $V$; Conduction delays enabled; Symmetry: directed.
-
-
 ### Experiment 1: A whole-brain simulation
 
-87 nodes, Heun at $\Delta t$ = 0.1 ms, run for 800 ms, the first 300 ms discarded.
+*Run.* 87 nodes, coupling $b$ = 0, coupling $a$ = 0.05, conduction speed 3 mm/ms, Heun at $\Delta t$ = 0.1 ms, measured for 800 ms, after 300 ms that are left out.
 
 </details>
 
@@ -260,7 +253,7 @@ Incoming states: $V$; Conduction delays enabled; Symmetry: directed.
 Push an experiment to [tvbo.charite.de](https://tvbo.charite.de), privately, to named colleagues or to the public gallery, and load it back from Python (`pip install tvbo[api]`). [More on sharing](https://virtual-twin.github.io/tvbo/6-share/).
 
 ```python
-from tvbo.platform import TVBOPlatform
+from tvbo.explore.platform import TVBOPlatform
 
 platform = TVBOPlatform("https://tvbo.charite.de", api_key="<your API key>")
 platform.push_experiment(study.get_experiment(1), visibility="shared")
@@ -279,7 +272,7 @@ Requires Python 3.11 or newer. The core install compiles any specification and r
 ## Resources
 
 - [Documentation](https://virtual-twin.github.io/tvbo/)
-- [Model browser](https://virtual-twin.github.io/tvbo/browser): models, parameters and equations
+- [Model browser](https://tvbo.charite.de/tvbo/kg): models, parameters and equations
 - [Metadata schema](https://virtual-twin.github.io/tvbo/datamodel): the TVB-O data model
 - [Platform](https://tvbo.charite.de): the knowledge graph and an experiment builder in the browser
 - [Issues](https://github.com/virtual-twin/tvbo/issues)

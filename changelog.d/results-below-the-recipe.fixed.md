@@ -1,0 +1,1 @@
+- A recipe that is in no study and its results can be moved together. A run saved with `-o` below the folder of the recipe names it from there, no longer by an absolute path, so the openMINDS export finds it after the move.

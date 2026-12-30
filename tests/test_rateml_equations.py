@@ -6,7 +6,7 @@ from math import tanh
 import pytest
 
 from tvbo import Dynamics, SimulationExperiment
-from tvbo.export import registry
+from tvbo.generate import formats as registry
 
 MODEL = {
     "name": "Driven",

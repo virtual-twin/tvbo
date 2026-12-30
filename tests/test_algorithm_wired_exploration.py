@@ -70,7 +70,7 @@ def experiment():
 
 def _code(experiment):
     """The rendered module with whitespace removed, so the formatter's wrapping cannot break a match."""
-    return "".join(experiment.render_code("tvboptim").split())
+    return "".join(experiment.render("tvboptim").split())
 
 
 def test_the_tuning_reads_the_cells_seed(experiment):
@@ -91,7 +91,7 @@ def test_a_swept_noise_amplitude_reaches_the_tuning():
 def test_the_tuned_target_is_recorded_on_its_node_axis(experiment):
     code = _code(experiment)
     assert '_point_out["algorithm_tune_g"]=_ps.dynamics["g"]' in code
-    assert '"algorithm_tune_g":["node"]' in code
+    assert '"algorithm_tune_g":("node",)' in code
 
 
 @pytest.mark.slow
@@ -124,3 +124,14 @@ def test_each_cell_tunes_from_the_initial_state_its_seed_draws():
     )
     first, second = tuned.values.ravel()
     assert not np.isclose(first, second)
+
+
+@pytest.mark.parametrize("space", ["", "    space:\n      drive.A: {explored_values: [0.0, 1.0]}\n"], ids=["trials", "swept"])
+def test_the_trials_of_a_tuned_cell_share_what_it_tuned(space):
+    """An algorithm tunes a cell once, so the tuned value has the cell's axes and no `trial`, while each observation has one value per trial."""
+    head, _ = _SPEC.split("explorations:\n")
+    spec = f"{head}explorations:\n  sweep:\n    algorithms: [tune]\n    n_trials: 3\n    record: [mean_x]\n{space}execution: {{random_seed: 0, precision: float64}}\n"
+    outputs = SimulationExperiment.from_string(spec).run("tvboptim").explorations.sweep.observations
+    swept = ("drive.A",) if space else ()
+    assert outputs["algorithm_tune_g"].dims == (*swept, "node")
+    assert outputs["mean_x"].dims[: len(swept) + 1] == (*swept, "trial")

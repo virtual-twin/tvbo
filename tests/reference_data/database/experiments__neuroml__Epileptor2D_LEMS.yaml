@@ -152,6 +152,7 @@ dynamics:
         et al
       grounding:
       - GO:0043179
+  time_unit: dimensionless
   description: "Epileptor2D (E2D) is a phenomenological neural mass model consisting\
     \ in the two-dimensional reduction ('x', 'z') of the original Epileptor model\
     \ (see Epileptor5D; Proix et al., 2014, 2017).\n\nNote: \n------\n- Equations\
@@ -207,11 +208,9 @@ dynamics:
   coupling_inputs:
     c_glob:
       name: c_glob
-      dimension: 1
       local: false
     local_coupling:
       name: local_coupling
-      dimension: 1
       local: true
   state_variables:
     x1:

@@ -83,7 +83,7 @@ The same renderer runs in both contexts. There is exactly **one place** to edit 
 | `copilot` | `<dest>/<name>.instructions.md` | `.github/instructions/` (repo-only, maintainer) |
 | `cursor` | `<dest>/<name>.mdc` | `~/.cursor/rules/` or `./.cursor/rules/` |
 | `agents-md` | Updates the skills-index region of `AGENTS.md` | `<cwd>/AGENTS.md` |
-| `prompt` | Concatenated markdown (raw API / local Ollama) | stdout or `--out path` |
+| `prompt` | Concatenated markdown (raw API / local Ollama) | stdout or `--output path` |
 | `all` | All applicable targets | as above |
 
 ## Roadmap

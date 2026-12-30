@@ -8,8 +8,11 @@ import re
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.run import study as study_run
-from tvbo.run.workflow import plan
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.experiment import _run_one
+from tvbo.run.study.options import RunOptions, results_root
+from tvbo.run.study.pins import apply_axis_pins
+from tvbo.run.workflow.planner import plan
 
 K0 = (0.1, 0.5, 0.9)
 K1 = (0.2, 0.4, 0.6, 0.8)
@@ -75,7 +78,7 @@ COUPLED = GRID.replace("      ElemDecay.k:\n", "      Lin.k:\n").replace(
 
 def _pin(spec: str, *pins) -> None:
     """Apply *pins* to the experiment *spec* declares, as ``tvbo run --pin`` does before anything runs."""
-    study_run.apply_axis_pins(SimulationExperiment.from_string(spec), pins)
+    apply_axis_pins(SimulationExperiment.from_string(spec), pins)
 
 
 NODE_NAMED = SCALAR.replace(
@@ -117,41 +120,42 @@ def test_a_workflow_engine_refuses_to_fan_out_an_axis_sized_at_run_time(spec):
 def test_tvb_refuses_a_limited_sweep(tmp_path, monkeypatch, spec, limit):
     """TVB runs no sweep in-process, so ``--limit`` is refused whether or not it would cut the sweep."""
     ran = []
-    monkeypatch.setattr(study_run, "_exec_one", lambda *args, **kwargs: ran.append(kwargs))
-    with pytest.raises(study_run.StudyRunError, match="does not vectorise"):
-        study_run._run_one(
-            SimulationExperiment.from_string(spec), tmp_path, study_run.RunOptions(backend="tvb", limit=limit), None
-        )
+    monkeypatch.setattr("tvbo.run.study.experiment._exec_one", lambda *args, **kwargs: ran.append(kwargs))
+    with pytest.raises(StudyRunError, match="does not vectorise"):
+        _run_one(SimulationExperiment.from_string(spec), tmp_path, RunOptions(backend="tvb", limit=limit), None)
     assert ran == []
 
 
 def test_tvb_refuses_an_experiment_whose_sweep_it_would_skip():
     """A TVB run of an experiment that declares an exploration names it and the workflow kit that runs it, rather than running the base simulation alone."""
-    with pytest.raises(ValueError, match=r"runs no exploration in-process, and 'Decay rate per node' declares rates"):
+    with pytest.raises(
+        NotImplementedError, match=r"runs no explorations in-process, and 'Decay rate per node' declares rates"
+    ):
         SimulationExperiment.from_string(SCALAR).run(format="tvb")
 
 
 def test_a_limited_run_has_a_directory_beside_the_results(tmp_path):
     """A ``--limit`` sample lands beside the results directory, never inside it, since the container lookups glob it recursively; a shard ignores the limit and stays in the results directory."""
-    whole = study_run.results_root("recipe.yaml", None, base=tmp_path)
-    assert study_run.results_root("recipe.yaml", None, base=tmp_path, sample=4) == whole.with_name(f"{whole.name}-limit-4")
-    assert study_run.RunOptions(limit=4).sample == 4
-    assert study_run.RunOptions(limit=4, shard=(0, 2)).sample is None
+    whole = results_root("recipe.yaml", None, base=tmp_path)
+    assert results_root("recipe.yaml", None, base=tmp_path, sample=4) == whole.with_name(f"{whole.name}-limit-4")
+    assert RunOptions(limit=4).sample == 4
+    assert RunOptions(limit=4, shard=(0, 2)).sample is None
 
 
 def test_a_sample_s_figures_read_the_sample(tmp_path):
     """Inside ``reading_results`` a figure finds its study's containers in the sample directory, and outside it in the study's own results."""
-    from tvbo import datamodel as dm
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures.containers import reading_results
+    from tvbo.report.figures.layers import UsedOnly, resolve_layer
+    from tvbo.specify import datamodel as dm
 
-    sample = study_run.results_root("recipe.yaml", None, base=tmp_path, sample=4)
+    sample = results_root("recipe.yaml", None, base=tmp_path, sample=4)
     sample.mkdir(parents=True)
     container = sample / "exp-1_result.h5"
     container.write_bytes(b"")
-    layer = bsplot._UsedOnly(dm.DataRef(iri="exp-1"))
-    assert bsplot._resolve_layer(layer, "cartesian", tmp_path)["container"] == ""
-    with bsplot.reading_results(sample):
-        assert bsplot._resolve_layer(layer, "cartesian", tmp_path)["container"] == str(container.resolve())
+    layer = UsedOnly(dm.DataRef(iri="exp-1"))
+    assert resolve_layer(layer, "cartesian", tmp_path)["container"] == ""
+    with reading_results(sample):
+        assert resolve_layer(layer, "cartesian", tmp_path)["container"] == str(container.resolve())
 
 
 @pytest.mark.parametrize(
@@ -164,31 +168,31 @@ def test_a_sample_s_figures_read_the_sample(tmp_path):
 )
 def test_pin_refuses_an_element_the_network_does_not_have(element, spec, said):
     """An unknown label, a label the generated node names do not carry and an index past the last node are refused by name, before anything runs."""
-    with pytest.raises(study_run.StudyRunError, match=re.escape(said)):
+    with pytest.raises(StudyRunError, match=re.escape(said)):
         _pin(spec, (f"ElemDecay.k[{element}]", 0.9))
 
 
 def test_pin_refuses_an_element_of_an_axis_a_builder_supplies():
     """A builder hands over every node's value at each point, which no element domain overrides, so holding one element is refused rather than silently ignored."""
-    with pytest.raises(study_run.StudyRunError, match="takes its values from a builder"):
+    with pytest.raises(StudyRunError, match="takes its values from a builder"):
         _pin(BUILT.replace("k: {value: 0.5}", f"k: {PER_NODE_K}"), (ELEMENT_0, 0.9))
 
 
 def test_pin_refuses_an_element_of_a_parameter_shared_by_every_node():
     """A scalar parameter swept in lockstep has no element to pin: pinning one would split its four cells into an axis per node, sixteen on two nodes and four to the power of the node count beyond."""
-    with pytest.raises(study_run.StudyRunError, match="holds one value for every node"):
+    with pytest.raises(StudyRunError, match="holds one value for every node"):
         _pin(SCALAR, (ELEMENT_0, 0.9))
 
 
 def test_pin_refuses_a_path_that_binds_a_coupling():
     """``Lin.k`` names the coupling's ``k``, which has no value per node, though the model beside it declares a per-node ``k`` of the same name."""
-    with pytest.raises(study_run.StudyRunError, match=re.escape("it binds 'coupling.Lin.k'")):
+    with pytest.raises(StudyRunError, match=re.escape("it binds 'coupling.Lin.k'")):
         _pin(COUPLED, ("Lin.k[0]", 0.9))
 
 
 def test_pin_refuses_a_value_that_is_not_a_number():
     """A malformed value is a one-line refusal naming the pin, not a traceback."""
-    with pytest.raises(study_run.StudyRunError, match=re.escape(f"--pin {ELEMENT_0}: could not convert")):
+    with pytest.raises(StudyRunError, match=re.escape(f"--pin {ELEMENT_0}: could not convert")):
         _pin(GRID, (ELEMENT_0, "abc"))
 
 
@@ -205,7 +209,7 @@ def test_a_domain_without_n_counts_as_the_grid_builds_it():
     """A domain declaring neither ``n`` nor ``step`` spans 50 points in the workflow plan, as in the generated grid."""
     from types import SimpleNamespace
 
-    from tvbo.run.workflow import _axis_values
+    from tvbo.run.axes import _axis_values
 
     axis = SimpleNamespace(explored_values=None, domain=SimpleNamespace(lo=0.0, hi=1.0, n=None, step=None, log_scale=False))
     assert len(_axis_values(axis)) == 50
@@ -215,10 +219,15 @@ def test_a_domain_without_n_counts_as_the_grid_builds_it():
 
 def test_a_sample_reads_what_it_produces_and_the_whole_run_for_the_rest(tmp_path):
     """Inside ``reading_sample`` an experiment or analysis the sample run produces is read from its own directory and any other from the whole run, even where an older sample of it lies in the sample's directory, and a missing cohort shard is reported where it was looked for; outside, a lookup reads the directory it is given."""
-    from tvbo.data.dataref import analysis_container_path, locate_analysis_container, locate_exp_container, reading_sample
+    from tvbo.specify.sources.containers import (
+        analysis_container_path,
+        locate_analysis_container,
+        locate_exp_container,
+        reading_sample,
+    )
 
-    whole = study_run.results_root("recipe.yaml", None, base=tmp_path)
-    own = study_run.results_root("recipe.yaml", None, base=tmp_path, sample=4)
+    whole = results_root("recipe.yaml", None, base=tmp_path)
+    own = results_root("recipe.yaml", None, base=tmp_path, sample=4)
     files = {
         "whole-3": whole / "exp-3_result.h5",
         "own-3": own / "exp-3_result.h5",

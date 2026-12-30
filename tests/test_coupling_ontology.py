@@ -2,7 +2,7 @@
 
 Covers ``ontology/tvb-o-coupling.ttl`` — the mergeable module that attaches backend-independent labels and per-backend parameter mappings to the ``CouplingStageEvaluation`` enum values (``per_step`` / ``per_stage``) that LinkML ``gen-owl`` emits into ``tvb-o-struct.owl``.
 
-Two levels of assertion: the authored module carries the intended triples, and those triples survive the ROBOT merge onto the *same* struct-minted identity (not a parallel node) in the distributed ``tvbo/data/ontology/tvbo.owl``. The second guards against a future regeneration silently dropping the enrichment.
+Two levels of assertion: the authored module carries the intended triples, and those triples survive the ROBOT merge onto the *same* struct-minted identity (not a parallel node) in the distributed ``tvbo/explore/ontology/data/tvbo.owl``. The second guards against a future regeneration silently dropping the enrichment.
 """
 
 from __future__ import annotations
@@ -13,11 +13,11 @@ import pytest
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-import tvbo
+from tvbo.explore.ontology import ONTO_DIR
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 MODULE_PATH = REPO_ROOT / "ontology" / "tvb-o-coupling.ttl"
-MERGED_PATH = pathlib.Path(tvbo.__file__).resolve().parent / "data" / "ontology" / "tvbo.owl"
+MERGED_PATH = ONTO_DIR / "tvbo.owl"
 
 TVBO = Namespace("https://w3id.org/tvbo/")
 PER_STAGE = URIRef("https://w3id.org/tvbo/CouplingStageEvaluation#per_stage")

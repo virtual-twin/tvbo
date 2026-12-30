@@ -16,11 +16,15 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.data import analysis_io
-from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
-from tvbo.data.provenance import _shared_command
-from tvbo.data.types import _recorded_pins, reassemble_experiment_results
-from tvbo.datamodel import Analysis, DataRef
+from tvbo.run.analysis.arguments import reference_context
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.table_import import _index_labels
+from tvbo.run.provenance import _shared_command
+from tvbo.run.results.container import SHARE
+from tvbo.run.results.shards import _recorded_pins, reassemble_experiment_results
+from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources.containers import AmbiguousContainerError, locate_exp_container
+from tvbo.specify.sources.dataref import resolve_dataref
 
 xr = pytest.importorskip("xarray")
 pytest.importorskip("tvboptim")
@@ -85,7 +89,7 @@ def _tvbo(*args) -> str:
 def _results(path) -> xr.DataArray:
     """The sweep's recorded trajectories in *path*, on the axis order a whole run writes."""
     with xr.open_dataset(path, engine="h5netcdf") as ds:
-        return ds["results"].load().transpose("Kuramoto.omega", "Kuramoto.gain", "time", "node")
+        return ds["results"].load().transpose("Kuramoto.omega", "Kuramoto.gain", "time", "variable", "node")
 
 
 @pytest.fixture(scope="module")
@@ -250,7 +254,7 @@ def test_parts_without_a_record_leave_the_gathered_container_without_one(sweep, 
     [([0.1 + 0.2, 0.3], 1), ([1.0, np.inf], 2), ([1.0, np.nan], 2), ([0.0, 1e-300], 2), ([1, 2], 2)],
 )
 def test_only_values_a_rounding_apart_are_one_swept_value(values, rows):
-    from tvbo.data.types import _one_value_per_point
+    from tvbo.run.results.shards import _one_value_per_point
 
     assert len(np.unique(_one_value_per_point(values))) == rows
     single = _one_value_per_point(np.array([np.float32(0.1), np.nextafter(np.float32(0.1), np.float32(1))]))
@@ -259,7 +263,7 @@ def test_only_values_a_rounding_apart_are_one_swept_value(values, rows):
 
 def test_a_point_near_zero_and_the_declared_ones_of_a_log_axis_keep_their_rows():
     """Zero computed as 1e-17 on an axis reaching 0.6 is the declared zero, and declared points closer together than that stay apart."""
-    from tvbo.data.types import _one_value_per_point
+    from tvbo.run.results.shards import _one_value_per_point
 
     np.testing.assert_array_equal(_one_value_per_point([-0.3, 0.0, -1.4e-17, 0.6], (-0.3, 0.0, 0.6)), [-0.3, 0, 0, 0.6])
     log = [1e-20, 1e-18, 1.0]
@@ -291,7 +295,7 @@ def test_an_analysis_of_the_fanned_experiment_reads_the_gathered_grid(sweep, tmp
             callable={"name": "final", "module": "_test_gather_calls"},
             arguments={"x": {"used": {"experiment": 200, "output": "results"}}},
         )
-        with xr.open_dataset(analysis_io.run_analysis(analysis, root, write_root=out), engine="h5netcdf") as ds:
+        with xr.open_dataset(run_analysis(analysis, root, write_root=out), engine="h5netcdf") as ds:
             return ds["observation__final"].load()
 
     gathered = final(cells, tmp_path / "of-gathered")
@@ -479,20 +483,20 @@ def _with_second_exploration(recipe_text: str, kind: str) -> str:
 
 
 @pytest.mark.parametrize("kind", list(_SECOND_EXPLORATION))
-def test_a_partial_fan_of_several_explorations_is_refused(tmp_path, kind):
+@pytest.mark.parametrize("recipe_text", [FANNED, FANNED_EVERYWHERE], ids=["one-axis", "every-axis"])
+def test_a_fan_of_several_explorations_is_refused(tmp_path, recipe_text, kind):
     """Each job would run every exploration at its pinned values, which no gather turns into what a run of the whole sweep writes."""
     recipe = tmp_path / "two.yaml"
-    recipe.write_text(_with_second_exploration(FANNED, kind))
+    recipe.write_text(_with_second_exploration(recipe_text, kind))
     result = runner.invoke(app, ["workflow", "snakemake", str(recipe), "-o", str(tmp_path / "kit")])
     assert result.exit_code != 0 and "several explorations" in _said(result)
     _tvbo("workflow", "plan", recipe)
 
 
-@pytest.mark.parametrize("recipe_text", [CHUNKED, FANNED_EVERYWHERE], ids=["chunked", "fanned-everywhere"])
-def test_several_explorations_run_ungathered(tmp_path, recipe_text):
-    """A chunked sweep of several explorations runs as one job, since its shards are counted over all of them, and a fan of every axis gathers nothing."""
+def test_a_chunked_sweep_of_several_explorations_runs_as_one_job(tmp_path):
+    """A chunked sweep of several explorations is not sharded, since the shards would be counted over all of them."""
     recipe = tmp_path / "two.yaml"
-    recipe.write_text(_with_second_exploration(recipe_text, "ensemble"))
+    recipe.write_text(_with_second_exploration(CHUNKED, "ensemble"))
     _tvbo("workflow", "snakemake", recipe, "-o", tmp_path / "kit")
     assert "_gather:" not in (tmp_path / "kit" / "Snakefile").read_text()
 
@@ -593,14 +597,14 @@ def test_an_analysis_reducing_a_record_across_cells_of_two_machine_classes_is_re
 ):
     out = _timed_cells(sweep, tmp_path, MIXED)
     with pytest.raises(ValueError, match=REFUSED):
-        analysis_io.run_analysis(mean_wall_time[0](), out, write_root=tmp_path / "analyses")
+        run_analysis(mean_wall_time[0](), out, write_root=tmp_path / "analyses")
 
 
 def test_validate_reads_a_record_of_two_machine_classes_as_the_run_does(sweep, tmp_path, mean_wall_time):
     """`tvbo validate study` reads the record of cells timed on two machine classes through the run's reader: a ``coordinate`` read of it, which takes no timing, and an analysis mapped over its cells pass, and an analysis reducing it across the cells is listed, as its run is refused."""
     from types import SimpleNamespace
 
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis = mean_wall_time[0]
@@ -615,9 +619,9 @@ def test_validate_reads_a_record_of_two_machine_classes_as_the_run_does(sweep, t
     (problem,) = study_checks.binding_problems(study, out)[0]
     assert problem.startswith("analysis across, argument x: cannot be read as its run reads it (ValueError: ")
     assert re.search(REFUSED, problem)
-    analysis_io.run_analysis(study.analyses[1], out, write_root=tmp_path / "analyses")
+    run_analysis(study.analyses[1], out, write_root=tmp_path / "analyses")
     with pytest.raises(ValueError, match=REFUSED):
-        analysis_io.run_analysis(study.analyses[2], out, write_root=tmp_path / "analyses")
+        run_analysis(study.analyses[2], out, write_root=tmp_path / "analyses")
 
 
 @pytest.mark.parametrize(
@@ -634,20 +638,19 @@ def test_an_analysis_reading_the_cells_of_one_machine_class_reads_a_record_of_th
     """The cells of one class are read as a gather of cells of that one class stores them: the class as the record's attributes, with the host where the cells share one."""
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis, handed = mean_wall_time
-    with xr.open_dataset(
-        analysis_io.run_analysis(analysis(sel=sel), out, write_root=tmp_path / "analyses"), engine="h5netcdf"
-    ) as ds:
+    with xr.open_dataset(run_analysis(analysis(sel=sel), out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         assert float(ds["observation__mean"]) == 1.0
     assert handed == [{"x": machine}]
 
 
 @pytest.fixture
 def _mean():
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures.registry import register_transform
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
-    bsplot.register_transform("_test_gather_mean")(lambda da: da.mean("evaluation"))
+    register_transform("_test_gather_mean")(lambda da: da.mean("evaluation"))
     yield "_test_gather_mean"
-    bsplot.TRANSFORMS.pop("_test_gather_mean", None)
+    TRANSFORMS.pop("_test_gather_mean", None)
 
 
 def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(sweep, tmp_path, mean_wall_time, _mean):
@@ -655,28 +658,26 @@ def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(swee
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis, handed = mean_wall_time
     with pytest.raises(ValueError, match=REFUSED):
-        analysis_io.run_analysis(analysis(transform=_mean), out, write_root=tmp_path / "analyses")
-    analysis_io.run_analysis(
-        analysis(transform=_mean, sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses"
-    )
+        run_analysis(analysis(transform=_mean), out, write_root=tmp_path / "analyses")
+    run_analysis(analysis(transform=_mean, sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses")
     assert len(handed) == 1
 
 
 def _read_by(reader: str, out: Path):
     """The gathered wall times read across every cell by *reader*, a reader of kept results other than a study analysis."""
-    from tvbo.adapters import bsplot
-    from tvbo.analysis import targets
-    from tvbo.data import study_manifest
+    from tvbo.report.figures.containers import load_layer
+    from tvbo.run.study import manifest as study_manifest
+    from tvbo.specify.sources import quantities
 
     if reader == "target":
-        return targets.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)
+        return quantities.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)
     if reader == "binding":
         binding = types.SimpleNamespace(
             used=_wall_time(sel={"evaluation": 0}), value=None, count=None, format=None, description=None
         )
         return study_manifest.resolve_binding(binding, out)
     layer = {"container": str(out / f"{STEM}.h5"), "output": "timing__wall_time", "frame": "static"}
-    return bsplot.load_layer(layer | ({"transform": "_test_gather_mean"} if reader == "layer-transform" else {}))
+    return load_layer(layer | ({"transform": "_test_gather_mean"} if reader == "layer-transform" else {}))
 
 
 @pytest.mark.parametrize("reader", ["target", "binding", "layer", "layer-transform"])
@@ -706,9 +707,7 @@ def test_a_cohort_whose_subjects_were_timed_on_two_machine_classes_is_read_on_th
         resolve_dataref(_wall_time(), results_root=root)
     assert resolve_dataref(_wall_time(coordinate="cell_machine__cpu_model"), results_root=root).values.tolist() == MIXED
     analysis, handed = mean_wall_time
-    analysis_io.run_analysis(
-        analysis().model_copy(update={"apply_on_dimension": ["subject"]}), root, write_root=tmp_path / "analyses"
-    )
+    run_analysis(analysis().model_copy(update={"apply_on_dimension": ["subject"]}), root, write_root=tmp_path / "analyses")
     assert handed == [{"x": {"host": f"node-{at}", "cpu_model": cpu}} for at, cpu in enumerate(MIXED)]
 
 
@@ -773,7 +772,7 @@ def test_a_machine_coordinate_a_gather_of_two_classes_does_not_carry_is_refused_
 
 def test_attributes_every_cell_gives_alike_are_kept_however_they_compare():
     """A NaN and a ragged list that every cell gives are the same value, as xarray's ``drop_conflicts`` compares them; a key one cell lacks is dropped."""
-    from tvbo.data.dataref import joined_attrs
+    from tvbo.specify.sources.machines import joined_attrs
 
     cell = {"missing": np.nan, "bands": [[1], [2, 3]], "host": "node-a"}
     joined = joined_attrs([cell, {**cell, "bands": [[1], [2, 3]]}, {key: cell[key] for key in ("missing", "bands")}])
@@ -817,7 +816,7 @@ def test_an_analysis_mapped_over_the_cells_reads_each_on_the_machine_it_was_time
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis, handed = mean_wall_time
     mapped = analysis().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
-    analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses")
+    run_analysis(mapped, out, write_root=tmp_path / "analyses")
     assert handed == [{"x": {"host": host, "cpu_model": cpu}} for host, cpu in zip(NODES, MIXED, strict=True)]
     beside = {"y": {"used": {"experiment": 200, "output": "timing__wall_time", "sel": {"Kuramoto.omega": 0.06}}}}
     mapped = analysis(arguments=beside).model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
@@ -825,14 +824,14 @@ def test_an_analysis_mapped_over_the_cells_reads_each_on_the_machine_it_was_time
         ValueError,
         match=r"analysis 'mean' at Kuramoto.omega = 0.05: sets side by side timing records of different machines, argument 'x' from Xeon and argument 'y' from EPYC",
     ):
-        analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses")
+        run_analysis(mapped, out, write_root=tmp_path / "analyses")
 
 
 def test_what_an_analysis_mapped_over_the_cells_derives_from_each_names_that_cell_s_machine(sweep, tmp_path, mean_wall_time):
     """A result computed cell by cell from timing records of different machine classes names each cell's machine over the mapped axis, as a gather does, so a later read across the cells is refused rather than stamped with the first cell's."""
     out = _timed_cells(sweep, tmp_path, MIXED)
     mapped = mean_wall_time[0]().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
-    with xr.open_dataset(analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+    with xr.open_dataset(run_analysis(mapped, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         assert ds["observation__mean"]["cell_machine__cpu_model"].values.tolist() == MIXED
     with pytest.raises(
         ValueError, match=r"the cell at Kuramoto.omega = 0.05 from Xeon and the cell at Kuramoto.omega = 0.06 from EPYC"
@@ -869,7 +868,7 @@ def test_what_an_analysis_computes_cell_by_cell_on_one_machine_class_names_a_hos
         analysis = analysis.model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
     else:
         analysis = _stamped(monkeypatch, laid_out, hosts)
-    with xr.open_dataset(analysis_io.run_analysis(analysis, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+    with xr.open_dataset(run_analysis(analysis, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         assert ds["observation__mean"].attrs == {"cpu_model": "Xeon"}
 
 
@@ -890,9 +889,9 @@ def test_an_equation_aggregating_over_the_axis_it_maps_reduces_cells_of_one_mach
             ValueError,
             match=r"analysis 'total', argument 'x', aggregated over 'subject': sets side by side timing records of different machines, the cell at subject = 01 from Xeon and the cell at subject = 02 from EPYC; aggregate over 'subject' only cells timed on one machine class",
         ):
-            analysis_io.run_analysis(total, root, write_root=tmp_path / "analyses")
+            run_analysis(total, root, write_root=tmp_path / "analyses")
         return
-    with xr.open_dataset(analysis_io.run_analysis(total, root, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+    with xr.open_dataset(run_analysis(total, root, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         np.testing.assert_allclose(ds["observation__total"].values, [2.0, 2.0])
 
 
@@ -910,7 +909,7 @@ def test_an_analysis_mapped_over_one_of_two_axes_reads_cells_whose_class_follows
     )
     analysis, handed = mean_wall_time
     mapped = analysis().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
-    analysis_io.run_analysis(mapped, tmp_path / "out", write_root=tmp_path / "analyses")
+    run_analysis(mapped, tmp_path / "out", write_root=tmp_path / "analyses")
     assert handed == [{"x": {"cpu_model": cpu}} for cpu in MIXED]
 
 
@@ -925,7 +924,7 @@ def test_a_coordinate_of_a_record_across_two_machine_classes_is_read(sweep, tmp_
 
 def test_a_layer_transform_reads_the_record_whole_whatever_the_reference_selects(sweep, tmp_path, _mean):
     """A layer's transform runs before the reference's selection, so the cells of one class that selection keeps do not keep the transform to that class; the reference's own transform reads what it selected."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures.containers import load_layer
 
     out = _timed_cells(sweep, tmp_path, MIXED)
     layer = {
@@ -935,8 +934,8 @@ def test_a_layer_transform_reads_the_record_whole_whatever_the_reference_selects
         "sel": {"Kuramoto.omega": [0.05, 0.07]},
     }
     with pytest.raises(ValueError, match=REFUSED + r".*declare it as the reference's own `transform`"):
-        bsplot.load_layer(layer | {"transform": _mean})
-    assert bsplot.load_layer(layer | {"ref_transform": _mean}).values.tolist() == [1.0, 1.0]
+        load_layer(layer | {"transform": _mean})
+    assert load_layer(layer | {"ref_transform": _mean}).values.tolist() == [1.0, 1.0]
 
 
 def _spectrum(da):
@@ -948,9 +947,10 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
     sweep, tmp_path, monkeypatch
 ):
     """The reference's own transform reads after its `sel`, which cannot pick an axis the transform makes, so the refusal names the route that can: an analysis reading the cells of one class computes the transform, and the layer picks from its output."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures.containers import load_layer
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
-    monkeypatch.setitem(bsplot.TRANSFORMS, "_test_gather_spectrum", _spectrum)
+    monkeypatch.setitem(TRANSFORMS, "_test_gather_spectrum", _spectrum)
     out = _timed_cells(sweep, tmp_path, MIXED)
     cells = {"Kuramoto.omega": [0.05, 0.07]}
     layer = {
@@ -960,7 +960,7 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
         "sel": cells | {"frequency": 10.0},
     }
     with pytest.raises(ValueError, match=REFUSED + r".*`sel` on 'frequency'.*an analysis") as refused:
-        bsplot.load_layer(layer | {"transform": "_test_gather_spectrum"})
+        load_layer(layer | {"transform": "_test_gather_spectrum"})
     assert "reference's own `transform`, which reads" not in str(refused.value)
     calls = types.ModuleType("_test_gather_spectra")
     calls.spectrum = lambda x: {"spectrum": _spectrum(x)}
@@ -970,9 +970,9 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
         callable={"name": "spectrum", "module": "_test_gather_spectra"},
         arguments={"x": {"used": {"experiment": 200, "output": "timing__wall_time", "sel": cells}}},
     )
-    drawn = bsplot.load_layer(
+    drawn = load_layer(
         {
-            "container": str(analysis_io.run_analysis(analysis, out, write_root=tmp_path / "analyses")),
+            "container": str(run_analysis(analysis, out, write_root=tmp_path / "analyses")),
             "output": "spectrum",
             "frame": "static",
             "sel": {"frequency": 10.0},
@@ -984,7 +984,7 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
 def test_a_sheet_is_indexed_by_the_labels_of_a_record_across_two_machine_classes(sweep, tmp_path):
     """A read of a record's labels alone reads none of its timings, so no machine class is held to."""
     out = _timed_cells(sweep, tmp_path, MIXED)
-    labels = analysis_io._index_labels(_wall_time(), "Kuramoto.omega", "sheet", analysis_io.reference_context(out), {})
+    labels = _index_labels(_wall_time(), "Kuramoto.omega", "sheet", reference_context(out), {})
     assert labels.tolist() == list(OMEGAS)
 
 
@@ -1015,7 +1015,7 @@ def test_a_cell_that_is_itself_a_gather_of_two_machine_classes_is_refused_rather
 def test_a_read_names_a_host_only_where_every_cell_it_reads_names_the_same(sweep, tmp_path, mean_wall_time, hosts, machine):
     out = _timed_cells(sweep, tmp_path, MIXED, hosts)
     analysis, handed = mean_wall_time
-    analysis_io.run_analysis(analysis(sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses")
+    run_analysis(analysis(sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses")
     assert handed == [{"x": machine}]
 
 
@@ -1076,8 +1076,8 @@ def test_finalize_states_a_refusal_rather_than_raising(sweep, tmp_path):
 
 
 def test_a_pin_no_exploration_sweeps_is_not_recorded_as_an_axis():
-    from tvbo.classes.experiment import SimulationExperiment
-    from tvbo.run.study import apply_axis_pins
+    from tvbo.run.study.pins import apply_axis_pins
+    from tvbo.specify.datamodel import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(
         FANNED.replace("      - {parameter: Kuramoto.gain, explored_values: [0.5, 1.0]}\n", "")
@@ -1098,6 +1098,78 @@ def test_a_chunked_paired_sweep_runs_as_one_job(tmp_path):
     """Its shards would be counted over the grid of its axes, three times as many as its points."""
     smk = _snakefile(tmp_path, _zipped("chunk: 8"))
     assert "_gather:" not in smk and "SHARD" not in smk
+
+
+def _paired_shards(tmp_path, count: int, omegas: str = "[0.05, 0.06, 0.07]", gains: str = "[0.5, 1.0, 1.5]") -> Path:
+    """The recipe of a paired sweep of three points beside its whole run and its *count* shards, whose records hold the command of this test process, as those of a run from Python do."""
+    recipe = tmp_path / "paired.yaml"
+    recipe.write_text(_zipped("chunk: 8").replace("[0.05, 0.06, 0.07]", omegas).replace("[0.5, 1.0, 1.5]", gains))
+    _tvbo("run", recipe, "-o", tmp_path / "whole")
+    for shard in range(count):
+        _tvbo("run", recipe, f"--shard={shard}/{count}", "-o", tmp_path / "shards" / f"job{count - shard}")
+    return recipe
+
+
+def _drop_share(h5: Path) -> None:
+    """Make the shard at *h5* one whose container does not state its share, as an earlier version wrote it."""
+    ds = xr.load_dataset(h5, engine="h5netcdf")
+    ds.attrs = {k: v for k, v in ds.attrs.items() if k not in SHARE}
+    ds.to_netcdf(h5, engine="h5netcdf", mode="w")
+
+
+def _finalize(tmp_path, recipe):
+    parts, out = str(tmp_path / "shards"), str(tmp_path / "out")
+    return runner.invoke(app, ["workflow", "finalize", parts, "-o", out, "--stem", STEM, "--spec", str(recipe)])
+
+
+@pytest.mark.parametrize("count", [2, 3])
+@pytest.mark.parametrize(
+    ("omegas", "gains"),
+    [("[0.07, 0.05, 0.06]", "[1.5, 0.5, 1.0]"), ("[0.06, 0.05, 0.06]", "[1.0, 0.5, 1.0]")],
+    ids=["unsorted", "a-point-twice"],
+)
+def test_the_shards_of_a_paired_sweep_gather_into_the_points_the_whole_sweep_writes(tmp_path, count, omegas, gains):
+    """Its points are a list and no grid: pivoted by value they would leave most of the grid empty."""
+    result = _finalize(tmp_path, _paired_shards(tmp_path, count, omegas, gains))
+    assert result.exit_code == 0, result.output
+    whole, gathered = (xr.load_dataset(tmp_path / d / f"{STEM}.h5", engine="h5netcdf") for d in ("whole", "out"))
+    xr.testing.assert_allclose(gathered, whole)
+    assert gathered["results"].dims == whole["results"].dims and gathered.sizes["point"] == 3
+    assert not {"is_shard", *SHARE} & set(gathered.attrs)
+
+
+def test_shards_whose_containers_state_no_share_are_placed_by_the_recorded_command(tmp_path):
+    recipe = _paired_shards(tmp_path, 3)
+    for shard in range(3):
+        h5 = next((tmp_path / "shards" / f"job{3 - shard}").glob("*_result.h5"))
+        _drop_share(h5)
+        _record_command(h5, f"tvbo run paired.yaml --shard {shard}/3")
+    assert _finalize(tmp_path, recipe).exit_code == 0
+    whole, gathered = (xr.load_dataset(tmp_path / d / f"{STEM}.h5", engine="h5netcdf") for d in ("whole", "out"))
+    xr.testing.assert_allclose(gathered, whole)
+
+
+def test_a_paired_sweep_sized_at_run_time_that_lost_its_last_shard_is_refused(tmp_path):
+    """Its axes declare no number of points, so the shards' own count of the whole sweep tells."""
+    _paired_shards(tmp_path, 3)
+    shutil.rmtree(tmp_path / "shards" / "job1")
+    with pytest.raises(ValueError, match=r"one whole sweep of 3 points.*without the points \[2\]"):
+        reassemble_experiment_results(tmp_path / "shards", tmp_path / "out", stem=STEM, paired=True)
+
+
+@pytest.mark.parametrize("lost", [0, 2], ids=["first", "last"])
+def test_a_paired_sweep_that_lost_a_shard_is_refused_with_its_point(tmp_path, lost):
+    recipe = _paired_shards(tmp_path, 3)
+    shutil.rmtree(tmp_path / "shards" / f"job{3 - lost}")
+    result = _finalize(tmp_path, recipe)
+    assert result.exit_code == 1 and f"without the points [{lost}]" in _said(result)
+
+
+def test_a_shard_of_a_paired_sweep_without_its_share_is_refused_by_name(tmp_path):
+    recipe = _paired_shards(tmp_path, 3)
+    _drop_share(next((tmp_path / "shards" / "job1").glob("*_result.h5")))
+    result = _finalize(tmp_path, recipe)
+    assert result.exit_code == 1 and "names no share of its sweep" in _said(result)
 
 
 def test_a_chunked_warm_started_sweep_runs_as_one_job(tmp_path):
@@ -1126,20 +1198,20 @@ def test_an_optimization_seeded_by_the_exploration_keeps_its_sweep_whole():
     """Each job would refine the best point of its own share, where a run of the whole sweep refines the best of all."""
     from types import SimpleNamespace
 
-    from tvbo.cli.workflow import _unsplittable
+    from tvbo.run.workflow.kit.names import unsplittable
 
     sweep = SimpleNamespace(mode="product", strategy="grid")
     fit = SimpleNamespace(depends_on="sweep")
-    assert "optimization fit starts from the exploration" in _unsplittable(
+    assert "optimization fit starts from the exploration" in unsplittable(
         SimpleNamespace(explorations={"sweep": sweep}, optimizations={"fit": fit})
     )
     assert (
-        _unsplittable(SimpleNamespace(explorations={"sweep": sweep}, optimizations={"fit": SimpleNamespace(depends_on=None)}))
+        unsplittable(SimpleNamespace(explorations={"sweep": sweep}, optimizations={"fit": SimpleNamespace(depends_on=None)}))
         is None
     )
     named = SimpleNamespace(name="grid-sweep", mode="product", strategy="grid")
     by_name = SimpleNamespace(depends_on="grid-sweep")
-    assert "optimization fit" in _unsplittable(SimpleNamespace(explorations={"sweep": named}, optimizations={"fit": by_name}))
+    assert "optimization fit" in unsplittable(SimpleNamespace(explorations={"sweep": named}, optimizations={"fit": by_name}))
 
 
 def test_finalize_reads_a_spec_that_includes_a_fragment(sweep, tmp_path, monkeypatch):
@@ -1178,14 +1250,14 @@ def test_finalize_refuses_to_guess_among_several_specs(sweep, tmp_path, monkeypa
 
 
 def test_working_out_the_shard_stem_leaves_the_split_an_experiment_holds():
-    from tvbo.classes.experiment import SimulationExperiment
-    from tvbo.cli.workflow import _shard_stem
+    from tvbo.run.workflow.kit.names import shard_stem
+    from tvbo.specify.datamodel import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(CHUNKED)
     experiment._active_split = 1
-    assert "split-0000" in _shard_stem(experiment) and experiment._active_split == 1
+    assert "split-0000" in shard_stem(experiment) and experiment._active_split == 1
     del experiment._active_split
-    _shard_stem(experiment)
+    shard_stem(experiment)
     assert not hasattr(experiment, "_active_split")
 
 
@@ -1402,7 +1474,7 @@ def test_the_kit_targets_one_gathered_result(tmp_path, recipe_text):
 )
 def test_a_cell_is_placed_by_its_pin_read_as_a_number_where_it_is_one(declared, pins):
     """A pin matches its declared value as a number wherever both read as one, a value YAML kept as the text ``1e-3`` and a bool pin included, and by its text otherwise."""
-    from tvbo.data.types import place_pinned_cells
+    from tvbo.run.results.shards import place_pinned_cells
 
     cells = place_pinned_cells(["a.h5", "b.h5"], [{"x": pin} for pin in pins], ["x"], {"x": declared})
     assert cells == {(0,): 0, (1,): 1}

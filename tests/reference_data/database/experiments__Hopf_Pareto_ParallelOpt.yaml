@@ -170,7 +170,6 @@ dynamics:
   coupling_inputs:
     LinCoupling:
       name: LinCoupling
-      dimension: 1
       local: false
   state_variables:
     x:
@@ -258,7 +257,7 @@ network:
   - name: weight
     callable:
       name: normalized_graph_laplacian
-      module: tvbo.classes.network
+      module: tvbo.specify.elaboration.weight_transforms
   bids_dir: ../networks/bids/dk_average
   structural_measures:
   - streamlineCount

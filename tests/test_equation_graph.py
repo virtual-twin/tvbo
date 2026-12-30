@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import pytest
 
 from tvbo import Coupling, Dynamics
-from tvbo.plot.equation_graph import WEIGHT, arrange, equation_graph
+from tvbo.report.plot.equation_graph import WEIGHT, arrange, equation_graph
 
 
 @pytest.fixture(scope="module")

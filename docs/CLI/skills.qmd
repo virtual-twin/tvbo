@@ -44,9 +44,9 @@ tvbo skills install
     --audience {user,maintainer,all}                              # default: user
     --scope {user,project}                                        # default: user
     --skill <name>        # filter; repeatable
-    --out <path>          # override install dir / output file
+    --output, -o <path>   # override install dir / output file
     --force               # overwrite files not marked managed-by: tvbo
-    --dry-run             # show what would happen, write nothing
+    --dry-run, -n         # show what would happen, write nothing
     --strict              # exit non-zero if any skill is refused
 ```
 
@@ -58,7 +58,7 @@ tvbo skills install
 | `cursor` | `<dest>/tvbo-<name>.mdc` | `~/.cursor/rules/` or `./.cursor/rules/` |
 | `copilot` | `<dest>/<name>.instructions.md` | `.github/instructions/` (repo-only; maintainer) |
 | `agents-md` | Updates the skills-index region of `AGENTS.md` | `./AGENTS.md` |
-| `prompt` | Concatenated markdown system prompt | stdout (or `--out path`) |
+| `prompt` | Concatenated markdown system prompt | stdout (or `--output path`) |
 | `all` | Every applicable target | as above |
 
 ### Audiences

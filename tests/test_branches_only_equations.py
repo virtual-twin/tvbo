@@ -4,14 +4,14 @@ Both spellings are valid in the schema and `parse_eq` resolves both. Only the fi
 
 It is not hypothetical. Reaching past an equation to `.rhs` yields `None` when the branches are the whole definition, and `None` fails differently in each consumer — the Julia emitter omitted a `NaNMath` import the emitted model then used, the NeuroML templates skipped the element and emitted a component with **no dynamics at all**, and the report raised `SympifyError: None`. None of those is a loud failure at the point of the mistake.
 
-The model here is deliberately small and synthetic rather than added to the database: it exists to be a shape no curated model has, and putting it in `tvbo/database/` would make it part of the published record.
+The model here is deliberately small and synthetic rather than added to the database: it exists to be a shape no curated model has, and putting it in `tvbo/explore/database/` would make it part of the published record.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.dynamics import Dynamics
+from tvbo.specify.datamodel import Dynamics
 
 FORMATS = ("jax", "numpy", "julia", "tvb", "tvboptim", "neuroml")
 
@@ -77,7 +77,7 @@ def test_every_emitter_keeps_the_branches(model: Dynamics, fmt: str):
 
     `thr` appears only inside a branch condition, so a lowering that dropped the branches would emit a model that never mentions it.
     """
-    code = model.render_code(format=fmt)
+    code = model.render(format=fmt)
     for name in ("gated", "scale", "thr"):
         assert name in code, f"{fmt} output does not mention {name}"
 
@@ -85,19 +85,19 @@ def test_every_emitter_keeps_the_branches(model: Dynamics, fmt: str):
 @pytest.mark.backend_core
 def test_the_report_renders_the_branches(model: Dynamics):
     """The report shows a branches-only equation as LaTeX cases, not as a crash."""
-    text = str(model.generate_report())
+    text = str(model.report())
     assert text.count(r"\begin{cases}") == 3, text
-    assert "thr < v" in text
+    assert r"\mathrm{thr} < v" in text
 
 
 @pytest.mark.backend_core
 def test_equation_groups_carry_every_collection(model: Dynamics):
-    """`report.model_equation_groups` resolves all three, so no template needs to parse."""
-    from tvbo.utils import report
+    """`tvbo.report.document.equations.model_equation_groups` resolves all three, so no template needs to parse."""
+    from tvbo.report.document.equations import equation_name, model_equation_groups
 
-    groups = report.model_equation_groups(model)
-    assert [report.equation_name(eq) for eq in groups["state"]] == ["v"]
-    assert [report.equation_name(eq) for eq in groups["derived"]] == ["gated"]
-    assert [report.equation_name(eq) for eq in groups["derived_parameters"]] == ["scale"]
+    groups = model_equation_groups(model)
+    assert [equation_name(eq) for eq in groups["state"]] == ["v"]
+    assert [equation_name(eq) for eq in groups["derived"]] == ["gated"]
+    assert [equation_name(eq) for eq in groups["derived_parameters"]] == ["scale"]
     for kind in ("state", "derived", "derived_parameters"):
         assert groups[kind][0].rhs.is_Piecewise, f"{kind} did not resolve to a Piecewise"

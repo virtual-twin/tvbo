@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).parent.parent
 def _generated_paths() -> set[str]:
     """The files ``hatch_build.py`` writes, read off its own ``_write(out_dir / "...")`` calls."""
     source = (REPO_ROOT / "hatch_build.py").read_text(encoding="utf-8")
-    return {f"tvbo/datamodel/{name}" for name in re.findall(r'out_dir\s*/\s*"([^"]+)"', source)}
+    return {f"tvbo/specify/datamodel/{name}" for name in re.findall(r'out_dir\s*/\s*"([^"]+)"', source)}
 
 
 def _declared_artifacts() -> set[str]:

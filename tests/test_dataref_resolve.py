@@ -1,17 +1,30 @@
-"""Unit tests for the shared cross-experiment DataRef resolver (``tvbo/data/dataref.py``).
+"""Unit tests for the shared cross-experiment DataRef resolver (``tvbo/specify/sources/dataref.py``).
 
 Light — synthetic xarray datasets written to a temp HDF5, no JAX, no big grids. Covers every resolution path the design enumerates: intra-study ``experiment`` id, ``iri`` (trailing number and filesystem path), the ``source_experiment`` fallback, the local no-WHERE guard, ``sel`` nearest on an indexed *and* a non-index coordinate, the ``output`` ``__``-suffix matcher, and ``by_label`` reconcile (identity + permuted).
 """
 
 from __future__ import annotations
 
+import shutil
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import dataref as dr
+from tvbo.specify.sources import dataref as dr
+from tvbo.specify.sources.containers import (
+    AmbiguousContainerError,
+    analysis_container_path,
+    legacy_analysis_container_path,
+    locate_analysis_container,
+    locate_container,
+    locate_exp_container,
+)
+from tvbo.specify.sources.node_order import reconcile_by_label, reconcile_mode
+from tvbo.specify.sources.references import experiment_id, is_local_ref
+from tvbo.specify.sources.result_records import match_output
+from tvbo.specify.sources.selection import sel_dict, select_labeled
 
 
 def _ref(**kw):
@@ -56,20 +69,20 @@ def vec_h5(tmp_path):
 
 
 def test_experiment_id_from_iri():
-    assert dr.experiment_id("tvbo:exp/Study/exp-32") == "32"
-    assert dr.experiment_id("exp32") == "32"
-    assert dr.experiment_id("32") == "32"
-    assert dr.experiment_id("curated-result") is None
-    assert dr.experiment_id(None) is None
+    assert experiment_id("tvbo:exp/Study/exp-32") == "32"
+    assert experiment_id("exp32") == "32"
+    assert experiment_id("32") == "32"
+    assert experiment_id("curated-result") is None
+    assert experiment_id(None) is None
     # A curated/dataset iri whose last segment merely contains digits is NOT an experiment.
-    assert dr.experiment_id("tvbo:net/rec-avgMatrix_atlas-HCPMMP1") is None
-    assert dr.experiment_id("rec-avgMatrix_atlas-HCPMMP1") is None
-    assert dr.experiment_id("exp-32_desc-Foo") is None
+    assert experiment_id("tvbo:net/rec-avgMatrix_atlas-HCPMMP1") is None
+    assert experiment_id("rec-avgMatrix_atlas-HCPMMP1") is None
+    assert experiment_id("exp-32_desc-Foo") is None
 
 
 def test_locate_container_by_experiment(sweep_h5):
     root, path = sweep_h5
-    got = dr.locate_container(_ref(experiment="32"), results_root=root)
+    got = locate_container(_ref(experiment="32"), results_root=root)
     assert got == path
 
 
@@ -79,47 +92,47 @@ def test_locate_container_by_experiment_exp_dash_spelling(sweep_h5):
     Covers both the direct ``experiment`` path and the from_experiment fallback path.
     """
     root, path = sweep_h5
-    assert dr.locate_container(_ref(experiment="exp-32"), results_root=root) == path
-    assert dr.locate_container(_ref(), results_root=root, fallback_experiment="exp-32") == path
+    assert locate_container(_ref(experiment="exp-32"), results_root=root) == path
+    assert locate_container(_ref(), results_root=root, fallback_experiment="exp-32") == path
 
 
 def test_locate_container_by_iri_number(sweep_h5):
     root, path = sweep_h5
-    got = dr.locate_container(_ref(iri="tvbo:exp/Study/exp-32"), results_root=root)
+    got = locate_container(_ref(iri="tvbo:exp/Study/exp-32"), results_root=root)
     assert got == path
 
 
 def test_locate_container_by_iri_path(sweep_h5):
     _, path = sweep_h5
-    got = dr.locate_container(_ref(iri=str(path)), results_root=None)
+    got = locate_container(_ref(iri=str(path)), results_root=None)
     assert got == path
 
 
 def test_locate_container_fallback(sweep_h5):
     root, path = sweep_h5
-    got = dr.locate_container(_ref(), results_root=root, fallback_experiment=32)
+    got = locate_container(_ref(), results_root=root, fallback_experiment=32)
     assert got == path
 
 
 def test_locate_container_local_raises():
     with pytest.raises(ValueError):
-        dr.locate_container(_ref(), results_root=None)
+        locate_container(_ref(), results_root=None)
 
 
 def test_locate_container_missing_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
-        dr.locate_container(_ref(experiment="99"), results_root=tmp_path)
+        locate_container(_ref(experiment="99"), results_root=tmp_path)
 
 
 def test_is_local_ref():
-    assert dr.is_local_ref(_ref(output="observations.solitary"))
-    assert not dr.is_local_ref(_ref(experiment="32"))
-    assert not dr.is_local_ref(_ref(iri="tvbo:exp/S/exp-1"))
+    assert is_local_ref(_ref(output="observations.solitary"))
+    assert not is_local_ref(_ref(experiment="32"))
+    assert not is_local_ref(_ref(iri="tvbo:exp/S/exp-1"))
 
 
 def test_experiment_zero_is_a_where_not_a_local_reference():
     """Experiment id 0 names an experiment; read by truthiness it read as no WHERE, and the reference fell out of plans and kits (G208)."""
-    assert not dr.is_local_ref(_ref(experiment=0))
+    assert not is_local_ref(_ref(experiment=0))
 
 
 def test_skip_network_sidecar(tmp_path):
@@ -128,7 +141,7 @@ def test_skip_network_sidecar(tmp_path):
     xr.Dataset({"g": (("node",), [1.0])}, coords={"node": ["A"]}).to_netcdf(
         tmp_path / "exp-7_model-M_result.h5", engine="h5netcdf"
     )
-    got = dr.locate_container(_ref(experiment="7"), results_root=tmp_path)
+    got = locate_container(_ref(experiment="7"), results_root=tmp_path)
     assert got.name == "exp-7_model-M_result.h5"
 
 
@@ -136,17 +149,17 @@ def test_skip_network_sidecar(tmp_path):
 
 
 def test_match_output_exact():
-    assert dr.match_output(["theta_final", "g"], "g") == "g"
+    assert match_output(["theta_final", "g"], "g") == "g"
 
 
 def test_match_output_suffix():
-    assert dr.match_output(["observation__lyapunov_xi", "theta"], "lyapunov_xi") == "observation__lyapunov_xi"
-    assert dr.match_output(["estimate__wLRE"], "wLRE") == "estimate__wLRE"
+    assert match_output(["observation__lyapunov_xi", "theta"], "lyapunov_xi") == "observation__lyapunov_xi"
+    assert match_output(["estimate__wLRE"], "wLRE") == "estimate__wLRE"
 
 
 def test_match_output_missing():
     with pytest.raises(KeyError):
-        dr.match_output(["a", "b"], "nope")
+        match_output(["a", "b"], "nope")
 
 
 # A run with two algorithms records every observation twice — `algorithm__fic__S_e_final` beside `algorithm__fic_eib__S_e_final`. A caller that cannot tolerate an arbitrary pick passes `prefer`.
@@ -158,32 +171,32 @@ _TWO_ALGORITHMS = [
 
 
 def test_prefer_picks_the_named_producer():
-    assert dr.match_output(_TWO_ALGORITHMS, "S_e_final", prefer=["fic_eib", "fic"]) == "algorithm__fic_eib__S_e_final"
-    assert dr.match_output(_TWO_ALGORITHMS, "S_e_final", prefer=["fic", "fic_eib"]) == "algorithm__fic__S_e_final"
+    assert match_output(_TWO_ALGORITHMS, "S_e_final", prefer=["fic_eib", "fic"]) == "algorithm__fic_eib__S_e_final"
+    assert match_output(_TWO_ALGORITHMS, "S_e_final", prefer=["fic", "fic_eib"]) == "algorithm__fic__S_e_final"
 
 
 def test_prefer_raises_rather_than_guess_when_none_matches():
     with pytest.raises(KeyError, match="recorded by 2 producers"):
-        dr.match_output(_TWO_ALGORITHMS, "S_e_final", prefer=["nesterov"])
+        match_output(_TWO_ALGORITHMS, "S_e_final", prefer=["nesterov"])
 
 
 def test_prefer_is_inert_when_unambiguous():
     """One candidate needs no preference — and a preference must not turn it into a failure."""
-    assert dr.match_output(_TWO_ALGORITHMS, "wLRE", prefer=["fic_eib"]) == "estimate__wLRE"
-    assert dr.match_output(_TWO_ALGORITHMS, "wLRE", prefer=["nothing_like_it"]) == "estimate__wLRE"
+    assert match_output(_TWO_ALGORITHMS, "wLRE", prefer=["fic_eib"]) == "estimate__wLRE"
+    assert match_output(_TWO_ALGORITHMS, "wLRE", prefer=["nothing_like_it"]) == "estimate__wLRE"
 
 
 def test_ambiguous_bare_name_raises_without_prefer():
     """No caller may resolve a duplicated bare name by dict iteration order."""
     with pytest.raises(KeyError, match="recorded by 2 producers"):
-        dr.match_output(_TWO_ALGORITHMS, "S_e_final")
+        match_output(_TWO_ALGORITHMS, "S_e_final")
 
 
 def test_single_producer_still_resolves_bare():
     """The common case — one algorithm, or none — is untouched."""
     one = ["algorithm__fic_eib__S_e_final", "observation__fc", "estimate__wLRE"]
-    assert dr.match_output(one, "S_e_final") == "algorithm__fic_eib__S_e_final"
-    assert dr.match_output(one, "fc") == "observation__fc"
+    assert match_output(one, "S_e_final") == "algorithm__fic_eib__S_e_final"
+    assert match_output(one, "fc") == "observation__fc"
 
 
 # --------------------------------------------------------------------------- SLICE
@@ -192,20 +205,20 @@ def test_single_producer_still_resolves_bare():
 def test_select_nearest_on_non_index_coord(sweep_h5):
     _, path = sweep_h5
     da = xr.open_dataset(path, engine="h5netcdf")["observation__lyapunov_xi"]
-    out = dr.select_labeled(da, {"KuramotoInertia.K": 1307})  # nearest -> K=1300 (row 3)
+    out = select_labeled(da, {"KuramotoInertia.K": 1307})  # nearest -> K=1300 (row 3)
     np.testing.assert_allclose(out.values, [3.0, 3.1, 3.2])
 
 
 def test_select_nearest_on_index_dim():
     da = xr.DataArray([10.0, 20.0, 30.0], dims=["k"], coords={"k": [1.0, 2.0, 3.0]})
-    assert float(dr.select_labeled(da, {"k": 2.2})) == 20.0
+    assert float(select_labeled(da, {"k": 2.2})) == 20.0
 
 
 def test_select_nearest_on_an_axis_whose_values_are_declared_in_no_order():
     da = xr.DataArray([10.0, 20.0, 30.0], dims=["sigma"], coords={"sigma": [0.01, 0.0, 0.00283]})
-    assert float(dr.select_labeled(da, {"sigma": 0.01})) == 10.0
-    assert float(dr.select_labeled(da, {"sigma": 0.003})) == 30.0
-    kept = dr.select_labeled(da, {"sigma": [0.0, 0.01]})
+    assert float(select_labeled(da, {"sigma": 0.01})) == 10.0
+    assert float(select_labeled(da, {"sigma": 0.003})) == 30.0
+    kept = select_labeled(da, {"sigma": [0.0, 0.01]})
     np.testing.assert_array_equal(kept, [20.0, 10.0])
     np.testing.assert_array_equal(kept.sigma, [0.0, 0.01])
 
@@ -214,18 +227,18 @@ def test_select_nearest_on_an_axis_whose_values_are_declared_in_no_order():
 def test_a_number_an_axis_repeats_is_refused(labels):
     da = xr.DataArray([10.0, 20.0, 30.0], dims=["sigma"], coords={"sigma": labels})
     with pytest.raises(Exception, match="unique"):
-        dr.select_labeled(da, {"sigma": 1.0})
+        select_labeled(da, {"sigma": 1.0})
 
 
 def test_select_exact_label():
     da = xr.DataArray([10.0, 20.0], dims=["node"], coords={"node": ["A", "B"]})
-    assert float(dr.select_labeled(da, {"node": "B"})) == 20.0
+    assert float(select_labeled(da, {"node": "B"})) == 20.0
 
 
 def test_select_numeric_list_on_non_index_coord():
     # A numeric list on a non-dimension coordinate uses nearest per element (not exact isin, which would silently miss on a continuous sweep).
     da = xr.DataArray(np.arange(5.0), dims=["point"], coords={"K": ("point", [700.0, 900.0, 1100.0, 1300.0, 1500.0])})
-    out = dr.select_labeled(da, {"K": [817, 1307]})  # nearest -> 900 (idx1), 1300 (idx3)
+    out = select_labeled(da, {"K": [817, 1307]})  # nearest -> 900 (idx1), 1300 (idx3)
     np.testing.assert_allclose(out.values, [1.0, 3.0])
 
 
@@ -235,7 +248,7 @@ def test_select_sees_through_the_containers_per_variable_dim_prefix():
     A saved result renames an axis to `<variable>__<axis>` when two of its variables carry same-named axes at different sizes. That prefix is a storage detail — a figure binding `sel: {node: PFC}` must not have to know which sibling observation forced it, nor fall back to selecting the module by index.
     """
     da = xr.DataArray([10.0, 20.0], dims=["winner__node"], coords={"winner__node": ["PPC", "PFC"]})
-    assert float(dr.select_labeled(da, {"node": "PFC"})) == 20.0
+    assert float(select_labeled(da, {"node": "PFC"})) == 20.0
 
 
 def test_select_raises_rather_than_guess_between_two_prefixed_axes():
@@ -245,7 +258,7 @@ def test_select_raises_rather_than_guess_between_two_prefixed_axes():
         coords={"winner__node": ["PPC", "PFC"], "t_A__node": ["PPC", "PFC"]},
     )
     with pytest.raises(KeyError, match="more than one axis"):
-        dr.select_labeled(da, {"node": "PFC"})
+        select_labeled(da, {"node": "PFC"})
 
 
 def test_an_unprefixed_axis_still_wins_over_a_prefixed_one():
@@ -255,20 +268,20 @@ def test_an_unprefixed_axis_still_wins_over_a_prefixed_one():
         dims=["node", "other__node"],
         coords={"node": ["PPC", "PFC"], "other__node": ["x", "y"]},
     )
-    out = dr.select_labeled(da, {"node": "PFC"})
+    out = select_labeled(da, {"node": "PFC"})
     assert list(out.dims) == ["other__node"]
     np.testing.assert_allclose(out.values, [2.0, 3.0])
 
 
 def test_select_empty_is_identity():
     da = xr.DataArray([1.0, 2.0], dims=["x"])
-    assert dr.select_labeled(da, None) is da
+    assert select_labeled(da, None) is da
 
 
 def test_select_unknown_key_raises():
     da = xr.DataArray([1.0], dims=["x"], coords={"x": [0.0]})
     with pytest.raises(KeyError):
-        dr.select_labeled(da, {"y": 1.0})
+        select_labeled(da, {"y": 1.0})
 
 
 # --------------------------------------------------------------------------- RECONCILE
@@ -276,35 +289,35 @@ def test_select_unknown_key_raises():
 
 def test_reconcile_identity():
     da = xr.DataArray([10.0, 20.0, 30.0], dims=["node"], coords={"node": ["A", "B", "C"]})
-    out = dr.reconcile_by_label(da, {"A": "A", "B": "B", "C": "C"}, ["A", "B", "C"])
+    out = reconcile_by_label(da, {"A": "A", "B": "B", "C": "C"}, ["A", "B", "C"])
     np.testing.assert_allclose(out.values, [10.0, 20.0, 30.0])
 
 
 def test_reconcile_permuted_and_aliased():
     da = xr.DataArray([10.0, 20.0, 30.0], dims=["node"], coords={"node": ["A", "B", "C"]})
     amap = {"A": "A", "B": "B", "C": "C", "ALIAS_C": "C"}
-    out = dr.reconcile_by_label(da, amap, ["C", "A", "B"])
+    out = reconcile_by_label(da, amap, ["C", "A", "B"])
     np.testing.assert_allclose(out.values, [30.0, 10.0, 20.0])
 
 
 def test_reconcile_matrix_both_axes():
     m = np.arange(9.0).reshape(3, 3)
     da = xr.DataArray(m, dims=["node_i", "node_j"], coords={"node_i": ["A", "B", "C"], "node_j": ["A", "B", "C"]})
-    out = dr.reconcile_by_label(da, {k: k for k in "ABC"}, ["C", "B", "A"])
+    out = reconcile_by_label(da, {k: k for k in "ABC"}, ["C", "B", "A"])
     # rows and cols both reversed -> element [i,j] becomes original [2-i, 2-j]
     np.testing.assert_allclose(out.values, m[::-1, ::-1])
 
 
 def test_reconcile_leaves_unlabelled_axis():
     da = xr.DataArray([1.0, 2.0, 3.0], dims=["x"])  # no coords -> untouched
-    out = dr.reconcile_by_label(da, {}, ["Z"])
+    out = reconcile_by_label(da, {}, ["Z"])
     np.testing.assert_allclose(out.values, [1.0, 2.0, 3.0])
 
 
 def test_reconcile_skips_non_node_string_axis():
     # A labelled NON-node axis ('pop') must be left alone; only the node axis is reordered.
     da = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=["pop", "node"], coords={"pop": ["E", "I"], "node": ["A", "B", "C"]})
-    out = dr.reconcile_by_label(da, {k: k for k in "ABC"}, ["C", "A", "B"])
+    out = reconcile_by_label(da, {k: k for k in "ABC"}, ["C", "A", "B"])
     assert list(out.coords["pop"].values) == ["E", "I"]  # untouched (no label overlap)
     assert list(out.coords["node"].values) == ["C", "A", "B"]  # reconciled
     np.testing.assert_allclose(out.sel(node="A").values, [0.0, 3.0])
@@ -315,7 +328,7 @@ def test_reconcile_on_a_network_with_no_nodes_is_refused_by_name(node_dims):
     """An empty node order matched no axis, so the array came back in its source's order, or the named axis came back empty, and nothing raised (G210)."""
     da = xr.DataArray([10.0, 20.0, 30.0], dims=["node"], coords={"node": ["A", "B", "C"]})
     with pytest.raises(ValueError, match=r"`reconcile: by_label` on the reference to experiment '5'.* has no nodes"):
-        dr.reconcile_by_label(da, {}, [], node_dims=node_dims, what="the reference to experiment '5'")
+        reconcile_by_label(da, {}, [], node_dims=node_dims, what="the reference to experiment '5'")
 
 
 # --------------------------------------------------------------------------- sel/mode helpers
@@ -323,9 +336,9 @@ def test_reconcile_on_a_network_with_no_nodes_is_refused_by_name(node_dims):
 
 def test_sel_dict_and_reconcile_mode():
     ref = _ref(sel=_sel(**{"KuramotoInertia.K": 817}), reconcile="by_label")
-    assert dr.sel_dict(ref) == {"KuramotoInertia.K": 817}
-    assert dr.reconcile_mode(ref) == "by_label"
-    assert dr.reconcile_mode(_ref()) is None
+    assert sel_dict(ref) == {"KuramotoInertia.K": 817}
+    assert reconcile_mode(ref) == "by_label"
+    assert reconcile_mode(_ref()) is None
 
 
 def test_sel_dict_reads_the_keyed_dict_spelling():
@@ -334,7 +347,7 @@ def test_sel_dict_reads_the_keyed_dict_spelling():
         "variable": SimpleNamespace(name="variable", value="phi"),
         "time": SimpleNamespace(name="time", value=[0.006, 0.016]),
     }
-    assert dr.sel_dict(_ref(sel=sel)) == {"variable": "phi", "time": [0.006, 0.016]}
+    assert sel_dict(_ref(sel=sel)) == {"variable": "phi", "time": [0.006, 0.016]}
 
 
 # --------------------------------------------------------------------------- full pipeline
@@ -373,9 +386,9 @@ def test_a_caller_that_lays_out_by_label_itself_gets_the_source_order(vec_h5):
 
 
 def test_apply_transform_and_none():
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures.registry import register_transform
 
-    @bsplot.register_transform("_xsrc_test_last_point")
+    @register_transform("_xsrc_test_last_point")
     def _last(da):
         return da.isel({da.dims[0]: -1})
 
@@ -386,9 +399,9 @@ def test_apply_transform_and_none():
 
 def test_resolve_dataref_with_transform(sweep_h5):
     root, _ = sweep_h5
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures.registry import register_transform
 
-    @bsplot.register_transform("_xsrc_test_endpoint")
+    @register_transform("_xsrc_test_endpoint")
     def _endpoint(da):
         return da.isel({da.dims[0]: -1})  # last branch point (the operating-point pattern)
 
@@ -442,18 +455,18 @@ def test_two_runs_of_one_experiment_under_the_root_raise_rather_than_pick_one(tm
     (tmp_path / "archive" / "kit_a" / "results" / "34").mkdir(parents=True)
     (tmp_path / "archive" / "kit_a" / "results" / "34" / "exp-34_desc-Model_result.h5").write_bytes(b"")
 
-    with pytest.raises(dr.AmbiguousContainerError, match="different runs of the same experiment"):
-        dr.locate_exp_container(tmp_path, 34)
+    with pytest.raises(AmbiguousContainerError, match="different runs of the same experiment"):
+        locate_exp_container(tmp_path, 34)
 
     # Narrowing the root to the canonical container resolves it.
-    assert dr.locate_exp_container(tmp_path / "nc", 34).name == "exp-34_desc-Model_result.h5"
+    assert locate_exp_container(tmp_path / "nc", 34).name == "exp-34_desc-Model_result.h5"
 
 
 def test_the_network_sidecar_is_not_a_second_candidate(tmp_path):
     """A container ships beside its `*_network.h5`; that pair is ONE run, not an ambiguity."""
     (tmp_path / "exp-7_desc-Model_result.h5").write_bytes(b"")
     (tmp_path / "exp-7_desc-Model_result_network.h5").write_bytes(b"")
-    assert dr.locate_exp_container(tmp_path, 7).name == "exp-7_desc-Model_result.h5"
+    assert locate_exp_container(tmp_path, 7).name == "exp-7_desc-Model_result.h5"
 
 
 def test_a_per_subject_cohort_is_one_run_not_many(tmp_path):
@@ -463,7 +476,7 @@ def test_a_per_subject_cohort_is_one_run_not_many(tmp_path):
     """
     for sid in ("01", "02", "03"):
         (tmp_path / f"sub-{sid}_exp-34_desc-Model_result.h5").write_bytes(b"")
-    assert dr.locate_exp_container(tmp_path, 34).name == "sub-01_exp-34_desc-Model_result.h5"
+    assert locate_exp_container(tmp_path, 34).name == "sub-01_exp-34_desc-Model_result.h5"
 
 
 def test_the_same_subject_shard_in_two_directories_still_raises(tmp_path):
@@ -472,8 +485,8 @@ def test_the_same_subject_shard_in_two_directories_still_raises(tmp_path):
         (tmp_path / sub).mkdir()
         (tmp_path / sub / "sub-01_exp-34_desc-Model_result.h5").write_bytes(b"")
 
-    with pytest.raises(dr.AmbiguousContainerError, match="different runs of the same experiment"):
-        dr.locate_exp_container(tmp_path, 34)
+    with pytest.raises(AmbiguousContainerError, match="different runs of the same experiment"):
+        locate_exp_container(tmp_path, 34)
 
 
 def test_an_aggregate_container_beside_a_shard_still_raises(tmp_path):
@@ -484,8 +497,8 @@ def test_an_aggregate_container_beside_a_shard_still_raises(tmp_path):
     (tmp_path / "exp-34_desc-Model_result.h5").write_bytes(b"")
     (tmp_path / "sub-01_exp-34_desc-Model_result.h5").write_bytes(b"")
 
-    with pytest.raises(dr.AmbiguousContainerError, match="different runs of the same experiment"):
-        dr.locate_exp_container(tmp_path, 34)
+    with pytest.raises(AmbiguousContainerError, match="different runs of the same experiment"):
+        locate_exp_container(tmp_path, 34)
 
 
 def test_select_sees_through_the_prefix_on_a_non_dimension_coordinate():
@@ -498,13 +511,13 @@ def test_select_sees_through_the_prefix_on_a_non_dimension_coordinate():
         dims=["branch_point"],
         coords={"winner__K": ("branch_point", [0.1, 0.2, 0.3])},
     )
-    out = dr.select_labeled(da, {"K": 0.2})
+    out = select_labeled(da, {"K": 0.2})
     assert float(out) == 2.0
 
 
 def test_analysis_container_path_flat_default(tmp_path):
     """A fresh root (neither layout on disk) resolves to the flat ana- container."""
-    p = dr.analysis_container_path(tmp_path, "edf9_lag_wave")
+    p = analysis_container_path(tmp_path, "edf9_lag_wave")
     assert p.parent == tmp_path
     assert p.name.startswith("ana-") and p.name.endswith("_result.h5")
 
@@ -514,26 +527,26 @@ def test_the_write_target_is_flat_even_beside_a_legacy_container(tmp_path):
     legacy = tmp_path / "results" / "edf9_lag_wave" / "result.h5"
     legacy.parent.mkdir(parents=True)
     legacy.write_bytes(b"")
-    resolved = dr.analysis_container_path(tmp_path, "edf9_lag_wave")
+    resolved = analysis_container_path(tmp_path, "edf9_lag_wave")
     assert resolved.parent == tmp_path and resolved.name.startswith("ana-")
 
 
 def test_locate_falls_back_to_the_legacy_container(tmp_path):
     """A container produced under results/<name>/ keeps resolving there mid-migration."""
-    legacy = dr.legacy_analysis_container_path(tmp_path, "edf9_lag_wave")
+    legacy = legacy_analysis_container_path(tmp_path, "edf9_lag_wave")
     legacy.parent.mkdir(parents=True)
     legacy.write_bytes(b"")
-    assert dr.locate_analysis_container(tmp_path, "edf9_lag_wave") == legacy
+    assert locate_analysis_container(tmp_path, "edf9_lag_wave") == legacy
 
 
 def test_locate_prefers_the_flat_container_over_the_legacy_one(tmp_path):
     """Once the analysis is rewritten flat, that container shadows the legacy one."""
-    legacy = dr.legacy_analysis_container_path(tmp_path, "edf9_lag_wave")
+    legacy = legacy_analysis_container_path(tmp_path, "edf9_lag_wave")
     legacy.parent.mkdir(parents=True)
     legacy.write_bytes(b"")
-    flat = dr.analysis_container_path(tmp_path, "edf9_lag_wave")
+    flat = analysis_container_path(tmp_path, "edf9_lag_wave")
     flat.write_bytes(b"")
-    assert dr.locate_analysis_container(tmp_path, "edf9_lag_wave") == flat
+    assert locate_analysis_container(tmp_path, "edf9_lag_wave") == flat
 
 
 # ------------------------------------------------------- cross-STUDY, not just cross-experiment
@@ -542,7 +555,7 @@ def test_locate_prefers_the_flat_container_over_the_legacy_one(tmp_path):
 @pytest.fixture
 def two_studies(tmp_path):
     """A study-of-studies holding two members, each with its own `exp-1` under its own results root."""
-    from tvbo.utils.study_layout import file_relpath, study_path
+    from tvbo.specify.sources.study_layout import file_relpath, study_path
 
     marker = file_relpath("dataset_description")
     (tmp_path / marker).write_text('{"Name": "Holder", "BIDSVersion": "1.10.1", "DatasetType": "study"}')
@@ -559,7 +572,7 @@ def two_studies(tmp_path):
 
 
 def _results(root):
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     return study_path("results", root=root)
 
@@ -594,7 +607,7 @@ def test_a_study_outside_the_tree_raises_rather_than_binding_locally(two_studies
 
 def test_an_ambiguous_study_name_raises_rather_than_picking(two_studies):
     """Two members answering to one name is a tree the reference cannot disambiguate, so neither can the resolver."""
-    from tvbo.utils.study_layout import file_relpath, sibling_study_root
+    from tvbo.specify.sources.study_layout import file_relpath, sibling_study_root
 
     duplicate = two_studies / "members" / "Gamma"
     duplicate.mkdir()
@@ -605,12 +618,31 @@ def test_an_ambiguous_study_name_raises_rather_than_picking(two_studies):
         sibling_study_root("Alpha", str(_results(two_studies / "members" / "Beta")))
 
 
+def test_a_copy_of_a_study_in_a_hidden_folder_is_no_second_member(two_studies):
+    """A working copy under a dot folder leaves the name with its one member."""
+    from tvbo.specify.sources.study_layout import sibling_study_root
+
+    alpha = two_studies / "members" / "Alpha"
+    shutil.copytree(alpha, two_studies / ".staging" / "Alpha")
+    sibling_study_root.cache_clear()
+    assert sibling_study_root("Alpha", _results(two_studies / "members" / "Beta")) == alpha.resolve()
+
+
+def test_a_copy_of_a_tree_in_a_hidden_folder_reads_its_own_members(two_studies):
+    """A worktree under a dot folder resolves a name among its own members, never in the tree around it."""
+    from tvbo.specify.sources.study_layout import sibling_study_root
+
+    copy = shutil.copytree(two_studies, two_studies / ".staging" / "tree")
+    sibling_study_root.cache_clear()
+    assert sibling_study_root("Alpha", _results(copy / "members" / "Beta")) == (copy / "members" / "Alpha").resolve()
+
+
 def test_a_study_is_named_by_the_citekey_it_declares(tmp_path):
     """A study answers to the identity it states, not only to where it happens to sit.
 
     The manuscript root is the case in the wild: the directory and the recipe are both `tvbo-manuscript`, the recipe declares `citekey: tvbo_manuscript`, and every one of its own bindings names it by that. Matching only the directory and the stem made a study unable to name its own results.
     """
-    from tvbo.utils.study_layout import file_relpath, study_path
+    from tvbo.specify.sources.study_layout import file_relpath, study_path
 
     marker = file_relpath("dataset_description")
     root = tmp_path / "hyphen-named"
@@ -628,7 +660,7 @@ def test_a_study_is_named_by_the_citekey_it_declares(tmp_path):
 
 def test_a_nested_citekey_is_not_mistaken_for_the_documents(tmp_path):
     """Only a root-level `citekey` names the document; one indented under a member describes that member."""
-    from tvbo.utils.study_layout import file_relpath, study_names
+    from tvbo.specify.sources.study_layout import file_relpath, study_names
 
     root = tmp_path / "outer"
     root.mkdir()

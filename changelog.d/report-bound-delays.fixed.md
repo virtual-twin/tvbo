@@ -1,0 +1,1 @@
+- A study report states the conduction speed or the delays of an experiment whose tract lengths or delays an analysis of the study gives. It left them out, as for a network without delays, because such lengths have no values before a run.

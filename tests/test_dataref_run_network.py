@@ -1,6 +1,6 @@
 """A reference reads the network and the parameter values a run used, from what the run wrote beside its result container.
 
-A multi-node run freezes its network beside its container (``<stem>_network.yaml`` and ``.h5``, :func:`tvbo.data.dataref.network_companion_path`) and its recipe in the container's provenance sidecar (``<stem>.yaml``). ``output: network.<name>`` reads the first and ``output: dynamics.<parameter>`` the second, so a figure or an analysis reads what the run used and never a rebuild of it.
+A multi-node run freezes its network beside its container (``<stem>_network.yaml`` and ``.h5``, :func:`tvbo.specify.sources.result_records.network_companion_path`) and its recipe in the container's provenance sidecar (``<stem>.yaml``). ``output: network.<name>`` reads the first and ``output: dynamics.<parameter>`` the second, so a figure or an analysis reads what the run used and never a rebuild of it.
 
 Self-contained: each run is a small synthetic container, a recipe written as a run's sidecar records one, and a network saved by the writer a run freezes its network with (``Network.save``).
 """
@@ -15,13 +15,17 @@ import pytest
 import xarray as xr
 import yaml
 
-import tvbo.datamodel.pydantic as P
+import tvbo.specify.datamodel.pydantic as P
 from tvbo import Network
-from tvbo.adapters import bsplot
-from tvbo.data import analysis_io, dataref
-from tvbo.data.param_io import resolve_network_node
-from tvbo.datamodel import Analysis, Coordinate, DataRef, Node, Parameter
-from tvbo.utils.study_layout import study_path
+from tvbo.report.figures.containers import container_path, load_layer
+from tvbo.report.figures.script import build_context
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.order import dependencies
+from tvbo.specify.datamodel import Analysis, Coordinate, DataRef, Node, Parameter
+from tvbo.specify.sources import dataref
+from tvbo.specify.sources.param_io import resolve_network_node
+from tvbo.specify.sources.result_records import network_companion_path, sidecar_path
+from tvbo.specify.sources.study_layout import study_path
 
 LABELS = ["A", "B", "C", "D"]
 WEIGHTS = np.array(
@@ -69,9 +73,9 @@ def _run(results, data=None, network=True):
         data = xr.Dataset({"theta": (("time", "node"), np.zeros((3, 4)))}, coords={"node": LABELS})
     data.to_netcdf(container, engine="h5netcdf")
     recipe = {"id": 1, "dynamics": {"name": "M", "parameters": PARAMETERS}}
-    dataref.sidecar_path(container).write_text(yaml.safe_dump(recipe, sort_keys=False), encoding="utf-8")
+    sidecar_path(container).write_text(yaml.safe_dump(recipe, sort_keys=False), encoding="utf-8")
     if network:
-        _network().save(dataref.network_companion_path(container))
+        _network().save(network_companion_path(container))
     return container
 
 
@@ -165,7 +169,7 @@ def test_a_network_that_takes_a_layer_through_a_reference_is_not_read_again(tmp_
         "nodes": [{"id": i, "label": label} for i, label in enumerate(LABELS)],
         "edges": [{"label": "weight", "used": {"analysis": "gains", "output": "gain"}}],
     }
-    dataref.network_companion_path(container).write_text(yaml.safe_dump(frozen, sort_keys=False), encoding="utf-8")
+    network_companion_path(container).write_text(yaml.safe_dump(frozen, sort_keys=False), encoding="utf-8")
     with pytest.raises(ValueError, match="takes the reference to analysis 'gains', output 'gain' when it is bound to a run"):
         _read(tmp_path, "network.positions")
 
@@ -173,11 +177,11 @@ def test_a_network_that_takes_a_layer_through_a_reference_is_not_read_again(tmp_
 def test_a_figure_layer_reads_the_network_its_run_used(tmp_path):
     """Planned by `build_context` and read by `load_layer`, which the emitted script's layer reader shares (`output_array`)."""
     _run(study_path("results", root=tmp_path))
-    bsplot._container_path.cache_clear()
+    container_path.cache_clear()
     layer = P.Layer(used=P.DataRef(experiment="1", output="network.instrength"), encoding=P.Encoding(x="node"))
     figure = P.Figure(name="fig", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])})
-    (resolved,) = bsplot.build_context(figure, tmp_path, "out.png")["panels"][0]["layers"]
-    np.testing.assert_array_equal(bsplot.load_layer(resolved).values, resolve_network_node(_network(), "instrength"))
+    (resolved,) = build_context(figure, tmp_path, "out.png")["panels"][0]["layers"]
+    np.testing.assert_array_equal(load_layer(resolved).values, resolve_network_node(_network(), "instrength"))
 
 
 @pytest.fixture
@@ -204,8 +208,8 @@ def test_an_analysis_argument_reads_the_network_and_the_values_its_run_used(tmp_
             "mean_frequency": {"used": {"experiment": 1, "output": "dynamics.omega_mean_hz"}},
         },
     )
-    assert analysis_io.dependencies(analysis)["experiments"] == {"1"}
-    path = analysis_io.run_analysis(analysis, tmp_path)
+    assert dependencies(analysis)["experiments"] == {"1"}
+    path = run_analysis(analysis, tmp_path)
     with xr.open_dataset(path, engine="h5netcdf") as ds:
         positions = ds["observation__positions"].load()
         assert float(ds["observation__mean_frequency"]) == 10.0

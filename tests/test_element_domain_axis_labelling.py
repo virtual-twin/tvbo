@@ -52,7 +52,7 @@ explorations:
 
 @pytest.fixture(scope="module")
 def code():
-    return SimulationExperiment.from_string(SPEC).render_code("tvboptim")
+    return SimulationExperiment.from_string(SPEC).render("tvboptim")
 
 
 def test_element_axes_are_declared_under_their_indexed_names(code):

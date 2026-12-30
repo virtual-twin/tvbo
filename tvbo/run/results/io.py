@@ -1,0 +1,193 @@
+"""Sidecar I/O + cross-experiment cache for :class:`ExperimentResult`.
+
+Lets downstream experiments depend on an upstream experiment's fitted parameters (e.g. Schirner Exp 60_A reading Exp 30's ``w_LRE``, ``w_FFI``, ``J_i`` via an ``aux_data: Reference``) without recomputing on every notebook re-execution.
+
+Layout
+------
+
+::
+
+    reference/exp_<id>_seed<seed>.yaml          (descriptor + provenance)
+    reference/exp_<id>_seed<seed>.h5
+    └── parameters/
+        ├── w_LRE     (n_nodes, n_nodes)
+        ├── w_FFI     (n_nodes, n_nodes)
+        ├── J_i       (n_nodes,)
+        └── ...
+
+Each array is stored at the precision it was computed at, which is the precision the descriptor's ``parameters[].dtype`` reports.
+
+Cache invalidation
+------------------
+
+- ``provenance.experiment_yaml_hash`` — SHA-256 of the normalised YAML that produced this sidecar.
+- ``provenance.inputs`` — for each ``aux_data`` reference, a
+  ``ReferenceFingerprint`` ``{iri, field, mtime, size, hash}``.
+
+A cache hit requires both:
+
+1. Current experiment YAML hash matches ``provenance.experiment_yaml_hash``.
+2. For each input fingerprint, the underlying file's ``(mtime, size)`` matches (fast path). On mismatch, recompute the sha256; if THAT matches, still a hit (handles ``touch`` and rename-in-place).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import h5py
+import numpy as np
+import yaml
+
+from tvbo.common.files import written_whole
+from tvbo.specify.elaboration.outputs import SEGMENT_SLOTS
+
+# YAML hashing
+
+
+def hash_yaml(normalized_dict: Mapping[str, Any]) -> str:
+    """Stable SHA-256 hex digest of a Python-side YAML representation.
+
+    Uses ``yaml.safe_dump(sort_keys=True)`` so the digest only depends on semantic content, not key ordering.
+    """
+    blob = yaml.safe_dump(dict(normalized_dict), sort_keys=True, default_flow_style=False).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+# Sidecar I/O
+
+
+def save_sidecar(
+    *,
+    parameters: Mapping[str, np.ndarray],
+    yaml_path: str | os.PathLike,
+    experiment_yaml_hash: str,
+    inputs: list[dict] | None = None,
+    extra_metadata: Mapping[str, Any] | None = None,
+    provenance_comment: str | None = None,
+) -> tuple[Path, Path]:
+    """Write an ExperimentResult sidecar (yaml descriptor + h5 companion).
+
+    Parameters
+    ----------
+    parameters
+        ``{name: ndarray}`` — the fitted parameter arrays to cache. yaml_path
+        Target ``.yaml`` path. ``.h5`` companion sits next to it (same stem). experiment_yaml_hash
+        SHA-256 hex digest of the producing experiment's normalised
+        YAML (see :func:`hash_yaml`).
+    inputs
+        List of ``ReferenceFingerprint`` dicts for each ``aux_data`` reference the producing experiment consumed. extra_metadata
+        Free-form dict merged into the yaml under ``metadata:``. provenance_comment
+        Optional ``#``-prefixed block prepended to the yaml.
+    """
+    yaml_path = Path(yaml_path)
+    h5_path = yaml_path.with_suffix(".h5")
+    h5_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # h5 companion
+    with h5py.File(h5_path, "w") as f:
+        pg = f.create_group("parameters")
+        for name, arr in parameters.items():
+            pg.create_dataset(name, data=np.asarray(arr))
+
+    # yaml descriptor
+    descriptor = {
+        "tvbo_class": "tvbo:ExperimentResultSidecar",
+        "data_file": h5_path.name,
+        "parameters": [
+            {"name": name, "shape": list(np.shape(arr)), "dtype": str(np.asarray(arr).dtype)}
+            for name, arr in parameters.items()
+        ],
+        "provenance": {
+            "experiment_yaml_hash": experiment_yaml_hash,
+            "inputs": inputs or [],
+            "generated_by": "tvbo.run.results.io.save_sidecar",
+        },
+    }
+    if extra_metadata:
+        descriptor["metadata"] = dict(extra_metadata)
+
+    with open(yaml_path, "w") as f:
+        if provenance_comment:
+            f.write(provenance_comment)
+        yaml.safe_dump(descriptor, f, sort_keys=False, default_flow_style=False)
+    return yaml_path, h5_path
+
+
+# Cache hit/miss check
+
+
+SEPARATOR = "__"
+"""The separator :func:`result_tree` splits a container variable's name on. :meth:`ExperimentResult.save` spells it as a literal ``__`` in every name it builds, so the two change together."""
+
+STRUCTURAL_PREFIXES = frozenset(SEGMENT_SLOTS) - {"exploration"}
+"""The path segments the writer emits as structure that a recipe also declares, and which therefore take the recipe's spelling.
+
+Re-spelled only where they carry children. ``exploration`` is absent because the writer names an exploration's outputs by the exploration itself, never by the section. ``estimate`` is deliberately absent: ``estimate__<param>`` is a fitted parameter the writer emits and no recipe section declares, so it has no spelling to be restored to and keeps the writer's own.
+"""
+
+
+def write_container(ds, path, compress: bool = True, units: Mapping[str, str | None] | None = None) -> None:
+    """Write *ds* as a result container at *path*: HDF5 through h5netcdf, every variable deflated at level 4 unless *compress* is off, each array and coordinate *units* gives a unit for carrying it as its ``units`` attribute (:func:`tvbo.run.results.units.with_units`).
+
+    Grids of trajectories and observations compress well (repeated structure, smooth fields), and level 4 is deflate's speed/size sweet spot; ``compress=False`` trades size for write speed. One self-describing format, so a write failure raises rather than falling back to a lossy one. *path* takes the container once it is whole (:func:`tvbo.common.files.written_whole`), so a write that is cut off leaves none, and runs that write the same one together do not meet.
+    """
+    from tvbo.run.results.units import with_units
+
+    encoding = {name: {"zlib": True, "complevel": 4} for name in ds.data_vars} if compress else None
+    with written_whole(Path(path)) as part:
+        with_units(ds, units or {}).to_netcdf(part, engine="h5netcdf", encoding=encoding)
+
+
+def result_tree(dataset):
+    """A container's flat data-variables as the nested shape the recipe declares them in.
+
+    :meth:`ExperimentResult.save` writes every output as one data-variable named by its path with :data:`SEPARATOR` between the segments, so ``optimizations.spectral_gradient_fit.observations.peak_frequencies`` arrives as ``optimization__spectral_gradient_fit__observation__peak_frequencies``. This inverts that, restoring each structural segment (:data:`STRUCTURAL_PREFIXES`) to the recipe's own spelling.
+
+    The result is an :class:`xarray.DataTree` — a group per path, a variable per output — so the container stays an xarray object all the way down: ``tree.optimizations.spectral_gradient_fit.observations.peak_frequencies`` and ``tree["optimizations/spectral_gradient_fit"]`` both reach it, ``.sel`` applies across the whole tree, and it writes back out with ``to_netcdf``. The container's coordinates are hoisted to the root, where every group inherits them, so node labels are declared once for the run rather than repeated on each output.
+
+    A tree is what the container should have been written as in the first place: netCDF has groups, and encoding the hierarchy into the variable name is what makes this function necessary. An output that is both a value and a group is refused rather than resolved — the two cannot share a name, and inventing a place for one of them hides the collision instead of reporting it.
+    """
+    import xarray as xr
+
+    shared = list(dataset.coords)
+    groups: dict[str, dict] = {}
+    for name in dataset.data_vars:
+        segments = str(name).split(SEPARATOR)
+        path = "/" + "/".join(SEGMENT_SLOTS[s] if s in STRUCTURAL_PREFIXES else s for s in segments[:-1])
+        da = dataset[name]
+        groups.setdefault(path, {})[segments[-1]] = da.drop_vars([c for c in shared if c in da.coords])
+
+    nodes = {"/": xr.Dataset(groups.pop("/", {}), coords=dataset.coords)}
+    nodes.update({path: xr.Dataset(variables) for path, variables in groups.items()})
+    try:
+        return xr.DataTree.from_dict(nodes)
+    except KeyError as e:
+        raise ValueError(
+            f"this container holds an output that is both a value and a group ({e}); one of the two has to "
+            f"be renamed, because a group and a variable cannot share a name and choosing for you would hide "
+            f"the collision rather than report it."
+        ) from None
+
+
+def write_dataset_description(out_dir, experiment) -> list:
+    """Mark *out_dir* as a BIDS derivative dataset of *experiment*, if nothing has already; returns the path written, or nothing.
+
+    ``tvbo study init`` writes this for a scaffolded study; a run or a gather given ``-o`` somewhere else still needs its results directory to declare what it is, so a reader of the bare directory knows what they have.
+    """
+    from tvbo.specify.sources.bids import DatasetDescription
+
+    dd = os.path.join(out_dir, "dataset_description.json")
+    if os.path.exists(dd):
+        return []
+    desc = DatasetDescription(
+        Name=str(getattr(experiment, "label", None) or getattr(experiment, "id", None) or "tvbo results"),
+        DatasetType="derivative",
+        GeneratedBy=[{"Name": "tvbo", "Description": "TVB-Ontology simulation result"}],
+    )
+    with open(dd, "w", encoding="utf-8") as fh:
+        fh.write(desc.to_json())
+    return [dd]

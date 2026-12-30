@@ -12,13 +12,9 @@ import tempfile
 import numpy as np
 import pytest
 
-from tvbo import Dynamics, Network
-from tvbo.codegen.pyrates import (
-    to_pyrates_model_yaml,
-    to_pyrates_network_yaml,
-    to_pyrates_yaml_string,
-)
-from tvbo.datamodel import tvbo_datamodel
+from tvbo import Dynamics, Network, SimulationExperiment
+from tvbo.generate.backends.pyrates.circuit import circuit_of
+from tvbo.specify import datamodel as tvbo_datamodel
 
 
 class TestDynamicsExport:
@@ -32,7 +28,7 @@ class TestDynamicsExport:
         model.add_state_variable("x", equation="y", initial_value=1.0)
         model.add_state_variable("y", equation="-omega**2 * x", initial_value=0.0)
 
-        yaml_output = to_pyrates_model_yaml(model)
+        yaml_output = model.render("pyrates-yaml")
 
         # Check structure
         assert "SimpleOscillator_op:" in yaml_output
@@ -50,7 +46,7 @@ class TestDynamicsExport:
         vdp.add_state_variable("x", equation="z", initial_value=0.0)
         vdp.add_state_variable("z", equation="mu*(1 - x**2)*z - x", initial_value=1.0)
 
-        yaml_output = vdp.to_yaml(format="pyrates")
+        yaml_output = vdp.render("pyrates-yaml")
 
         # Check contains all components
         assert "VanDerPol_op:" in yaml_output
@@ -68,7 +64,7 @@ class TestDynamicsExport:
         model.add_parameter("a", value=2.0)
         model.add_state_variable("x", equation="a*x", initial_value=1.0)
 
-        yaml_output = to_pyrates_model_yaml(model)
+        yaml_output = model.render("pyrates-yaml")
 
         assert "description:" in yaml_output
         assert "TestModel" in yaml_output
@@ -108,7 +104,7 @@ class TestNetworkExport:
             ),
         ]
 
-        yaml_output = to_pyrates_yaml_string(dynamics=oscillator, network=network)
+        yaml_output = circuit_of({oscillator.name: oscillator}, network)
 
         # Check structure - export may use different naming conventions
         assert "CircuitTemplate" in yaml_output
@@ -144,7 +140,7 @@ class TestNetworkExport:
             tvbo_datamodel.Edge(source=0, target=1, coupling="Linear", **edge_kwargs),
         ]
 
-        yaml_output = to_pyrates_yaml_string(dynamics=osc, network=network)
+        yaml_output = circuit_of({osc.name: osc}, network)
 
         assert "weight: 0.33" in yaml_output
         assert "weight: 1.0" not in yaml_output
@@ -191,7 +187,7 @@ class TestNetworkExport:
         np.testing.assert_array_almost_equal(W, expected)
 
     def test_network_yaml_export_method(self):
-        """Test Network.to_yaml with format='pyrates'."""
+        """The PyRates YAML of a network holds its circuit."""
         network = Network(number_of_nodes=2)
         network.label = "TestCircuit"
         network.edges = [
@@ -209,7 +205,7 @@ class TestNetworkExport:
         dynamics.add_parameter("a", value=1.0)
         dynamics.add_state_variable("x", equation="a*x", initial_value=0.0)
 
-        yaml_output = to_pyrates_network_yaml(dynamics=dynamics, network=network)
+        yaml_output = SimulationExperiment(dynamics=dynamics, network=network).render("pyrates-yaml")
 
         # Check for circuit template structure
         assert "CircuitTemplate" in yaml_output
@@ -336,7 +332,7 @@ class TestRoundTrip:
         vdp.add_state_variable("z", equation="mu*(1 - x**2)*z - x", initial_value=1.0)
 
         # Export to YAML
-        yaml_output = vdp.to_yaml(format="pyrates")
+        yaml_output = vdp.render("pyrates-yaml")
 
         # Write to temp file and import
         with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
@@ -369,7 +365,7 @@ class TestRoundTrip:
         model.add_state_variable("y", equation="-omega**2 * x - gamma * y", initial_value=0.5)
 
         # Export to YAML
-        yaml_output = model.to_yaml(format="pyrates")
+        yaml_output = model.render("pyrates-yaml")
 
         # Write to temp file and import
         with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:

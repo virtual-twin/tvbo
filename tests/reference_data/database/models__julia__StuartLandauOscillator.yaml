@@ -12,6 +12,7 @@ parameters:
     name: b
     value: 1.0
     description: Nonlinear frequency shift coefficient b.
+time_unit: dimensionless
 description: 'Normal form of supercritical Hopf bifurcation in Cartesian coordinates;
   radius
 

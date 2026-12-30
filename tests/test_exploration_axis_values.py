@@ -12,10 +12,11 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment, SimulationStudy
-from tvbo.datamodel import ExplorationAxis
-from tvbo.run import study as study_run
-from tvbo.utils import report
-from tvbo.utils.study_layout import study_path
+from tvbo.report.document.experiments import _axis_range
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.selection import runtime_experiment, select_experiments
+from tvbo.specify.datamodel import ExplorationAxis
+from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
 
@@ -72,7 +73,7 @@ def _study(root, drives=(0.0, 0.1, 0.2), rates=_VALUES, fitted=None):
 
 def _experiment(spec):
     study = SimulationStudy.from_file(str(spec))
-    return study_run.runtime_experiment(study, study_run.select_experiments(study, "1")[0])
+    return runtime_experiment(study, select_experiments(study, "1")[0])
 
 
 def _final_x(k: np.ndarray, c: float) -> np.ndarray:
@@ -86,7 +87,7 @@ def _final_x(k: np.ndarray, c: float) -> np.ndarray:
 def test_each_point_of_a_referenced_array_is_one_cell(tmp_path):
     """The three repetitions' rate vectors, zipped with three drives, give three cells, each at its own vector's final state."""
     spec = _study(tmp_path)
-    study_run.run_experiment(_experiment(spec), str(spec))
+    run_experiment(_experiment(spec), str(spec))
     (container,) = study_path("results", root=tmp_path).glob("exp-1_*_result.h5")
     with xr.open_dataset(container, engine="h5netcdf") as ds:
         final = ds["x_last"].load().squeeze()
@@ -99,7 +100,7 @@ def test_each_point_of_a_referenced_array_is_one_cell(tmp_path):
 def test_the_script_carries_no_array_and_the_source_is_a_dependency(tmp_path):
     """The rendered script looks the values up by the axis's name at run time and spells none of them, and Exp 7 is a source of Exp 1."""
     experiment = _experiment(_study(tmp_path))
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     assert re.search(r"_bdv\(['\"]MaskDecay\.k['\"]\)", code)
     assert not [value for value in FITTED.ravel() if repr(float(value)) in code]
     assert [ref.experiment for ref in experiment.held_references()] == [7]
@@ -109,14 +110,14 @@ def test_a_zipped_axis_of_another_length_is_refused(tmp_path):
     """Three fitted vectors beside two drives cannot be paired: the run refuses before integrating, naming both lengths and how a reference is cut down."""
     spec = _study(tmp_path, drives=(0.0, 0.1))
     with pytest.raises(ValueError, match=r"MaskDecay\.k 3.*MaskDecay\.c 2.*`sel`|MaskDecay\.c 2.*MaskDecay\.k 3.*`sel`"):
-        study_run.run_experiment(_experiment(spec), str(spec))
+        run_experiment(_experiment(spec), str(spec))
 
 
 def test_zipped_lists_of_different_lengths_are_refused_without_a_reference(tmp_path):
     """Two listed axes of three and two points are refused as well, where the sweep would otherwise be cut to the shorter one, and the refusal does not speak of a reference none of them has."""
     spec = _study(tmp_path, drives=(0.0, 0.1), rates="explored_values: [0.113, 0.227, 0.331]")
     with pytest.raises(ValueError, match=r"different numbers of points") as refused:
-        study_run.run_experiment(_experiment(spec), str(spec))
+        run_experiment(_experiment(spec), str(spec))
     assert "sel" not in str(refused.value)
 
 
@@ -125,7 +126,7 @@ def test_values_beside_another_source_of_points_are_refused(tmp_path, beside):
     """An axis whose points come from a reference and from a list or a domain at once is refused, naming both, instead of one of them being dropped."""
     spec = _study(tmp_path, rates=_VALUES + "\n            " + beside)
     with pytest.raises(ValueError, match=r"MaskDecay\.k.*declares `values` beside `(explored_values|domain)`"):
-        _experiment(spec).render_code("tvboptim")
+        _experiment(spec).render("tvboptim")
 
 
 def test_a_seed_axis_with_values_is_refused_before_its_reference_is_read(tmp_path):
@@ -149,7 +150,7 @@ def test_points_stored_after_the_nodes_are_refused(tmp_path):
     )
     spec = _study(tmp_path, fitted=fitted)
     with pytest.raises(ValueError, match=r"MaskDecay\.k.*\['node', 'repetition'\].*'node'"):
-        study_run.run_experiment(_experiment(spec), str(spec))
+        run_experiment(_experiment(spec), str(spec))
 
 
 def test_a_reference_that_leaves_one_value_is_an_axis_of_one_point(tmp_path):
@@ -159,7 +160,7 @@ def test_a_reference_that_leaves_one_value_is_an_axis_of_one_point(tmp_path):
         drives=(0.1,),
         rates="values: {experiment: 7, output: observation__fitted_k, sel: {start: 0, repetition: 0, node: 0}}",
     )
-    study_run.run_experiment(_experiment(spec), str(spec))
+    run_experiment(_experiment(spec), str(spec))
     (container,) = study_path("results", root=tmp_path).glob("exp-1_*_result.h5")
     with xr.open_dataset(container, engine="h5netcdf") as ds:
         final = ds["x_last"].load().squeeze()
@@ -176,8 +177,8 @@ def test_a_values_axis_is_not_taken_for_a_branch_axis(tmp_path):
             "    initial_state: {method: from_experiment, source_experiment: 7, source_point: branch}\n    execution:",
         )
     )
-    with pytest.raises(AssertionError, match="exactly one axis whose values are supplied by the from_experiment branch"):
-        _experiment(spec).render_code("tvboptim")
+    with pytest.raises(ValueError, match="exactly one axis whose values are supplied by the from_experiment branch"):
+        _experiment(spec).render("tvboptim")
 
 
 def test_pyrates_refuses_an_axis_whose_points_a_reference_holds():
@@ -197,11 +198,11 @@ def test_pyrates_refuses_an_axis_whose_points_a_reference_holds():
 @pytest.mark.parametrize(
     ("reference", "extent"),
     [
-        ({"experiment": 7, "output": "fit"}, "output `fit` of exp 7"),
-        ({"cohort": "young", "output": "fit"}, "output `fit` of cohort young"),
+        ({"experiment": 7, "output": "fit"}, "output `fit` of Experiment 7"),
+        ({"cohort": "young", "output": "fit"}, "output `fit` of the cohort young"),
         ({"iri": "fits.h5"}, "the values of fits.h5"),
     ],
 )
 def test_the_report_names_the_reference_an_axis_reads(reference, extent):
     """The methods sentence gives a referenced axis's extent as the output it reads and where that is stored, also for a reference that names no `output`."""
-    assert report._axis_range(ExplorationAxis(parameter="k", values=reference)) == extent
+    assert _axis_range(ExplorationAxis(parameter="k", values=reference)) == extent

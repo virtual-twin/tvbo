@@ -195,13 +195,14 @@ parameters:
     description: Synaptic time constant
     grounding:
     - GO:0099536
+time_unit: ms
 description: ''
 references:
 - Dumont2019
 coupling_inputs:
   c_glob:
     name: c_glob
-    dimension: 1
+    state: r_e
     local: false
 state_variables:
   V_e:

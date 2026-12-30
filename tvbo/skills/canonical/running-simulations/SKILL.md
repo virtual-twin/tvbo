@@ -30,7 +30,7 @@ Dynamics.list_db(model_type="mean_field")  # filter: mean_field | neural_mass |
 # phase_oscillator | spiking | field | …
 Dynamics.db_overview()  # pandas DataFrame: name, type, description
 
-from tvbo.data.registry import list_entries
+from tvbo.explore.database import list_entries
 
 list_entries("Network")  # curated connectomes (dTOR, Schaefer, HCP, …)
 list_entries("BrainAtlas")  # DesikanKilliany, Schaefer2018, Yeo17, HCPMMP1, …
@@ -57,14 +57,14 @@ If an experiment already exists, loading it is one call — no reconstruction:
 from tvbo import SimulationExperiment
 
 exp = SimulationExperiment.from_db("RWW_BOLD_FC_Optimization")
-result = exp.run("jax")
+result = exp.run("tvboptim")
 result.plot()
 ```
 
 Or run it end-to-end from the shell:
 
 ```bash
-tvbo run experiment:RWW_BOLD_FC_Optimization --backend jax
+tvbo run experiment:RWW_BOLD_FC_Optimization --backend tvboptim
 ```
 
 ## 3. Build a whole-brain experiment from curated parts
@@ -76,10 +76,10 @@ from tvbo import SimulationExperiment
 
 exp = SimulationExperiment(
     dynamics={"name": "ReducedWongWangExcInh", "iri": "tvbo:models/ReducedWongWangExcInh"},
-    # Coupling is declared on the network, keyed by name — it acts over a connectivity.
+    # Coupling is declared on the network, which acts over a connectivity. This network declares couplings of its own, so the key names the coupling input of the model it feeds.
     network={
         "iri": "network:example_3node_network",  # or any list_entries("Network") name
-        "coupling": {"Linear": {"name": "Linear", "iri": "tvbo:coupling_functions/Linear"}},
+        "coupling": {"c_glob": {"iri": "tvbo:coupling_functions/Linear"}},
     },
     integration={"method": "Heun", "duration": 500, "noise": None},
 )
@@ -120,14 +120,14 @@ TVBO is declarative about **where each component comes from**. A `SimulationExpe
 
 A bare name string is **not** a semantic pointer — it has no prefix, so the resolver cannot tell which source to query. Use the `iri` form. `coupling` additionally accepts a bare string as a `tvbo:`-prefixed shorthand, but prefer the explicit `iri` form for clarity.
 
-## Choosing a backend: `run(format=…)` and `render_code(format=…)`
+## Choosing a backend: `run(format=…)` and `render(format=…)`
 
 The backend is selected by the **`format`** argument, not a constructor `backend=` kwarg:
 
 ```python
 result = exp.run("jax")  # execute on JAX (recommended default for sims)
 result = exp.run("tvb")  # execute on The Virtual Brain
-code = exp.render_code("jax")  # render code WITHOUT executing (export)
+code = exp.render("jax")  # render code WITHOUT executing (export)
 ```
 
 `run()`'s default `format` is `tvboptim` (the optimisation backend); pass an explicit `format` such as `"jax"` for a plain forward simulation. `duration` can be passed to `run()` to override the integration length.
@@ -142,14 +142,14 @@ code = exp.render_code("jax")  # render code WITHOUT executing (export)
 | `python` (alias `numpy`) | in core | Reference / debugging |
 | `neuroml` | `pip install tvbo[neuroml]` | Multi-compartment models via NEURON/LEMS |
 
-Discover installed backends with `from tvbo.run.backends import list_backends`.
+List every backend, with what it performs and supports, with `tvbo workflow backends` or `from tvbo.specify.datamodel import Backend; Backend.every()`.
 
 ## Zero-Python: the `tvbo` CLI
 
 Everything above has a shell equivalent — often the cheapest way to run one thing:
 
 ```bash
-tvbo run experiment:JansenRit-bifurcation --backend jax   # run a curated spec
+tvbo run experiment:ThreeNode_JansenRit1995_Parity --backend jax   # run a curated spec
 tvbo run ./my_experiment.yaml                             # run a local YAML
 tvbo info <SPEC>                                          # inspect without running
 tvbo export jax <SPEC>                                    # render code, no execution
@@ -190,7 +190,7 @@ Reuse a curated optimization experiment as your starting point instead of wiring
 | `Stimulation_Bayesian_Inference` | Bayesian (MCMC) inference over a stimulation model |
 | `TBPTT_JansenRit_FC_Optimization` | Truncated-BPTT fit of Jansen-Rit to FC |
 
-`tvbo info experiment:<name>` shows an experiment's tasks and explorations before you run it. See `tvbo/classes/` for the `Exploration` metadata slots.
+`tvbo info experiment:<name>` shows an experiment's tasks and explorations before you run it. See `tvbo/specify/methods/` for the `Exploration` metadata slots.
 
 ### When a sweep is slow, time it at two grid sizes first
 
@@ -200,7 +200,7 @@ Guess after you measure, not before. On that sweep the two obvious suspects — 
 
 ## Studies
 
-A `SimulationStudy` aggregates multiple experiments (e.g. parameter sweeps). Load one with `SimulationStudy.from_db(name)` (see `list_entries("SimulationStudy")`), or `tvbo run study:<name>`. See `tvbo/classes/study.py`.
+A `SimulationStudy` aggregates multiple experiments (e.g. parameter sweeps). Load one with `SimulationStudy.from_db(name)` (see `list_entries("SimulationStudy")`), or `tvbo run study:<name>`. See `tvbo/specify/methods/study.py`.
 
 ## Before you trust a number: converge the *statistic*, not the trajectory
 

@@ -10,9 +10,8 @@ import numpy as np
 import pytest
 import yaml
 
-from tvbo.analysis.statistics import GROUPINGS
-from tvbo.data.cohort import cohort_members, find_cohort
-from tvbo.datamodel import CohortGrouping, Dataset
+from tvbo.specify.datamodel import CohortGrouping, Dataset
+from tvbo.specify.sources.cohort import GROUPINGS, cohort_members, find_cohort, phenotype_tables
 
 SUBJECTS = [f"s{i:02d}" for i in range(12)]
 SCORE = np.array([5.0, 1.0, 9.0, 2.0, 30.0, 3.0, 8.0, 4.0, 7.0, 6.0, 10.0, 60.0])
@@ -285,7 +284,7 @@ def test_a_phenotype_row_without_a_participant_is_refused_by_its_row(tmp_path):
 
 def test_a_rule_leaves_no_identifier_in_the_record(tmp_path):
     """The dataset as a recipe or a report states it holds the rule and the paths, and nobody's identifier."""
-    from tvbo.utils import to_dict
+    from tvbo.specify.records import to_dict
 
     ds = Dataset(
         dataset_id="toy",
@@ -295,3 +294,34 @@ def test_a_rule_leaves_no_identifier_in_the_record(tmp_path):
     )
     text = yaml.safe_dump(to_dict(ds))
     assert "equal_count" in text and not any(s in text for s in SUBJECTS)
+
+
+def test_the_tables_of_a_rule_are_its_own_and_those_of_the_cohort_it_splits(tmp_path):
+    """Each once, a sidecar with the companion that holds its values, also where the rules lead in a circle, which reading the members refuses."""
+    for table in ("low.tsv", "high.yaml", "high.h5"):
+        (tmp_path / table).write_text("data_file: high.h5\n" if table == "high.yaml" else "", encoding="utf-8")
+
+    def tables(name, **circle):
+        cohorts = [
+            {"cohort_id": "listed", "members": ["01"]},
+            {"cohort_id": "low", "rule": _rule(1, phenotype_file="low.tsv", **circle)},
+            {"cohort_id": "high", "rule": _rule(1, phenotype_file="high.yaml", of="low")},
+        ]
+        found = phenotype_tables(*find_cohort([Dataset(dataset_id="toy", cohorts=cohorts)], name), tmp_path)
+        return [path.name for path in found]
+
+    assert tables("listed") == []
+    assert tables("low") == ["low.tsv"]
+    assert tables("high") == tables("high", of="high") == ["high.yaml", "high.h5", "low.tsv"]
+
+
+def test_a_table_git_annex_holds_keeps_its_name_in_the_dataset(tmp_path):
+    """The name of the file in the store is a checksum of its values, and the companion of a sidecar is beside the link."""
+    store = tmp_path / ".git" / "annex" / "objects"
+    store.mkdir(parents=True)
+    for name, text in (("scores.yaml", "data_file: scores.h5\n"), ("scores.h5", "")):
+        (store / f"MD5E-{name}").write_text(text, encoding="utf-8")
+        (tmp_path / name).symlink_to(store / f"MD5E-{name}")
+    cohorts = [{"cohort_id": "low", "rule": _rule(1, phenotype_file="scores.yaml")}]
+    found = phenotype_tables(*find_cohort([Dataset(dataset_id="toy", cohorts=cohorts)], "low"), tmp_path)
+    assert found == [tmp_path.resolve() / "scores.yaml", tmp_path.resolve() / "scores.h5"]

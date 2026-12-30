@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.cli import app
-from tvbo.run import study as _study_run
-from tvbo.run import workflow as _workflow
+from tvbo.run.study.options import results_root
+from tvbo.run.workflow.planner import plan
+from tvbo.specify.datamodel import SimulationExperiment
 
 runner = CliRunner()
 EXP = "experiment:JR_MEG_FrequencyGradient_Optimization"
@@ -22,7 +22,7 @@ KIT_ROOT = "derivatives/tvbo"
 
 def test_a_plan_reads_from_its_own_results_tree_unless_an_emitter_states_another():
     exp = SimulationExperiment.from_db("JR_MEG_FrequencyGradient_Optimization")
-    planned = _workflow.plan(study_key="s", experiment=exp, backend="jax")
+    planned = plan(study_key="s", experiment=exp, backend="tvboptim")
     assert planned.reference_root == planned.out_dir == KIT_ROOT
 
 
@@ -37,7 +37,7 @@ def test_a_plan_reads_from_its_own_results_tree_unless_an_emitter_states_another
 def test_a_kits_launcher_passes_the_kits_results_tree(tmp_path: Path, engine, artefact, passed):
     """An experiment that reads nothing from another run is told too: the rule is the launcher's, not a guess about what a run will read."""
     out = tmp_path / "kit"
-    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "jax", "-o", str(out)])
+    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "tvboptim", "-o", str(out)])
     assert r.exit_code == 0, r.stdout
     text = (out / artefact).read_text()
     for line in passed:
@@ -51,9 +51,9 @@ def test_a_kits_launcher_passes_the_kits_results_tree(tmp_path: Path, engine, ar
 def test_an_artefact_printed_to_stdout_reads_the_studys_results(tmp_path: Path, monkeypatch, engine, passed):
     """No kit is written, so nothing is staged: the runs read where the study keeps its results."""
     monkeypatch.chdir(tmp_path)
-    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "jax", "--stdout"])
+    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "tvboptim", "--stdout"])
     assert r.exit_code == 0, r.stdout
-    root = _study_run.results_root(EXP, None)
+    root = results_root(EXP, None)
     assert root.is_absolute()
     assert passed.format(root=root) in r.stdout
 
@@ -62,9 +62,9 @@ def test_staging_for_an_experiment_without_a_network_constructs_none(tmp_path: P
     """Where the study keeps its results follows from the recipe's location alone, so an experiment that has no network needs none built to find the run it warm-starts from."""
     from types import SimpleNamespace
 
-    from tvbo.classes.network import Network
-    from tvbo.cli import workflow as kit
-    from tvbo.utils.study_layout import study_path
+    from tvbo.run.workflow.kit.files import stage_reference_containers
+    from tvbo.specify.datamodel import Network
+    from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "Toy", "BIDSVersion": "1.9.0"}')
     results = study_path("results", root=tmp_path)
@@ -77,5 +77,5 @@ def test_staging_for_an_experiment_without_a_network_constructs_none(tmp_path: P
     monkeypatch.setattr(Network, "__init__", refuse)
     experiment = SimpleNamespace(id=5, network=None, _source_file=str(tmp_path / "Toy.yaml"))
     staged_dir = tmp_path / "kit" / KIT_ROOT
-    assert kit._stage_reference_containers(experiment, staged_dir, depends_on=["4"]) == ["exp-4"]
+    assert stage_reference_containers(experiment, staged_dir, depends_on=["4"]) == ["exp-4"]
     assert (staged_dir / "exp-4_model-Toy_result.h5").read_bytes() == b"group fit"

@@ -30,6 +30,31 @@ enums:
       backends: {description: "What each simulation backend can do, as a table or a figure (`form`), read from the planner's own backend table."}
       tree: {description: "The directory tree the run wrote, `depth` levels deep."}
       lifecycle: {description: "The Simulation Study Lifecycle wheel, with `band` and `icons`."}
+      replication: {description: "The part `shows` of a replication's report, written from the study's targets, divergences, findings, experiments and provenance."}
+      prose: {description: "A place the author fills: `prompt` states the question the text answers and `length` how long it is. An unfilled one stops the public build of a report."}
+
+  ReplicationPart:
+    description: "A part of a replication's report that is written from the study (:mod:`tvbo.report.document.replication`)."
+    permissible_values:
+      procedure: {description: "What was done and from which sources, in short."}
+      verdicts: {description: "How many claims of the title and the abstract are replicated, how many of the text, which are not, and which figures are drawn again."}
+      difficulties: {description: "In how many places the setup departs from the described one, which of them change a verdict, and how many findings there are about the original."}
+      framework: {description: "What a target, a claim, a test, a criterion and a divergence are, by the definitions of their classes, and the ids the report gives them."}
+      claims: {description: "Every claim as it was read, by theme, with the claims that elaborate it below it."}
+      terms: {description: "How a verdict is reached, a printed value is compared and a divergence is described."}
+      data: {description: "Every input that was read, with its origin, licence and number of participants."}
+      models: {description: "The settings all experiments share, then the models with their coupling and network."}
+      experiments: {description: "The experiments a deciding test reads: purpose, claims tested, how each is run, what it records and what differs from the main model."}
+      software: {description: "What the specification was derived from and the software the study was made with, by step."}
+      assessment: {description: "Every deciding test with its criteria, where each bound comes from and why the test decides the claim."}
+      overview: {description: "How the replication turned out: the figure of the verdicts, of the original's numbers beside ours and of the divergences, then every claim with its verdict and the measured value behind it, by theme."}
+      divergences: {description: "The divergences that change a number or a verdict."}
+      chapters: {description: "A section per theme with one chapter per claim: verdict, tests, printed values, figures, divergences."}
+      limits: {description: "What the divergences with the outcome `limit` or `open` and the claims that are not tested or inconclusive leave unsaid."}
+      findings: {description: "The findings about the original, in full."}
+      register: {description: "Every divergence, in full."}
+      further_experiments: {description: "The experiments no deciding test reads."}
+      further_figures: {description: "The figures no claim names."}
 
   UsageOperation:
     description: "An operation a reader performs on a study, for a `usage` block."
@@ -100,7 +125,7 @@ classes:
         description: "Heading depth."
       stage:
         range: string
-        description: "The lifecycle stage the section walks through, by its key in `tvbo/plot/lifecycle.yaml` (`explore` … `share`); its heading then opens with the stage's icon in the stage's colour."
+        description: "The lifecycle stage the section walks through, by its key in `tvbo/report/plot/lifecycle.yaml` (`explore` … `share`); its heading then opens with the stage's icon in the stage's colour."
       collapsed:
         range: boolean
         description: "Render the body folded under its heading (an HTML `<details>`), so a long document reads short above the fold."
@@ -162,6 +187,18 @@ classes:
       icons:
         range: IconSet
         description: "Which icons the wheel draws, for a `lifecycle` block; unset, the line icons."
+      shows:
+        range: ReplicationPart
+        description: "What a `replication` block shows."
+      anchor:
+        range: string
+        description: "The name of a `prose` block, by which a report's filled text is found."
+      prompt:
+        range: string
+        description: "The question the text of a `prose` block answers."
+      length:
+        range: string
+        description: "How long the text of a `prose` block is, in words a writer reads (`two sentences`)."
       form:
         range: MatrixForm
         description: "Table or figure, for a `backends` block; unset, the figure."

@@ -13,7 +13,7 @@ import xarray as xr
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.utils import Bunch  # noqa: E402
+from tvbo.specify.pytree import Bunch  # noqa: E402
 
 SPEC = """
 label: Settled BOLD sweep
@@ -68,9 +68,7 @@ def test_a_kernel_free_stream_is_handed_no_settle():
 
 
 def test_every_reducer_takes_its_settle_through_the_one_trim():
-    handed = re.findall(
-        r"(?<!def )_stream_reduction\((?:[^()]|\([^()]*\))*?settle=([^,)]+)", _experiment().render_code("tvboptim")
-    )
+    handed = re.findall(r"(?<!def )_stream_reduction\((?:[^()]|\([^()]*\))*?settle=([^,)]+)", _experiment().render("tvboptim"))
     assert handed, "the base run and the sweep both stream this experiment"
     assert all(s.startswith("_settle_rows(") for s in handed), handed
 

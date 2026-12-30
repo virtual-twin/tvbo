@@ -20,8 +20,9 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.datamodel import Observation
-from tvbo.templates.tvboptim.utils import observation_dims, resolve_reduction, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.specify.datamodel import Observation
 
 
 class _Exp:
@@ -83,10 +84,7 @@ def test_bare_predicate_without_experiment_is_truthy():
 
 def _emit_reducer(red, name="obs"):
     """Render the reduction via the dispatcher and exec it (proves stat streams route to the recurrence branch)."""
-    src = OBS_TEMPLATE.get_def("render_reduction").render(red=red, name=name, s_idx=0, dt=1.0)
-    ns = reducer_namespace()
-    exec(compile(src, "<reducer>", "exec"), ns)
-    return ns[f"_reduction_{name}"]
+    return reducer_factory(red, name)
 
 
 def _trajectory(seed, T=512, n_states=4, n=6):
@@ -228,8 +226,8 @@ def test_a_folded_statistic_and_anything_derived_from_it_declare_the_node_axis()
     stream = _stat_observation("mean", source="r")
     derived = Observation(name="derived", source=["obs"], pipeline=[{"equation": {"rhs": "obs * 2"}}])
     dims = observation_dims(_Exp(observations={"obs": stream, "derived": derived}))
-    assert dims["obs"] == ("node",)
-    assert dims["derived"] == ("node",)
+    assert dims["obs"] == ("variable", "node")
+    assert dims["derived"] == ("variable", "node")
 
 
 def test_a_reshaping_pipeline_declares_its_own_axes_not_its_sources(tmp_path):
@@ -263,7 +261,7 @@ def test_an_unrecognised_pipeline_step_leaves_the_observation_unlabelled():
 
 import tvboptim.observations.observation as _tvboptim_obs
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory
 
 
 def _fc_observation(skip_t=20, source="x_e_pre"):
@@ -282,10 +280,7 @@ def _fc_observation(skip_t=20, source="x_e_pre"):
 
 
 def _emit_fc_reducer(red, s_idx=4, name="inp_corr"):
-    src = OBS_TEMPLATE.get_def("render_reduction").render(red=red, name=name, s_idx=s_idx, dt=1.0)
-    ns = reducer_namespace()
-    exec(compile(src, "<fc-reducer>", "exec"), ns)
-    return ns[f"_reduction_{name}"]
+    return reducer_factory(red, name, s_idx)
 
 
 def test_fc_stream_routes_to_the_comoment_reducer():

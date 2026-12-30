@@ -2,7 +2,7 @@
 
 JAX fixes its platform the first time it initialises, so a generated script has exactly one chance to honour the declaration: an ``os.environ.setdefault("JAX_PLATFORMS", ...)`` emitted above ``import jax``. That makes the line load-bearing rather than cosmetic — if it is missing, or names the wrong platform, the run silently lands on whatever device JAX picked and nothing downstream can move it.
 
-The mapping itself lives in one helper (:func:`tvbo.templates.tvboptim.utils.jax_platform`) because three call sites need it — both codegen templates and the in-process analysis renderer — and a fourth spelling of ``gpu -> cuda,cpu`` is how they drift apart.
+The mapping itself lives in one helper (:func:`tvbo.generate.backends.tvboptim.device.jax_platform`) because three call sites need it — both codegen templates and the in-process analysis renderer — and a fourth spelling of ``gpu -> cuda,cpu`` is how they drift apart.
 """
 
 import pytest
@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment
-from tvbo.templates.tvboptim.utils import jax_platform
+from tvbo.generate.backends.tvboptim.device import jax_platform
 
 _SPEC = """
 id: 7
@@ -62,8 +62,8 @@ def _render(tmp_path, execution_block):
     path = tmp_path / "spec.yaml"
     path.write_text(spec)
     exp = SimulationExperiment.from_file(str(path))
-    exp.configure()
-    return exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    return exp.render("tvboptim")
 
 
 @pytest.mark.parametrize("accelerator,platform", [("cpu", "cpu"), ("gpu", "cuda,cpu"), ("tpu", "tpu,cpu")])

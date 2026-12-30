@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.run.study import results_root, spec_base
-from tvbo.utils.study_layout import study_path
+from tvbo.run.study.options import results_root
+from tvbo.specify.sources.study_layout import spec_base, study_path
 
 
 @pytest.fixture

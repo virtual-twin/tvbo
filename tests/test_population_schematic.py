@@ -15,8 +15,8 @@ from matplotlib.font_manager import FontProperties
 from matplotlib.patches import Circle
 from matplotlib.textpath import TextPath
 
-from tvbo.plot import palette
-from tvbo.plot.schematic import STROKES, Connection, Population, PopulationSchematic, _fitted, _synapse_colors
+from tvbo.report.plot import palette
+from tvbo.report.plot.schematic import STROKES, Connection, Population, PopulationSchematic, _fitted, _synapse_colors
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="graphviz's dot lays the circuit out")
 

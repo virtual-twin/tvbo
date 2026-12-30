@@ -13,7 +13,7 @@ pytest.importorskip("jax")
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.data.types import stimulus_signals, stimulus_waveforms  # noqa: E402
+from tvbo.run.results.stimuli import stimulus_signals, stimulus_waveforms  # noqa: E402
 
 SPEC = """
 label: Pulse into a leak
@@ -68,7 +68,7 @@ def _stimulus(name):
 
 def test_a_fisher_target_is_neither_written_nor_reported_as_a_drive():
     """The event a `fisher` analysis names as its target is never integrated, so the container holds no signal for it and the report keeps its effect in the event table instead of stating it as a drive."""
-    from tvbo.utils.report import event_table
+    from tvbo.report.document.models import event_table
 
     events = {"I": _stimulus("I"), "probe": _stimulus("probe")}
     exp = SimpleNamespace(
@@ -82,4 +82,5 @@ def test_a_fisher_target_is_neither_written_nor_reported_as_a_drive():
         for line in event_table(events, shown_above=shown).splitlines()
         if line.startswith("| `")
     }
-    assert "$amplitude t$" not in rows["`I`"] and "$amplitude t$" in rows["`probe`"]
+    drive = r"$\mathrm{amplitude} \cdot t$"
+    assert drive not in rows["`I`"] and drive in rows["`probe`"]

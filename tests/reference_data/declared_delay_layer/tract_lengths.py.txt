@@ -24,7 +24,7 @@ from tvboptim.experimental.network_dynamics.graph import DenseLengthGraph
 from tvboptim.experimental.network_dynamics.solvers import Euler
 
 # Result classes from tvbo
-from tvbo.data.types import SimulationResult
+from tvbo.run.results.simulation import SimulationResult
 
 
 def get_solver(block_size=None, solver_kwargs=None, solver_class=Euler):
@@ -49,9 +49,7 @@ class Leaky(AbstractDynamics):
         tau=8.0,
     )
 
-    COUPLING_INPUTS = {
-        "c": 1,
-    }
+    COUPLING_INPUTS = {"c": 1}
 
     def dynamics(
         self,
@@ -65,14 +63,11 @@ class Leaky(AbstractDynamics):
         tau = params.tau
 
         x = state[0]
-
         c = jnp.atleast_1d(coupling.c)[0] if hasattr(coupling, "c") else 0.0
 
         dx_dt = (-x + I + c) / tau
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dx_dt).shape
 
         derivatives = jnp.stack(
@@ -288,10 +283,7 @@ class lin(CompactDelayedCoupling):
         super().__init__(incoming_states=["x"], **kwargs)
 
     def pre(self, incoming_states, local_states, params):
-
         x_j = incoming_states[0]
-        x_j = incoming_states[0]
-
         coupling_term = x_j
         return jnp.expand_dims(coupling_term, axis=0)
 
@@ -624,8 +616,6 @@ def run_simulation(
             precomputed={_n: observations[_n] for _n in []},
         )
 
-        # Analysis observations (operate on the solve/loss, not result.data)
-
     return Bunch(
         model_fn=model_fn,
         state=state,
@@ -651,7 +641,8 @@ def _load_constant(path, key):
     """
     import numpy as np
 
-    from tvbo.data.matrix_io import LazyArrayStore, resolve_staged_path
+    from tvbo.specify.sources.companion_store import LazyArrayStore
+    from tvbo.specify.sources.matrix_io import resolve_staged_path
 
     values = np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
     return values if values.dtype.kind in "OSU" else jnp.asarray(values)
@@ -749,11 +740,7 @@ _KERNEL_REACH_STEPS = max([0])
 """Integration steps of settle the longest kernel of any observation here convolves back over, streamed or not, which is what a settle folded to its tail has to keep for them."""
 
 
-# Simple callable imports (direct, no wrapper needed)
-
-# Complex callable imports (prefixed, wrapper will be generated)
-
-# User-defined functions (generated via base function-def.mako)
+# Functions the experiment takes from a library, under the name it gives them or, where it defines more around one, a name of their own.
 
 
 _OWN_HISTORY = object()
@@ -812,25 +799,6 @@ def _windowed_corr(_reduce, *_args, **_kw):
     return _reduce(*_args, **_kw)
 
 
-UNRECORDED_OBSERVATIONS = []
-
-
-def keep_recorded(obs):
-    """Drop the observations declared ``record: false`` from one grid point's bundle.
-
-    They are computed, because what the recipe does keep is derived from them, but they are
-    not stacked over the sweep: an intermediate trajectory is typically an order of magnitude
-    larger than every deliverable together, and the sweep returns one per cell. Filtering
-    here rather than at save time is what keeps it out of the gather. A filter that would
-    empty the bundle is ignored, so a recipe marking everything unrecorded still returns
-    something to package.
-    """
-    if not UNRECORDED_OBSERVATIONS:
-        return obs
-    kept = {k: v for k, v in obs.items() if k not in UNRECORDED_OBSERVATIONS}
-    return Bunch(**kept) if kept else obs
-
-
 def compute_all_observations(
     result,
     state,
@@ -852,7 +820,7 @@ def compute_all_observations(
 
     # Simulated observations (computed from result) - these derive from simulation state
 
-    # Derived observations in dependency order: one whose source is itself derived must follow it, or its `hasattr(obs, src)` guard is false and it is silently skipped.
+    # Derived observations in dependency order: one whose source is itself derived must follow it, or the guard on its sources is false and it is silently skipped.
 
     return obs
 
@@ -871,6 +839,8 @@ def run_experiment(
     seed_dynamics=None,
     seed_params=None,
     branch_seed=None,
+    builder_data=None,
+    stimulus_data=None,
     **kwargs,
 ) -> Dict[str, Any]:
     """Run complete experiment workflow. Mode: simulation, optimization, exploration, algorithms, or all.
@@ -881,9 +851,10 @@ def run_experiment(
     (InitialState.seed_parameters) loaded from the source run, e.g. a control mask.
     branch_seed: optional whole recorded branch (InitialState.from_experiment,
     source_point='branch') a branch-restart exploration replays per cell.
+    builder_data, stimulus_data: arrays the experiment reads from other runs, by the name each is looked up under.
     """
     global _SEED_DYNAMICS, _SEED_PARAMS, _BRANCH_SEED, _STIMULUS_DATA
-    _STIMULUS_DATA = kwargs.pop("stimulus_data", None)
+    _STIMULUS_DATA = stimulus_data
     _SEED_DYNAMICS = seed_dynamics
     _BRANCH_SEED = branch_seed
     _SEED_PARAMS = seed_params
@@ -926,9 +897,7 @@ def run_experiment(
 
     # Use custom state if provided (e.g., from previous optimization)
     if state is not None:
-        # Merge custom state parameters into the default state structure
-        # This preserves internal state (_internal, coupling history, etc.)
-        # while using the custom dynamics/coupling parameters
+        # The custom dynamics and coupling parameters are merged into the default state, which keeps its internal state such as the coupling history.
         use_state = copy.deepcopy(default_state)
 
         # `getattr(...) is not None` rather than `hasattr`, which a Bunch always answers True, so a partial custom state does not reach `None.keys()` below.
@@ -983,7 +952,6 @@ def run_experiment(
             precomputed={_n: observations[_n] for _n in []},
         )
 
-        # Analysis observations (operate on the solve/loss, not result.data)
     else:
         observations = None
 
@@ -1006,8 +974,7 @@ def run_experiment(
         model_fn=model_fn,
         state=state,
         network=network,
-        # Integration result (mirrors integration section in YAML)
-        # Access: results.integration.get_state(...), .data (measured) / .transient (settle) / .full
+        # results.integration: .data is the measured window, .transient the settle, .full both, and .get_state(...) one state.
         integration=main_result,
     )
     _log("  Simulation complete.")
@@ -1020,8 +987,8 @@ def run_experiment(
 if __name__ == "__main__":
     import pickle
     from pathlib import Path
-    from tvbo.data.types import ExperimentResult
-    from tvbo.log import configure_logging
+    from tvbo.run.results.build import experiment_result
+    from tvbo.common.log import configure_logging
 
     # Progress on stderr under TVBO_LOG_LEVEL, the same switch as ``tvbo run``.
     configure_logging()
@@ -1041,8 +1008,7 @@ if __name__ == "__main__":
     distances = globals().get("distances")
     region_labels = globals().get("region_labels")
 
-    # Run the experiment
-    # Order: 1) Simulation → 2) Explorations → 3) Algorithms → 4) Optimization
+    # Order: simulation, explorations, algorithms, optimization.
     raw_results = run_experiment(
         weights,
         distances=distances,
@@ -1050,8 +1016,16 @@ if __name__ == "__main__":
         mode="all",
     )
 
-    # Wrap in ExperimentResult for consistent access and export
-    results = ExperimentResult(raw_results, experiment_name="declared_delay_layer")
+    results = experiment_result(
+        {
+            **raw_results,
+            **{
+                "name": "declared delay layer",
+                "settle": 0.0,
+                "units": {"conduction_speed": "mm_per_ms"},
+            },
+        }
+    )
 
     # Save results
     output_path = Path(__file__).parent / "declared_delay_layer_results.pkl"
